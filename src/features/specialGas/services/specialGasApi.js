@@ -1,0 +1,14 @@
+import { apiBlob, apiJson } from '@/services/apiClient.js'
+
+const prefix = '/domains/special-gas'
+
+export const listMaterials = () => apiJson(`${prefix}/materials`)
+export const listEquipmentTemplates = () => apiJson(`${prefix}/equipment-templates`)
+export const listScenarios = () => apiJson(`${prefix}/scenarios`)
+export const validateTelemetryReplay = (samples) => apiJson(`${prefix}/telemetry/replay`, { method: 'POST', body: JSON.stringify({ samples }) })
+export const createScenario = (payload) => apiJson(`${prefix}/scenarios`, { method: 'POST', body: JSON.stringify(payload) })
+export const startAnalysisRun = (scenarioId) => apiJson(`${prefix}/analysis-runs`, { method: 'POST', body: JSON.stringify({ scenarioId }) })
+export const getAnalysisRun = (runId) => apiJson(`${prefix}/analysis-runs/${encodeURIComponent(runId)}`)
+export const listRunEvidence = (runId) => apiJson(`${prefix}/analysis-runs/${encodeURIComponent(runId)}/evidence`)
+export const downloadSpecialGasReport = (runId) => apiBlob(`${prefix}/reports/docx`, { method: 'POST', body: JSON.stringify({ runId }) })
+

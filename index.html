@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="/favicon.ico">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>S4J 化工事故系统安全分析平台</title>
+    <script>
+      // 防 FOUC：渲染前先按 存储值 > 系统偏好 > 暗色默认 定好 data-theme（与 useTheme.js 口径一致）
+      try {
+        var s4jTheme = localStorage.getItem('s4j-theme')
+        if (s4jTheme !== 'dark' && s4jTheme !== 'light') {
+          s4jTheme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        }
+        document.documentElement.dataset.theme = s4jTheme
+      } catch (e) {
+        document.documentElement.dataset.theme = 'dark'
+      }
+    </script>
+  </head>
+  <body>
+    <style>
+      ::-webkit-scrollbar {
+        display: none;
+      }
+    </style>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

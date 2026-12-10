@@ -1,0 +1,31 @@
+{
+  "algorithmVersion": "local-fallback-0.1.0",
+  "baseline": "existing-python-backed-analysis-cache",
+  "cases": [
+    { "id": "100", "accidentType": "爆炸" }, { "id": "102", "accidentType": "中毒窒息" },
+    { "id": "1", "accidentType": "火灾" }, { "id": "126", "accidentType": "释放/泄漏" },
+    { "id": "197", "accidentType": "粉尘爆炸" }, { "id": "164", "accidentType": "其他" },
+    { "id": "11", "accidentType": "容器爆炸" }, { "id": "12", "accidentType": "可燃气体爆炸" },
+    { "id": "169", "accidentType": "硫化氢中毒窒息" }, { "id": "22", "accidentType": "中毒" },
+    { "id": "13", "accidentType": "其他可燃固体爆炸" }, { "id": "15", "accidentType": "可燃液体蒸气爆炸" },
+    { "id": "364", "accidentType": "氢气爆炸" }, { "id": "10", "accidentType": "管道爆炸" },
+    { "id": "14", "accidentType": "窒息" }, { "id": "173", "accidentType": "一氧化碳中毒窒息" },
+    { "id": "171", "accidentType": "机械伤害" }, { "id": "182", "accidentType": "煤尘爆炸" },
+    { "id": "3", "accidentType": "民用爆炸物品爆炸" }, { "id": "32", "accidentType": "泄漏" },
+    { "id": "354", "accidentType": "缺氧中毒窒息" }, { "id": "371", "accidentType": "燃气爆炸" },
+    { "id": "416", "accidentType": "乙炔、醋酸乙烯爆炸" }, { "id": "426", "accidentType": "爆炸＋中毒窒息" },
+    { "id": "427", "accidentType": "化学爆炸" }, { "id": "430", "accidentType": "电石爆炸" },
+    { "id": "446", "accidentType": "坍塌" }, { "id": "503", "accidentType": "压力爆炸" },
+    { "id": "8", "accidentType": "机械致害" }, { "id": "101", "accidentType": "爆炸" },
+    { "id": "104", "accidentType": "中毒窒息" }, { "id": "105", "accidentType": "火灾" },
+    { "id": "133", "accidentType": "释放/泄漏" }, { "id": "215", "accidentType": "粉尘爆炸" },
+    { "id": "270", "accidentType": "其他" }, { "id": "17", "accidentType": "容器爆炸" },
+    { "id": "24", "accidentType": "可燃气体爆炸" }, { "id": "172", "accidentType": "硫化氢中毒窒息" },
+    { "id": "28", "accidentType": "中毒" }, { "id": "19", "accidentType": "其他可燃固体爆炸" },
+    { "id": "18", "accidentType": "可燃液体蒸气爆炸" }, { "id": "370", "accidentType": "氢气爆炸" },
+    { "id": "23", "accidentType": "管道爆炸" }, { "id": "40", "accidentType": "窒息" },
+    { "id": "178", "accidentType": "一氧化碳中毒窒息" }, { "id": "103", "accidentType": "爆炸" },
+    { "id": "111", "accidentType": "中毒窒息" }, { "id": "106", "accidentType": "火灾" },
+    { "id": "141", "accidentType": "释放/泄漏" }, { "id": "264", "accidentType": "粉尘爆炸" }
+  ]
+}

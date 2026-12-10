@@ -1,0 +1,44 @@
+import json
+import sys
+
+from release_model import calculate_release
+from room_concentration import simulate_two_zone
+from consequence_model import evaluate_consequence
+from sensitivity_analysis import run_uncertainty
+
+
+def handle(request):
+    command = request.get('command') or request.get('task')
+    payload = request.get('payload', request)
+    if command == 'release':
+        return calculate_release(payload)
+    if command == 'concentration':
+        return simulate_two_zone(payload)
+    if command == 'consequence':
+        return evaluate_consequence(payload)
+    if command == 'uncertainty':
+        return run_uncertainty(payload, iterations=int(request.get('iterations', 1000)), seed=int(request.get('seed', 20260714)))
+    if command == 'analyze':
+        release_payload = request.get('releasePayload') or payload.get('releasePayload') or payload.get('release') or payload
+        concentration_payload = request.get('concentrationPayload') or payload.get('concentrationPayload') or payload.get('concentration') or payload
+        release = calculate_release(release_payload)
+        concentration = simulate_two_zone({**concentration_payload, 'massFlowKgS': release['massFlowKgS']})
+        return {'release': release, 'concentration': concentration}
+    raise ValueError('未知特气计算命令')
+
+
+def main():
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            result = handle(json.loads(line))
+            response = {'status': 'ok', 'result': result}
+        except Exception as error:
+            response = {'status': 'failed', 'code': 'SPECIAL_GAS_CALCULATION_FAILED', 'message': str(error)}
+        sys.stdout.write(json.dumps(response, ensure_ascii=False, separators=(',', ':')) + '\n')
+        sys.stdout.flush()
+
+
+if __name__ == '__main__':
+    main()

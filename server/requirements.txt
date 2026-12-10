@@ -1,0 +1,22 @@
+torch>=2.0,<3.0
+torch_geometric>=2.4,<3.0
+numpy>=1.24,<2.0
+pandas>=2.0,<3.0
+openpyxl>=3.1,<4.0
+networkx>=3.0,<4.0
+matplotlib>=3.7,<4.0
+seaborn>=0.12,<1.0
+scikit-learn>=1.3,<2.0
+pyswarm>=1.0.0,<2.0
+pgmpy>=0.1.24,<0.2
+statsmodels>=0.14,<1.0
+sentence-transformers>=2.2,<3.0
+pypdf>=4.0,<5.0
+pdfplumber>=0.11,<1.0
+# 因果推断扩展（Task 8.1）：SCM 方法论支撑
+dowhy>=0.8,<0.10
+causal-learn>=0.1.3,<0.2
+# 可选：ARIMA 自动定阶加速（v1.2 A8）
+# pmdarima 在 Python 3.14 + Windows 编译链装失败概率高，缺失时自动降级到 statsmodels AIC 网格搜索
+# pip install pmdarima>=2.0,<3.0;  # 仅当需要 auto_arima 加速时安装
+

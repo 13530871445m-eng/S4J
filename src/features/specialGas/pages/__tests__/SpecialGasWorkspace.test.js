@@ -1,0 +1,43 @@
+// @vitest-environment happy-dom
+import { nextTick } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import SpecialGasWorkspace from '../SpecialGasWorkspace.vue'
+import { useSpecialGasWorkspaceStore } from '../../stores/specialGasWorkspace.js'
+import * as api from '../../services/specialGasApi.js'
+
+vi.mock('../../services/specialGasApi.js', () => ({
+  listMaterials: vi.fn(async () => ({ materials: [] })),
+  listEquipmentTemplates: vi.fn(async () => ({ equipment: [] })),
+  listScenarios: vi.fn(async () => ({ scenarios: [] })),
+  validateTelemetryReplay: vi.fn(),
+  createScenario: vi.fn(),
+  startAnalysisRun: vi.fn(),
+  getAnalysisRun: vi.fn(),
+  listRunEvidence: vi.fn(async () => ({ evidence: [] })),
+  downloadSpecialGasReport: vi.fn(async () => new Blob(['docx']))
+}))
+
+describe('special gas workspace page', () => {
+  beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
+
+  it('shows catalog load failures instead of leaving the workspace silently empty', async () => {
+    api.listMaterials.mockRejectedValueOnce(new Error('目录接口未授权'))
+    const wrapper = mount(SpecialGasWorkspace, { global: { stubs: { SpecialGasScenarioForm: true, SpecialGasTelemetryPanel: true, SpecialGasResultSummary: true, ConcentrationChart: true, InterlockTimeline: true, SpecialGasAssessmentTabs: true, SpecialGasCausalGraph: true, SpecialGasEvidenceDrawer: true } } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('目录接口未授权')
+  })
+
+  it('renders the report step with a runId-only export and shows completion state', async () => {
+    const store = useSpecialGasWorkspaceStore()
+    store.run = { id: 'run-1', status: 'complete', result: { concentration: { roomPpm: [0] } } }
+    const wrapper = mount(SpecialGasWorkspace, { global: { stubs: { SpecialGasScenarioForm: true, SpecialGasTelemetryPanel: true, SpecialGasResultSummary: true, ConcentrationChart: true, InterlockTimeline: true, SpecialGasAssessmentTabs: true, SpecialGasCausalGraph: true, SpecialGasEvidenceDrawer: true } } })
+    store.step = 'report'
+    await nextTick()
+    expect(wrapper.get('[data-report-export]').text()).toContain('导出')
+    await wrapper.get('[data-report-export]').trigger('click')
+    await nextTick()
+    expect(wrapper.text()).toContain('报告已导出')
+  })
+})

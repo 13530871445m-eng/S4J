@@ -1,0 +1,15 @@
+{
+  "threshold": 5,
+  "minTokens": 70,
+  "minLines": 5,
+  "reporters": ["consoleFull", "json"],
+  "output": "./tmp/dup-refactor/jscpd-report",
+  "ignore": [
+    "**/node_modules/**",
+    "**/__pycache__/**",
+    "**/dist/**",
+    "**/.venv_runtime/**"
+  ],
+  "absolute": false,
+  "silent": false
+}

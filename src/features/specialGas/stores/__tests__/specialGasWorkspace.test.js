@@ -1,0 +1,43 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+import { useSpecialGasWorkspaceStore } from '../specialGasWorkspace.js'
+import * as api from '../../services/specialGasApi.js'
+
+vi.mock('../../services/specialGasApi.js', () => ({
+  listMaterials: vi.fn(),
+  listEquipmentTemplates: vi.fn(),
+  listScenarios: vi.fn(),
+  validateTelemetryReplay: vi.fn(),
+  createScenario: vi.fn(),
+  startAnalysisRun: vi.fn(),
+  getAnalysisRun: vi.fn(),
+  listRunEvidence: vi.fn(),
+  downloadSpecialGasReport: vi.fn()
+}))
+
+describe('special gas workspace store', () => {
+  beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
+
+  it('ignores stale polling responses after a new run starts', async () => {
+    const store = useSpecialGasWorkspaceStore()
+    api.startAnalysisRun.mockResolvedValueOnce({ run: { id: 'run-1', status: 'running' } }).mockResolvedValueOnce({ run: { id: 'run-2', status: 'running' } })
+    api.getAnalysisRun.mockResolvedValueOnce({ run: { id: 'run-1', status: 'complete' } }).mockResolvedValueOnce({ run: { id: 'run-2', status: 'complete' } })
+    const first = store.runAnalysis('scenario-1')
+    const second = store.runAnalysis('scenario-2')
+    await Promise.allSettled([first, second])
+    expect(store.run.id).toBe('run-2')
+  })
+
+  it('validates replay samples and exposes report export completion state', async () => {
+    const store = useSpecialGasWorkspaceStore()
+    api.validateTelemetryReplay.mockResolvedValueOnce({ replay: { sourceType: 'file-replay', provenanceStatus: 'unverified' } })
+    api.downloadSpecialGasReport.mockResolvedValueOnce(new Blob(['docx']))
+    const replay = await store.validateTelemetryReplay([{ recordedAt: '2026-07-15T00:00:00Z', signals: { ppm: 1 } }])
+    expect(replay.sourceType).toBe('file-replay')
+    expect(store.telemetryStatus).toBe('valid')
+    store.run = { id: 'run-1' }
+    await store.downloadReport()
+    expect(api.downloadSpecialGasReport).toHaveBeenCalledWith('run-1')
+    expect(store.reportStatus).toBe('exported')
+  })
+})

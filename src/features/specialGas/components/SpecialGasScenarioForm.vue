@@ -1,0 +1,47 @@
+<script setup>
+import S4jButton from '@/components/ui/S4jButton.vue'
+
+const props = defineProps({ draft: { type: Object, default: () => ({}) }, materials: { type: Array, default: () => [] }, equipment: { type: Array, default: () => [] } })
+const emit = defineEmits(['update:draft', 'save'])
+
+function valueAt(path, fallback = '') {
+  return path.split('.').reduce((value, key) => value?.[key], props.draft) ?? fallback
+}
+function update(path, value) {
+  const next = structuredClone(props.draft || {})
+  const keys = path.split('.')
+  let target = next
+  while (keys.length > 1) target = target[keys.shift()] ||= {}
+  target[keys[0]] = value
+  emit('update:draft', next)
+}
+function numberInput(path) { return (event) => update(path, Number(event.target.value)) }
+</script>
+
+<template>
+  <form class="special-gas-form" @submit.prevent="emit('save')">
+    <div class="field"><label for="material-id">物质</label><select id="material-id" :value="valueAt('materialId')" @change="update('materialId', $event.target.value)"><option value="" disabled>请选择物质</option><option v-for="item in materials" :key="item.id" :value="item.id">{{ item.name }}</option></select></div>
+    <div class="field"><label for="equipment-template-id">设备模板</label><select id="equipment-template-id" :value="valueAt('equipmentTemplateId')" @change="update('equipmentTemplateId', $event.target.value)"><option value="" disabled>请选择设备</option><option v-for="item in equipment" :key="item.id" :value="item.id">{{ item.name }}</option></select></div>
+    <div class="field"><label for="leak-diameter">泄漏孔径</label><div class="unit-input"><input id="leak-diameter" type="number" inputmode="decimal" step="any" :value="valueAt('leak.diameter.value')" @input="numberInput('leak.diameter.value')" /><span data-unit="mm">mm</span></div></div>
+    <div class="field"><label for="upstream-pressure">上游压力</label><div class="unit-input"><input id="upstream-pressure" type="number" inputmode="decimal" step="any" :value="valueAt('leak.upstreamPressure.value')" @input="numberInput('leak.upstreamPressure.value')" /><span data-unit="MPa">MPa</span></div></div>
+    <div class="field"><label for="downstream-pressure">下游压力</label><div class="unit-input"><input id="downstream-pressure" type="number" inputmode="decimal" step="any" :value="valueAt('leak.downstreamPressure.value')" @input="numberInput('leak.downstreamPressure.value')" /><span data-unit="Pa">Pa</span></div></div>
+    <div class="field"><label for="temperature">温度</label><div class="unit-input"><input id="temperature" type="number" inputmode="decimal" step="any" :value="valueAt('leak.temperature.value')" @input="numberInput('leak.temperature.value')" /><span data-unit="C">°C</span></div></div>
+    <div class="field"><label for="cabinet-volume">气柜容积</label><div class="unit-input"><input id="cabinet-volume" type="number" inputmode="decimal" step="any" :value="valueAt('environment.cabinetVolume.value')" @input="numberInput('environment.cabinetVolume.value')" /><span data-unit="m3">m³</span></div></div>
+    <div class="field"><label for="room-volume">房间容积</label><div class="unit-input"><input id="room-volume" type="number" inputmode="decimal" step="any" :value="valueAt('environment.roomVolume.value')" @input="numberInput('environment.roomVolume.value')" /><span data-unit="m3">m³</span></div></div>
+    <div class="field"><label for="exhaust-flow">排风量</label><div class="unit-input"><input id="exhaust-flow" type="number" inputmode="decimal" step="any" :value="valueAt('environment.exhaustFlow.value')" @input="numberInput('environment.exhaustFlow.value')" /><span data-unit="m3/h">m³/h</span></div></div>
+    <div class="field"><label for="detector-delay">探测延迟</label><div class="unit-input"><input id="detector-delay" type="number" inputmode="decimal" step="any" :value="valueAt('barriers.detectorDelaySeconds')" @input="numberInput('barriers.detectorDelaySeconds')" /><span data-unit="s">s</span></div></div>
+    <div class="field"><label for="shutdown-delay">切断延迟</label><div class="unit-input"><input id="shutdown-delay" type="number" inputmode="decimal" step="any" :value="valueAt('barriers.shutdownDelaySeconds')" @input="numberInput('barriers.shutdownDelaySeconds')" /><span data-unit="s">s</span></div></div>
+    <div class="field"><label for="removal-efficiency">尾气处理效率</label><div class="unit-input"><input id="removal-efficiency" type="number" inputmode="decimal" min="0" max="1" step="0.01" :value="valueAt('barriers.tailGasRemovalEfficiency')" @input="numberInput('barriers.tailGasRemovalEfficiency')" /><span data-unit="ratio">0–1</span></div></div>
+    <S4jButton type="submit">保存场景</S4jButton>
+  </form>
+</template>
+
+<style scoped>
+.special-gas-form { display: grid; gap: 12px; }
+.field { display: grid; gap: 5px; }
+label { color: var(--s4j-text-secondary); font-size: 14px; }
+input,select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--s4j-border); border-radius: 8px; color: var(--s4j-text-primary); background: var(--s4j-surface-overlay); font-size: 16px; }
+.unit-input { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; }
+.unit-input span { color: var(--s4j-accent-soft); font-size: 13px; white-space: nowrap; }
+</style>
+

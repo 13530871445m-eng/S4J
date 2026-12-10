@@ -1,0 +1,35 @@
+# S4J Python 依赖锁定文件
+# 由 S4J 全方位升级计划手动维护，关键依赖版本锁定
+# 生成方式：pip-compile（若可用）或手动维护
+# 说明：本文件锁定关键依赖的精确版本，确保可复现部署。
+#       上游 requirements.txt 提供版本范围，本文件提供具体版本。
+#       升级时请同步更新两份文件并重新运行回归测试。
+
+# === 深度学习与图神经网络 ===
+torch==2.0.1
+torch-geometric==2.4.0
+
+# === 概率图模型与因果推断 ===
+pgmpy==0.1.24
+dowhy==0.8
+causal-learn==0.1.3
+
+# === 数值计算与数据处理 ===
+numpy==1.24.3
+pandas==2.0.3
+scikit-learn==1.3.0
+statsmodels==0.14.0
+networkx==3.1
+
+# === 自然语言与文档处理 ===
+sentence-transformers==2.2.2
+pypdf==4.0.0
+pdfplumber==0.11.0
+
+# === Excel/可视化 ===
+openpyxl==3.1.2
+matplotlib==3.7.2
+seaborn==0.12.2
+
+# === 优化 ===
+pyswarm==1.0.0

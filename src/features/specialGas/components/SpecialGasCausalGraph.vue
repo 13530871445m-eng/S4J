@@ -1,0 +1,6 @@
+<script setup>
+defineProps({ graph: { type: Object, default: () => ({ nodes: [], edges: [] }) } })
+const emit = defineEmits(['open-evidence'])
+</script>
+<template><section class="causal-graph"><h3>因果证据图</h3><svg viewBox="0 0 600 180" role="img" aria-label="特气因果证据图"><g v-for="(node,index) in graph.nodes || []" :key="node.id" :transform="`translate(${30 + (index % 4) * 145},${30 + Math.floor(index / 4) * 70})`"><rect width="124" height="42" rx="8" /><text x="8" y="25">{{ node.label }}</text></g></svg><div class="node-list"><button v-for="node in graph.nodes || []" :key="`button-${node.id}`" type="button" @click="emit('open-evidence', node.evidenceRefs?.[0])">{{ node.label }}</button></div></section></template>
+<style scoped>.causal-graph { display:grid; gap:10px; } h3 { margin:0; font-size:16px; } svg { width:100%; min-height:180px; border:1px solid var(--s4j-border); border-radius:8px; background:var(--s4j-surface-overlay); } rect { fill:var(--s4j-surface-elevated); stroke:var(--s4j-accent-soft); } text { fill:var(--s4j-text-primary); font-size:13px; } .node-list { display:flex; flex-wrap:wrap; gap:8px; } button { min-height:44px; padding:0 10px; border:1px solid var(--s4j-border); border-radius:8px; color:var(--s4j-accent-soft); background:transparent; cursor:pointer; }</style>

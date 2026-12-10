@@ -1,0 +1,29 @@
+/*
+ * S4J z-index 7 档分层（v1.2 U1）
+ *
+ * 全局只允许使用这些变量；组件内局部堆叠上下文（sticky 表头、气泡内 tooltip 等）
+ * 可保留小整数，但不得突破本表分层语义。
+ *
+ * 分层语义（自底向上）：
+ *   1. nav               100   顶部/侧边导航栏
+ *   2. content-overlay   500   内容区内的浮层（下拉、悬浮卡片、内嵌工具提示）
+ *   3. drawer           1000   右侧/左侧抽屉（WorkbenchResultDrawer、AnalysisResultPanel）
+ *   4. modal            1500   普通模态框 / 编辑器浮层（RiskPointEditor）
+ *   5. notification     2000   全局通知 / 错误提示条（.analysis-error）
+ *   6. system-panel     3000   系统级全屏面板（AiSettings/GnnTraining/AlgoValidation/SensorConfig/DataImport/AlgorithmSwitch）
+ *   7. critical-alert   9000   关键实时告警，必须置顶（RiskNoticeCard、RealTimeRiskPanel）
+ *
+ * 注意：
+ *   - 同层组件同时显示时，后渲染者在上；如需互斥，由调用方控制 open 状态
+ *   - 系统级面板之间通过 v-if 互斥或各自加 100 偏移（仍属 3000 档）
+ *   - critical-alert 严禁被任何面板遮挡
+ */
+:root {
+  --z-index-nav: 100;
+  --z-index-content-overlay: 500;
+  --z-index-drawer: 1000;
+  --z-index-modal: 1500;
+  --z-index-notification: 2000;
+  --z-index-system-panel: 3000;
+  --z-index-critical-alert: 9000;
+}

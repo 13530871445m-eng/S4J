@@ -1,0 +1,21 @@
+{
+  "projectId": "special-gas-cabinet-v1",
+  "version": 1,
+  "validationThresholds": {
+    "releaseAnalyticRelativeErrorMax": 0.01,
+    "massBalanceRelativeResidualMax": 0.005,
+    "thresholdCrossingMaeSeconds": 1,
+    "interlockSequenceExactMatchRate": 1,
+    "fmeaMacroF1": 0.8,
+    "hazopMacroF1": 0.75,
+    "lopaIndependenceViolationRecall": 1,
+    "evidenceCompletenessRate": 0.95,
+    "unsupportedConclusionRateMax": 0.05
+  },
+  "cases": [
+    {"caseId":"silane-01","materialId":"silane-v1","scenarioType":"normal"},{"caseId":"silane-02","materialId":"silane-v1","scenarioType":"micro-leak"},{"caseId":"silane-03","materialId":"silane-v1","scenarioType":"critical-flow"},{"caseId":"silane-04","materialId":"silane-v1","scenarioType":"unchoked-flow"},{"caseId":"silane-05","materialId":"silane-v1","scenarioType":"exhaust-failure"},{"caseId":"silane-06","materialId":"silane-v1","scenarioType":"detector-failure"},{"caseId":"silane-07","materialId":"silane-v1","scenarioType":"shutdown-failure"},{"caseId":"silane-08","materialId":"silane-v1","scenarioType":"common-cause-failure"},
+    {"caseId":"hydrogen-01","materialId":"hydrogen-v1","scenarioType":"normal"},{"caseId":"hydrogen-02","materialId":"hydrogen-v1","scenarioType":"micro-leak"},{"caseId":"hydrogen-03","materialId":"hydrogen-v1","scenarioType":"critical-flow"},{"caseId":"hydrogen-04","materialId":"hydrogen-v1","scenarioType":"unchoked-flow"},{"caseId":"hydrogen-05","materialId":"hydrogen-v1","scenarioType":"exhaust-failure"},{"caseId":"hydrogen-06","materialId":"hydrogen-v1","scenarioType":"detector-failure"},{"caseId":"hydrogen-07","materialId":"hydrogen-v1","scenarioType":"shutdown-failure"},{"caseId":"hydrogen-08","materialId":"hydrogen-v1","scenarioType":"common-cause-failure"},
+    {"caseId":"chlorine-01","materialId":"chlorine-v1","scenarioType":"normal"},{"caseId":"chlorine-02","materialId":"chlorine-v1","scenarioType":"micro-leak"},{"caseId":"chlorine-03","materialId":"chlorine-v1","scenarioType":"critical-flow"},{"caseId":"chlorine-04","materialId":"chlorine-v1","scenarioType":"unchoked-flow"},{"caseId":"chlorine-05","materialId":"chlorine-v1","scenarioType":"exhaust-failure"},{"caseId":"chlorine-06","materialId":"chlorine-v1","scenarioType":"detector-failure"},{"caseId":"chlorine-07","materialId":"chlorine-v1","scenarioType":"shutdown-failure"},{"caseId":"chlorine-08","materialId":"chlorine-v1","scenarioType":"common-cause-failure"}
+  ]
+}
+

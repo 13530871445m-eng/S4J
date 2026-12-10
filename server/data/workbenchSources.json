@@ -1,0 +1,72 @@
+[
+  {
+    "id": "rasmussen-1997-accimap",
+    "level": "A",
+    "title": "Risk management in a dynamic society: a modelling problem",
+    "authors": ["Jens Rasmussen"],
+    "publisher": "Elsevier BV",
+    "containerTitle": "Safety Science",
+    "year": 1997,
+    "doi": "10.1016/S0925-7535(97)00052-0",
+    "url": "https://doi.org/10.1016/S0925-7535(97)00052-0",
+    "scope": "AcciMap system-level causal analysis",
+    "verifiedAt": "2026-07-13",
+    "verificationSource": "Crossref REST API"
+  },
+  {
+    "id": "robertson-zaragoza-2009-bm25",
+    "level": "A",
+    "title": "The Probabilistic Relevance Framework: BM25 and Beyond",
+    "authors": ["Stephen Robertson", "Hugo Zaragoza"],
+    "publisher": "Emerald",
+    "containerTitle": "Foundations and Trends in Information Retrieval",
+    "year": 2009,
+    "doi": "10.1561/1500000019",
+    "url": "https://doi.org/10.1561/1500000019",
+    "scope": "lexical information retrieval ranking",
+    "verifiedAt": "2026-07-13",
+    "verificationSource": "Crossref REST API"
+  },
+  {
+    "id": "reimers-gurevych-2019-sbert",
+    "level": "A",
+    "title": "Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks",
+    "authors": ["Nils Reimers", "Iryna Gurevych"],
+    "publisher": "Association for Computational Linguistics",
+    "containerTitle": "EMNLP-IJCNLP 2019",
+    "year": 2019,
+    "doi": "10.18653/v1/D19-1410",
+    "url": "https://doi.org/10.18653/v1/D19-1410",
+    "scope": "semantic sentence similarity",
+    "verifiedAt": "2026-07-13",
+    "verificationSource": "Crossref REST API"
+  },
+  {
+    "id": "wilson-1927-interval",
+    "level": "A",
+    "title": "Probable Inference, the Law of Succession, and Statistical Inference",
+    "authors": ["Edwin B. Wilson"],
+    "publisher": "Informa UK Limited",
+    "containerTitle": "Journal of the American Statistical Association",
+    "year": 1927,
+    "doi": "10.1080/01621459.1927.10502953",
+    "url": "https://doi.org/10.1080/01621459.1927.10502953",
+    "scope": "binomial proportion interval",
+    "verifiedAt": "2026-07-13",
+    "verificationSource": "Crossref REST API"
+  },
+  {
+    "id": "brier-1950-score",
+    "level": "A",
+    "title": "Verification of Forecasts Expressed in Terms of Probability",
+    "authors": ["Glenn W. Brier"],
+    "publisher": "American Meteorological Society",
+    "containerTitle": "Monthly Weather Review",
+    "year": 1950,
+    "doi": "10.1175/1520-0493(1950)078<0001:VOFEIT>2.0.CO;2",
+    "url": "https://doi.org/10.1175/1520-0493(1950)078%3C0001%3AVOFEIT%3E2.0.CO%3B2",
+    "scope": "probabilistic forecast validation",
+    "verifiedAt": "2026-07-13",
+    "verificationSource": "Crossref REST API"
+  }
+]

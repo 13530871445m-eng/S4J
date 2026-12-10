@@ -1,0 +1,200 @@
+# ============================================================
+# S4J · .gitignore (public repository hygiene)
+# 目标：公开仓库只包含源码 + 配置 + Markdown 文档 + 应用必需资源。
+# 排除：密钥、法律/版权材料、竞赛材料、个人截图、草稿、二进制文档、构建产物、开发垃圾。
+# ============================================================
+
+# ---------- Secrets / local env ----------
+# 真实密钥只放本机环境变量或未跟踪的 .env，不要提交。
+.env
+.env.*
+!.env.example
+
+# ---------- Logs ----------
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.demo-logs/
+
+# ---------- Dependencies ----------
+node_modules
+.venv
+venv
+.venv_runtime/
+
+# ---------- Build outputs ----------
+.DS_Store
+dist
+dist-ssr
+coverage
+*.local
+tmp/
+_tmp/
+_runtime/
+accimap_output/
+release/
+archives/
+.codex_render_formula_check/
+/cypress/videos/
+/cypress/screenshots/
+
+# ---------- Local tooling / AI workspace state ----------
+/.worktrees/
+.agents/
+.claude/
+.opencode/
+.trae/
+.workbuddy/
+.claude.zip
+.probe_tmp/
+
+# ---------- Python caches & local backend runtime data ----------
+**/__pycache__/
+*.py[cod]
+server/data/*
+!server/data/
+!server/data/workbenchModels.json
+!server/data/workbenchSources.json
+# 标注用真实案例（含事故名称、伤亡）只留在本机
+server/data/reference_cases.json
+server/data/python-cache/
+server/data/gnn-runs/
+
+# ---------- Accident corpus stays on this machine ----------
+# 516 条事故快照、备份和表格都不进版本库。示例文件不含真实记录。
+public/data/*
+!public/data/
+!public/data/.gitkeep
+server/workspace/accidents.json
+server/workspace/accidents.json.bak*
+
+# ---------- Databases / journals / caches ----------
+**/*.sqlite
+**/*.sqlite-*
+**/*.db
+**/*.db-*
+**/*.wal
+**/*.shm
+**/.cache/
+
+# ---------- Submission package copies ----------
+提交包_20260629/
+提交包_20260629_最终版/
+
+# ---------- Editor ----------
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*.tsbuildinfo
+
+# ============================================================
+# 敏感 / 法律 / 版权 / 隐私材料（公开仓库必须排除）
+# ============================================================
+# 软件著作权申请与合作开发协议（含法律条款/签字/个人信息）
+软著/
+软著申请参考/
+# 竞赛通知与材料
+第12届*.docx
+# 受版权保护的国家标准（GB），不得公开分发
+bioazhun/
+# 个人截图与聊天图片
+png/
+docs/微信图片_*.jpg
+docs/8ec466a065b0a9cabc2a65a02fb52778.jpg
+# 论文草稿 / 答辩材料 / 竞赛项目书草稿
+papers/
+projects/
+docs/S4J竞赛项目书_*.docx
+
+# ============================================================
+# 二进制文档类型（全仓库范围，仅保留代码 + Markdown + 应用资源）
+# ============================================================
+*.docx
+*.doc
+*.pdf
+*.pptx
+*.ppt
+*.xlsx
+*.xls
+*.zip
+*.rar
+*.7z
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.ico
+!public/favicon.ico
+*.mp4
+*.bak-*
+public/data/*.bak-*
+
+# 保留应用必需的二进制资源（字体 / 矢量图标）
+!src/assets/**/*.woff2
+!src/assets/**/*.svg
+
+# ============================================================
+# 开发垃圾 / 临时文件 / 根目录散落草稿
+# ============================================================
+_demo_*.json
+_header.json
+_row1.json
+_samples.json
+_fix_demoWorkflow.cjs
+generate_proposal_v4.mjs
+vite.config.js.timestamp-*.mjs
+S4J_程序代码_*.docx
+S4J_程序代码_*.pdf
+S4J_软件说明书_*.docx
+800001 *.zip
+241104 *.xlsx
+
+# ---------- documents/ 只保留 Markdown ----------
+documents/**
+!documents/
+!documents/**/*.md
+
+# ============================================================
+# 用户选定：从公开仓库额外排除的 Markdown 文档（放在最后以覆盖上面的 ! 规则）
+# ============================================================
+# 竞赛材料（披露/参赛规则风险）
+docs/S4J竞赛项目书*.md
+docs/day1_*.md
+docs/day2_*.md
+docs/十四五*.md
+docs/*竞赛*.md
+documents/*竞赛说明书*.md
+documents/*竞赛项目书撰写计划*.md
+documents/*项目说明书_竞赛版*.md
+documents/*软件说明书_软著申请版*.md
+# 第三方版权论文/参考
+documents/Ma和Zhao*.md
+documents/Introduction-to-AcciMap*.md
+# 个人学习笔记
+documents/学习计划*.md
+documents/学习路线详解*.md
+documents/安全工程学习资源清单*.md
+# 内部路线图/策略
+docs/S4J-Agent*.md
+docs/S4J_最终改进*.md
+documents/AGENT_UPGRADE_PLAN.md
+# 内部规划稿与 Agent 配置（不公开）
+docs/superpowers/
+docs/ui-design-evaluation-*.md
+docs/ui-improvement-plan-*.md
+documents/UI_*.md
+documents/S4J前端UI优化方案_*.md
+documents/项目知识地图_*.md
+skills-lock.json
+CLAUDE.md
+AGENTS.md

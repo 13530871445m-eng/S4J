@@ -1,0 +1,1880 @@
+{
+  "projectId": "retrieval-trace-2026-01",
+  "baseProjectId": "retrieval-trace-2026-01",
+  "projectVersion": 1,
+  "createdAt": "2026-07-13T11:05:56.412Z",
+  "version": 1,
+  "seed": 20260713,
+  "total": 120,
+  "difficult": 24,
+  "regular": 96,
+  "calibration": 40,
+  "test": 80,
+  "datasetSignature": "7a1f1d726c307e3376901c910903ab926f06da429f1c6bc97ec355d79def0c92",
+  "uniqueAccidentCount": 516,
+  "duplicateGroupsRemoved": 0,
+  "longTextThreshold": 360,
+  "selectionHash": "61c097be2332dbfdc1365bd335bb2c98df3900e2abef7b0d6197604eabc00a22",
+  "accidentTypeDistribution": {
+    "爆炸": 44,
+    "粉尘爆炸": 8,
+    "火灾": 8,
+    "可燃气体爆炸": 8,
+    "硫化氢中毒窒息": 1,
+    "其他": 8,
+    "容器爆炸": 8,
+    "释放/泄漏": 8,
+    "中毒窒息": 27
+  },
+  "difficultyDistribution": {
+    "difficult": 24,
+    "regular": 96
+  },
+  "partitionDistribution": {
+    "calibration": 40,
+    "test": 80
+  },
+  "selectedCaseIds": [
+    "346",
+    "47",
+    "367",
+    "362",
+    "164",
+    "335",
+    "355",
+    "38",
+    "7",
+    "176",
+    "141",
+    "432",
+    "166",
+    "93",
+    "262",
+    "161",
+    "139",
+    "397",
+    "366",
+    "6",
+    "512",
+    "25",
+    "357",
+    "272",
+    "319",
+    "212",
+    "439",
+    "130",
+    "31",
+    "24",
+    "358",
+    "516",
+    "339",
+    "26",
+    "265",
+    "246",
+    "168",
+    "400",
+    "313",
+    "115",
+    "435",
+    "21",
+    "301",
+    "494",
+    "51",
+    "179",
+    "191",
+    "12",
+    "193",
+    "82",
+    "352",
+    "409",
+    "190",
+    "102",
+    "287",
+    "274",
+    "330",
+    "288",
+    "11",
+    "448",
+    "495",
+    "318",
+    "4",
+    "237",
+    "431",
+    "221",
+    "434",
+    "419",
+    "29",
+    "5",
+    "33",
+    "153",
+    "45",
+    "486",
+    "203",
+    "268",
+    "276",
+    "414",
+    "258",
+    "386",
+    "35",
+    "334",
+    "89",
+    "46",
+    "149",
+    "266",
+    "184",
+    "97",
+    "247",
+    "197",
+    "17",
+    "133",
+    "514",
+    "65",
+    "2",
+    "502",
+    "56",
+    "466",
+    "42",
+    "174",
+    "249",
+    "437",
+    "215",
+    "464",
+    "492",
+    "60",
+    "329",
+    "489",
+    "356",
+    "148",
+    "201",
+    "327",
+    "299",
+    "126",
+    "326",
+    "395",
+    "211",
+    "444",
+    "150",
+    "312"
+  ],
+  "cases": [
+    {
+      "caseId": "346",
+      "accidentId": "346",
+      "accidentType": "爆炸",
+      "duplicateGroup": "4444d60d4bff1e5136f08cd5bdca874c65ef9ed6fd4f82d0d30c67aa74434444",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 1
+    },
+    {
+      "caseId": "47",
+      "accidentId": "47",
+      "accidentType": "爆炸",
+      "duplicateGroup": "cc4c30a6e946c0a39d5e541f78c2186f172e06f3078caada4a093a5deae047d4",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 2
+    },
+    {
+      "caseId": "367",
+      "accidentId": "367",
+      "accidentType": "粉尘爆炸",
+      "duplicateGroup": "8fdacca6a4b880c08048863619f9500a85523820bb1baf10578305a32623fc4c",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 3
+    },
+    {
+      "caseId": "362",
+      "accidentId": "362",
+      "accidentType": "粉尘爆炸",
+      "duplicateGroup": "a23d7e11eedbab67a5fdf932fa3fd7507903a1cad73163c66d9ed3fe7142a839",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 4
+    },
+    {
+      "caseId": "164",
+      "accidentId": "164",
+      "accidentType": "其他",
+      "duplicateGroup": "100f0e81d0f8d1640a414e4b1cec559241796e780b9dac050d5850384aa1faf9",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 5
+    },
+    {
+      "caseId": "335",
+      "accidentId": "335",
+      "accidentType": "释放/泄漏",
+      "duplicateGroup": "dbaef133c5de25326c280aaeae2b93a2940741144d88059afed5bdbf5f192940",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "combined-accident-type",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 6
+    },
+    {
+      "caseId": "355",
+      "accidentId": "355",
+      "accidentType": "其他",
+      "duplicateGroup": "ab6a0e470e6e0fb24a10b7324f7f8ba078068d0506521b4e4336d91c1fd90a92",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 7
+    },
+    {
+      "caseId": "38",
+      "accidentId": "38",
+      "accidentType": "可燃气体爆炸",
+      "duplicateGroup": "181913a18a4128d461557c8e4231f51df4b3c12f96edd8d3f89f8546c5a5e752",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 8
+    },
+    {
+      "caseId": "7",
+      "accidentId": "7",
+      "accidentType": "粉尘爆炸",
+      "duplicateGroup": "4cb863bfba6effd148cf3e15414172369711d3a4fb19759b8847d64145cde388",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 9
+    },
+    {
+      "caseId": "176",
+      "accidentId": "176",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "4b19be3139da40b31ef019791234c187d686afc722a7d6b4a104e30fc54fea05",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 10
+    },
+    {
+      "caseId": "141",
+      "accidentId": "141",
+      "accidentType": "释放/泄漏",
+      "duplicateGroup": "ae80634db82b8804d2b45f898188d49f288f07f7bf6293f172aa9d2a143eb8e1",
+      "difficulty": "difficult",
+      "difficultyScore": 5,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "combined-accident-type",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 11
+    },
+    {
+      "caseId": "432",
+      "accidentId": "432",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "457ee786e281c0bfbc80ddfa081cd788acbb5329039cf38e1833c53a1229f756",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "missing-indirect-cause"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 12
+    },
+    {
+      "caseId": "166",
+      "accidentId": "166",
+      "accidentType": "爆炸",
+      "duplicateGroup": "c499719366a51d98b2256fc7ebb1a76f53688c6ddcf9b7be74a3d1dc14d84b11",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 13
+    },
+    {
+      "caseId": "93",
+      "accidentId": "93",
+      "accidentType": "爆炸",
+      "duplicateGroup": "ed7ab0afd38f34f90487373fbf949889bb0c026da138e95893f1bfbe47679ec1",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 14
+    },
+    {
+      "caseId": "262",
+      "accidentId": "262",
+      "accidentType": "爆炸",
+      "duplicateGroup": "d1770130312ca486a0d9f76501522616fdbe5399c13edf1763a8862be3e59746",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 15
+    },
+    {
+      "caseId": "161",
+      "accidentId": "161",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "774e068a0336b66a24bf052af24703704ae7906119461f702a472334443ffee2",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 16
+    },
+    {
+      "caseId": "139",
+      "accidentId": "139",
+      "accidentType": "火灾",
+      "duplicateGroup": "031262996aa03854cf0ff88a480cba5427761f974b6774a17dbd381429d69291",
+      "difficulty": "difficult",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 17
+    },
+    {
+      "caseId": "397",
+      "accidentId": "397",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "ec744eb099bce7c1a24555f5ee449978e140672c4602d1f921b687f318698bff",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 18
+    },
+    {
+      "caseId": "366",
+      "accidentId": "366",
+      "accidentType": "爆炸",
+      "duplicateGroup": "b59db50a600eea3ea49c1733aa692b05b628e61756e34c61790141481483d02b",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 19
+    },
+    {
+      "caseId": "6",
+      "accidentId": "6",
+      "accidentType": "可燃气体爆炸",
+      "duplicateGroup": "281978431919c67dda348f355bb36fb78f668d3d2eb9fb61b6097223514b0b31",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 20
+    },
+    {
+      "caseId": "512",
+      "accidentId": "512",
+      "accidentType": "爆炸",
+      "duplicateGroup": "36576258dd2a67789f880cdc718c252b167a89956da569e2254ae09a49ac1046",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "missing-indirect-cause"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 21
+    },
+    {
+      "caseId": "25",
+      "accidentId": "25",
+      "accidentType": "可燃气体爆炸",
+      "duplicateGroup": "67e259115dfc52e09546483d536b71a21f541ee1c1268226990d44d0bcf988ae",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 22
+    },
+    {
+      "caseId": "357",
+      "accidentId": "357",
+      "accidentType": "爆炸",
+      "duplicateGroup": "b0728186944d503bd6b8bfa7e572dfb17bc85a74feada1a16557fb0347f7fa9a",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 23
+    },
+    {
+      "caseId": "272",
+      "accidentId": "272",
+      "accidentType": "粉尘爆炸",
+      "duplicateGroup": "7775fc0035a7f081eb7fba0b763d742089c933d2b5295a5af130d41399bd97fc",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 24
+    },
+    {
+      "caseId": "319",
+      "accidentId": "319",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "3cceafc4f1930626d40d6ea26cccb779187e3cd71056d5864d18be3e68325b52",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 25
+    },
+    {
+      "caseId": "212",
+      "accidentId": "212",
+      "accidentType": "其他",
+      "duplicateGroup": "acb34f7d7dac7c3ef18eec56f30c4e00db28ce742ac7fe30a5d2bd315a283178",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 26
+    },
+    {
+      "caseId": "439",
+      "accidentId": "439",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "3cf47170f1224e64c047975fc12c117a87a94448d4920745bea35927956b10e9",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-direct-cause",
+        "missing-indirect-cause"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 27
+    },
+    {
+      "caseId": "130",
+      "accidentId": "130",
+      "accidentType": "爆炸",
+      "duplicateGroup": "f6edd6914d0dead1c826d3cac9a90312afe679ec7b6dadd45c30ec691c22640d",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 28
+    },
+    {
+      "caseId": "31",
+      "accidentId": "31",
+      "accidentType": "容器爆炸",
+      "duplicateGroup": "0cc5cfe10c2c1790b31a9be13daa444974acefb08f0e1340aca049ea4420b8b1",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 29
+    },
+    {
+      "caseId": "24",
+      "accidentId": "24",
+      "accidentType": "可燃气体爆炸",
+      "duplicateGroup": "fe1cb14f4039ae54cc23aaeef57ea9be00fa99c5948e50e52a6e91c479bf6452",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 30
+    },
+    {
+      "caseId": "358",
+      "accidentId": "358",
+      "accidentType": "爆炸",
+      "duplicateGroup": "0c30dadb876a8401ac7e1d682e63922d015f06251e06c19668d20b7002d29526",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 31
+    },
+    {
+      "caseId": "516",
+      "accidentId": "516",
+      "accidentType": "爆炸",
+      "duplicateGroup": "efa14ab500eaa5dc1a7308e5c163b889bff47be984a4256fd074476dbcbbd925",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 32
+    },
+    {
+      "caseId": "339",
+      "accidentId": "339",
+      "accidentType": "释放/泄漏",
+      "duplicateGroup": "5d7b392489232a5fdf9b1a0b6efb590e3041c9cffe129264b53048b237d3c964",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "combined-accident-type",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 33
+    },
+    {
+      "caseId": "26",
+      "accidentId": "26",
+      "accidentType": "容器爆炸",
+      "duplicateGroup": "f94bec1ccb2feda0b3b2d5827708ef19fde7c25d1003b9325048a1477cf53cd1",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 34
+    },
+    {
+      "caseId": "265",
+      "accidentId": "265",
+      "accidentType": "火灾",
+      "duplicateGroup": "45367c9ea4a95a17fa6ce8ed8a3355a4a5826a94d5824a18e66d7b23d59a25e7",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 35
+    },
+    {
+      "caseId": "246",
+      "accidentId": "246",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "466349e19d5bc423f371d72b6a5acedbfa19f12524f3f7f3886b7dbd9c2863f9",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 36
+    },
+    {
+      "caseId": "168",
+      "accidentId": "168",
+      "accidentType": "爆炸",
+      "duplicateGroup": "f49b2b525e7b58d83ce50834a9a8f0a6646a434898c848da606b34e625196cec",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 37
+    },
+    {
+      "caseId": "400",
+      "accidentId": "400",
+      "accidentType": "火灾",
+      "duplicateGroup": "54558c9e5ce15e55c9fe823827cfd7322fbb2cec0c27ca2d0ac266b3ec38f487",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 38
+    },
+    {
+      "caseId": "313",
+      "accidentId": "313",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "9c1e07baa6873d118a3fd5f982bbab077a0195186bfda0e56019c70e7ed3c3e5",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "missing-indirect-cause"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 39
+    },
+    {
+      "caseId": "115",
+      "accidentId": "115",
+      "accidentType": "爆炸",
+      "duplicateGroup": "2dda2b87f063e67ba8337643e30caad6c52ba94248e3103633d9582b29a88317",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "calibration",
+      "selectionOrder": 40
+    },
+    {
+      "caseId": "435",
+      "accidentId": "435",
+      "accidentType": "爆炸",
+      "duplicateGroup": "7e589757de05768739cf17c04fc47d4df234277aecda7c7fa08ea04d0c0d34ce",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 41
+    },
+    {
+      "caseId": "21",
+      "accidentId": "21",
+      "accidentType": "容器爆炸",
+      "duplicateGroup": "c7a09b7caa45bb3e4485a3f0a8cec642548df448c85acd8e1102ba31ef25b70c",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 42
+    },
+    {
+      "caseId": "301",
+      "accidentId": "301",
+      "accidentType": "爆炸",
+      "duplicateGroup": "f433f9b0dd7a73a3c5f2ec08e80b3d8557b9a1f4cf23bf22fd122fb392a1949c",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 43
+    },
+    {
+      "caseId": "494",
+      "accidentId": "494",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "02e5519d4173cae8ce81cd797ce529829a1a7d849da393a64cdc559c15e993a3",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 44
+    },
+    {
+      "caseId": "51",
+      "accidentId": "51",
+      "accidentType": "爆炸",
+      "duplicateGroup": "287377a3226a94a91f563b108f5a498e22227f3400512dad94dd72f07809f51f",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "missing-indirect-cause"
+      ],
+      "partition": "test",
+      "selectionOrder": 45
+    },
+    {
+      "caseId": "179",
+      "accidentId": "179",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "53d8d1cf682b9a2ba406fe568bd11ead79f3144863c2a78e5207265cde278df4",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 46
+    },
+    {
+      "caseId": "191",
+      "accidentId": "191",
+      "accidentType": "爆炸",
+      "duplicateGroup": "7b7aea5d163ff2cba3ca29b794d16b614e58a20bac0ef6819d7c10a26732e138",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 47
+    },
+    {
+      "caseId": "12",
+      "accidentId": "12",
+      "accidentType": "可燃气体爆炸",
+      "duplicateGroup": "a8c63210f7135e30b3929ffad6879e6ca35452d8e9679586ac18ed506b166b18",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 48
+    },
+    {
+      "caseId": "193",
+      "accidentId": "193",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "dba2176b3f65d639ccf8fc3291a12d3ad14467999c79dfa61547dc3e0425ee44",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 49
+    },
+    {
+      "caseId": "82",
+      "accidentId": "82",
+      "accidentType": "爆炸",
+      "duplicateGroup": "d68bba9988adabcc40d46220539f678c9c42a43b16288e6784642febabef0f49",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 50
+    },
+    {
+      "caseId": "352",
+      "accidentId": "352",
+      "accidentType": "硫化氢中毒窒息",
+      "duplicateGroup": "f8c3524c97dd3f63849232565fdffc61820eca397828c15055cbbcaddbcff031",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 51
+    },
+    {
+      "caseId": "409",
+      "accidentId": "409",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "9477766934ef1384bf0268bf63dc3f8737bf8eeca87486feee78fe0d47988302",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 52
+    },
+    {
+      "caseId": "190",
+      "accidentId": "190",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "141cc0fa4d1c71a0a8d2403d77b829e8d6df55db3abbcc061fe99824bbc2232b",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 53
+    },
+    {
+      "caseId": "102",
+      "accidentId": "102",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "2306d486796da254b7880dfb7d1de66b212bc32e2384232bf18018af57859666",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 54
+    },
+    {
+      "caseId": "287",
+      "accidentId": "287",
+      "accidentType": "爆炸",
+      "duplicateGroup": "177b994dc1638999104b6698320b105347d48a7d6e6786829362a3a07503d599",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 55
+    },
+    {
+      "caseId": "274",
+      "accidentId": "274",
+      "accidentType": "其他",
+      "duplicateGroup": "597488083a8817a5fb0367c01222b472f5c19436fa38ca69718d0a21e4c79fd8",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 56
+    },
+    {
+      "caseId": "330",
+      "accidentId": "330",
+      "accidentType": "粉尘爆炸",
+      "duplicateGroup": "4f3ace301d8bfd443324c01a7ef571df326293f3bd7c0ebd201e622af1fb3a95",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-equipment",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 57
+    },
+    {
+      "caseId": "288",
+      "accidentId": "288",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "4432318eab98791d94a439dc21df6bc1ee7357539fa9eb6267c9669fd57843aa",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 58
+    },
+    {
+      "caseId": "11",
+      "accidentId": "11",
+      "accidentType": "容器爆炸",
+      "duplicateGroup": "6451321c2b219b152d6e0fc8c9ee2fcd9663ea2d4ba20235cd2aac0e136a6733",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 59
+    },
+    {
+      "caseId": "448",
+      "accidentId": "448",
+      "accidentType": "爆炸",
+      "duplicateGroup": "892ab2d4988430bbb052ec21c80c9794dcf98311e429a9e32968f668c7412ba3",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "missing-indirect-cause"
+      ],
+      "partition": "test",
+      "selectionOrder": 60
+    },
+    {
+      "caseId": "495",
+      "accidentId": "495",
+      "accidentType": "爆炸",
+      "duplicateGroup": "4cf04b73d422d3c5ad46b849fc9f2ed2021f5c59f9ec9ac41e2c3e91dcfe9f93",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-direct-cause",
+        "missing-indirect-cause"
+      ],
+      "partition": "test",
+      "selectionOrder": 61
+    },
+    {
+      "caseId": "318",
+      "accidentId": "318",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "39d97d2af9e187d06dc554cf71e07c410034978ec20f77e975540e6ad7b73629",
+      "difficulty": "difficult",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 62
+    },
+    {
+      "caseId": "4",
+      "accidentId": "4",
+      "accidentType": "可燃气体爆炸",
+      "duplicateGroup": "d5d6515c02593539044ab900ddb2743396ace66841c2894c05531e42df366e9f",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 63
+    },
+    {
+      "caseId": "237",
+      "accidentId": "237",
+      "accidentType": "爆炸",
+      "duplicateGroup": "d6207e743be340e6d49a88f83d7e84a5835bac76471f1d89c0e9efce23e750da",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 64
+    },
+    {
+      "caseId": "431",
+      "accidentId": "431",
+      "accidentType": "释放/泄漏",
+      "duplicateGroup": "9931b5471d2b95e7163d799bc1c6616cf8b909ab3360b9b2cf3f0a1d95fdc133",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "combined-accident-type",
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 65
+    },
+    {
+      "caseId": "221",
+      "accidentId": "221",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "cf2abba9f254b87669754844b9f08ecbf923d0372508b55157d7406a6bcb30f7",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 66
+    },
+    {
+      "caseId": "434",
+      "accidentId": "434",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "2c22efb134998ea6116699f06b54a802be2293dbdb6423b708f9dbc7f9f293f0",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 67
+    },
+    {
+      "caseId": "419",
+      "accidentId": "419",
+      "accidentType": "火灾",
+      "duplicateGroup": "dd084bd9c2c20f2710bbc93243567207cb06ac439b38f206b7fbead05f56015e",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 68
+    },
+    {
+      "caseId": "29",
+      "accidentId": "29",
+      "accidentType": "可燃气体爆炸",
+      "duplicateGroup": "e980d0f7913521978040e36797cbd1eebb57ca9ec8d356245bdda832e2f72c32",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 69
+    },
+    {
+      "caseId": "5",
+      "accidentId": "5",
+      "accidentType": "容器爆炸",
+      "duplicateGroup": "ebb3497cb4b278138dbaaef5a281be4de34d8f21bd9ae57016518fec5cd42e6f",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 70
+    },
+    {
+      "caseId": "33",
+      "accidentId": "33",
+      "accidentType": "可燃气体爆炸",
+      "duplicateGroup": "6c68e3b2b59854a1d564020ec5aa91838d84f389df333bb9bec6e9b01dfbf10e",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 71
+    },
+    {
+      "caseId": "153",
+      "accidentId": "153",
+      "accidentType": "爆炸",
+      "duplicateGroup": "a4c602bb08acc72054103ea8e339686530100bf13666631b9bec4a8d02c06167",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 72
+    },
+    {
+      "caseId": "45",
+      "accidentId": "45",
+      "accidentType": "爆炸",
+      "duplicateGroup": "6d383442c5a50f08157a77cd8a8220b3985c8bb038baadcaebd060f9dfea6e83",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 73
+    },
+    {
+      "caseId": "486",
+      "accidentId": "486",
+      "accidentType": "爆炸",
+      "duplicateGroup": "e3e5c8f640a35d6db5890885c6586cccecd70e9623a4e31110c3215805b6ac6a",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 74
+    },
+    {
+      "caseId": "203",
+      "accidentId": "203",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "dc402a86232d37140bb80e0c2e77f05fcf18df93675df606a71a787ce02084ec",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 75
+    },
+    {
+      "caseId": "268",
+      "accidentId": "268",
+      "accidentType": "爆炸",
+      "duplicateGroup": "9f3b747135f2da31b4d5fd3fcaf8c8cca0a88a65c4973f526ed644e75be5035d",
+      "difficulty": "difficult",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 76
+    },
+    {
+      "caseId": "276",
+      "accidentId": "276",
+      "accidentType": "爆炸",
+      "duplicateGroup": "f57c01699a7e13a0515484cad00b90ae927d785cfebab0dc190e80ba5ffbc441",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 77
+    },
+    {
+      "caseId": "414",
+      "accidentId": "414",
+      "accidentType": "火灾",
+      "duplicateGroup": "420f8bd13de43ac54125d48cddcc8ea51272aa159899d6dca22a92c1e7f90e82",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 78
+    },
+    {
+      "caseId": "258",
+      "accidentId": "258",
+      "accidentType": "爆炸",
+      "duplicateGroup": "be016be4b782bc4ac6963061fb47c8da9dbeda5f3d25f4d72860567ceabb8d38",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 79
+    },
+    {
+      "caseId": "386",
+      "accidentId": "386",
+      "accidentType": "爆炸",
+      "duplicateGroup": "8a4951e72b7a73bfab8707bce213b5e347f587de542c888ee441e0e33fc0bbea",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 80
+    },
+    {
+      "caseId": "35",
+      "accidentId": "35",
+      "accidentType": "容器爆炸",
+      "duplicateGroup": "22352caa00a07a5378906b4eff3cb7eeb8c755ccb29e7cfa19f4ae0473953a90",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 81
+    },
+    {
+      "caseId": "334",
+      "accidentId": "334",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "ad17c5201e6d9ba18389d6bbef9d06bb8cfd1d752b7ee712b38d05ada0be51bb",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause"
+      ],
+      "partition": "test",
+      "selectionOrder": 82
+    },
+    {
+      "caseId": "89",
+      "accidentId": "89",
+      "accidentType": "爆炸",
+      "duplicateGroup": "9caed993c141622e0989c01aaa3004342597e680f613a6ad9f612cc98ee4df61",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 83
+    },
+    {
+      "caseId": "46",
+      "accidentId": "46",
+      "accidentType": "爆炸",
+      "duplicateGroup": "2847c606ce098ca80f5ec7d995d2dfeae101453b22a4967d33cf11728b23eaa8",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 84
+    },
+    {
+      "caseId": "149",
+      "accidentId": "149",
+      "accidentType": "爆炸",
+      "duplicateGroup": "57cbc18e6f2f83ffbcdfa9aaed8f5f7c1846c1d380821581436fdc7402458d4c",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 85
+    },
+    {
+      "caseId": "266",
+      "accidentId": "266",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "f261bad86d40a4005142304220af05a19fc8b9cd8f34df2b1e56b7f22d244a85",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 86
+    },
+    {
+      "caseId": "184",
+      "accidentId": "184",
+      "accidentType": "爆炸",
+      "duplicateGroup": "16187d8c352b4b4bf723e81978f92abb9ac0743edef75b7c58a34e88fc80a5f3",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 87
+    },
+    {
+      "caseId": "97",
+      "accidentId": "97",
+      "accidentType": "爆炸",
+      "duplicateGroup": "2738a2aa8cce1909eb577c2677f895d4e63363a9096dd0af76aed03fcf461c1f",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 88
+    },
+    {
+      "caseId": "247",
+      "accidentId": "247",
+      "accidentType": "爆炸",
+      "duplicateGroup": "b924499dc9e12d1d800901417d3223601a87fbc45f2eca7ce1fc751d3929c14d",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-equipment",
+        "long-text-p90"
+      ],
+      "partition": "test",
+      "selectionOrder": 89
+    },
+    {
+      "caseId": "197",
+      "accidentId": "197",
+      "accidentType": "粉尘爆炸",
+      "duplicateGroup": "bc815430e447da05d0e6270741a24f7c1fe345814bb651557e4de1f20d2897d7",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 90
+    },
+    {
+      "caseId": "17",
+      "accidentId": "17",
+      "accidentType": "容器爆炸",
+      "duplicateGroup": "89cc77304eced31e02a3807fbf9826975f254c52305820dbf3598f36eaf9a42f",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 91
+    },
+    {
+      "caseId": "133",
+      "accidentId": "133",
+      "accidentType": "释放/泄漏",
+      "duplicateGroup": "979e61ff7fa74d48af73c5827e08bd4a5c7c01dbfe1c2e5fad1a942f8d50da90",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "combined-accident-type",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 92
+    },
+    {
+      "caseId": "514",
+      "accidentId": "514",
+      "accidentType": "粉尘爆炸",
+      "duplicateGroup": "eb46ec33780000bb871b7cf683ba7292a682fa92b5724475676c0ad8ff8b16b5",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 93
+    },
+    {
+      "caseId": "65",
+      "accidentId": "65",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "96e7ea1f586e6b6be4154725d743649297edb2c92db2a9454fd192a74235210b",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 94
+    },
+    {
+      "caseId": "2",
+      "accidentId": "2",
+      "accidentType": "容器爆炸",
+      "duplicateGroup": "4ff826a5c932d4b6d0b9d83d25ef7ffaa7004d4c8b59f5364f22368f6900ba14",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 95
+    },
+    {
+      "caseId": "502",
+      "accidentId": "502",
+      "accidentType": "爆炸",
+      "duplicateGroup": "ac9bf094df7e1c5c472bd7c811d8c047b9cc171c8bbb4e43f1c66dbb517fa596",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 96
+    },
+    {
+      "caseId": "56",
+      "accidentId": "56",
+      "accidentType": "爆炸",
+      "duplicateGroup": "3c33bf322fd7fb357c3028c37c6fe95bebd3db3eb7e62888dfdd11e0ce3bdc2a",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 97
+    },
+    {
+      "caseId": "466",
+      "accidentId": "466",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "64c934e2a67ea459fe46f4ae4bb0687f3862ce8e56765dbc1ccf1ac417c54528",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "missing-indirect-cause"
+      ],
+      "partition": "test",
+      "selectionOrder": 98
+    },
+    {
+      "caseId": "42",
+      "accidentId": "42",
+      "accidentType": "爆炸",
+      "duplicateGroup": "7b673ba06f177e80af339d3e6cd79a4aaaf4cdecd8ebe1f96d1988c5d27af074",
+      "difficulty": "difficult",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 99
+    },
+    {
+      "caseId": "174",
+      "accidentId": "174",
+      "accidentType": "爆炸",
+      "duplicateGroup": "9309969778cd8212e3f64351e33636328faabf1acd49fbfb7cf523f1ea47517d",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 100
+    },
+    {
+      "caseId": "249",
+      "accidentId": "249",
+      "accidentType": "火灾",
+      "duplicateGroup": "66ac3527612747e7ced3734ba03df66601b1ed03cb69b74c14e454f3b488577e",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 101
+    },
+    {
+      "caseId": "437",
+      "accidentId": "437",
+      "accidentType": "爆炸",
+      "duplicateGroup": "cbe284054e8d3475cb5b489fabc2cea3fec90258bddd8152d0c3813af50fb933",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 102
+    },
+    {
+      "caseId": "215",
+      "accidentId": "215",
+      "accidentType": "粉尘爆炸",
+      "duplicateGroup": "9ae08bfcc735c7ac759f79e01fb14a6d11a7d7e839cdb6203c9595c883994880",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 103
+    },
+    {
+      "caseId": "464",
+      "accidentId": "464",
+      "accidentType": "火灾",
+      "duplicateGroup": "f5c21b13ccbb76cf1c9722bbbf89ffd105e9b52058cfe7c3df57a9c39a90bd99",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 104
+    },
+    {
+      "caseId": "492",
+      "accidentId": "492",
+      "accidentType": "释放/泄漏",
+      "duplicateGroup": "2b11810b40c9c9b66d7acb6e3eef19a825dcbe0b2998572614b517b5def9c06d",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "combined-accident-type",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 105
+    },
+    {
+      "caseId": "60",
+      "accidentId": "60",
+      "accidentType": "爆炸",
+      "duplicateGroup": "b8179f7c918242a92c6080c6011ff33bbbe517929ca254052276bc951d0f7147",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 106
+    },
+    {
+      "caseId": "329",
+      "accidentId": "329",
+      "accidentType": "其他",
+      "duplicateGroup": "2c669ef9f8890b0866941101fde747aad58eb47336a1b0b75621274cb21bb8bc",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 107
+    },
+    {
+      "caseId": "489",
+      "accidentId": "489",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "ac72b6781cefceb4d3546e14b129e5a68cc6aa86f8524068edb1a622fd089dd4",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "missing-indirect-cause"
+      ],
+      "partition": "test",
+      "selectionOrder": 108
+    },
+    {
+      "caseId": "356",
+      "accidentId": "356",
+      "accidentType": "其他",
+      "duplicateGroup": "718a6786de8131f4be12a4454f4b4ee98f93c02313248cf52f9ec09c0c461301",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 109
+    },
+    {
+      "caseId": "148",
+      "accidentId": "148",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "99c103bb2d43e76f9e6b921c487741a56708ca3f8434b2dc3bb219e75aacc945",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 110
+    },
+    {
+      "caseId": "201",
+      "accidentId": "201",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "eb9e1c52dcd4fa4037f30f4300607d054b713d266df9f83c4fc69d9f1a8c188f",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 111
+    },
+    {
+      "caseId": "327",
+      "accidentId": "327",
+      "accidentType": "其他",
+      "duplicateGroup": "3aa88ef75f4113aaff356365310e162d95026d701fcc68b0307c2494190fa6f4",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 112
+    },
+    {
+      "caseId": "299",
+      "accidentId": "299",
+      "accidentType": "火灾",
+      "duplicateGroup": "ead8cea47c0330477f5e2197434b1d081a6e30fd0224b145710981405da378dc",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 113
+    },
+    {
+      "caseId": "126",
+      "accidentId": "126",
+      "accidentType": "释放/泄漏",
+      "duplicateGroup": "c0325f242e87caee6215632369f84a1ac38c897b112618bb3c962072856380ff",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "combined-accident-type"
+      ],
+      "partition": "test",
+      "selectionOrder": 114
+    },
+    {
+      "caseId": "326",
+      "accidentId": "326",
+      "accidentType": "爆炸",
+      "duplicateGroup": "e736b1e42c2e5877d2cf4ed3a8c2e0c654e0c3929288c16364156850e363e2fb",
+      "difficulty": "regular",
+      "difficultyScore": 2,
+      "difficultyReasons": [
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 115
+    },
+    {
+      "caseId": "395",
+      "accidentId": "395",
+      "accidentType": "其他",
+      "duplicateGroup": "663507b6b99b8d6a27f5a61ca6776a2f1e9d0aace1152ebeb4243ceec58c9107",
+      "difficulty": "regular",
+      "difficultyScore": 1,
+      "difficultyReasons": [
+        "missing-indirect-cause"
+      ],
+      "partition": "test",
+      "selectionOrder": 116
+    },
+    {
+      "caseId": "211",
+      "accidentId": "211",
+      "accidentType": "中毒窒息",
+      "duplicateGroup": "a018823f823871555776dc1fe74b761d79f406ea32d2027787e65927f2f0fdc6",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 117
+    },
+    {
+      "caseId": "444",
+      "accidentId": "444",
+      "accidentType": "爆炸",
+      "duplicateGroup": "321b1e75a3d93d7d26edc3f60a24e5c16c68238da21c49d409f94364ba78faef",
+      "difficulty": "regular",
+      "difficultyScore": 3,
+      "difficultyReasons": [
+        "missing-direct-cause",
+        "missing-indirect-cause",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 118
+    },
+    {
+      "caseId": "150",
+      "accidentId": "150",
+      "accidentType": "爆炸",
+      "duplicateGroup": "fad4bfb2b1b83e7076c4dae6d764762edd9fc8d77eb500dc47ad5e8004ea88aa",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "missing-indirect-cause",
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 119
+    },
+    {
+      "caseId": "312",
+      "accidentId": "312",
+      "accidentType": "释放/泄漏",
+      "duplicateGroup": "50098a9bfe31430f5aaf2929afaa02a865fbac74117ed0f0ba9e6c78589f1bb8",
+      "difficulty": "difficult",
+      "difficultyScore": 4,
+      "difficultyReasons": [
+        "missing-equipment",
+        "combined-accident-type",
+        "long-text-p90",
+        "multiple-consequence-types"
+      ],
+      "partition": "test",
+      "selectionOrder": 120
+    }
+  ],
+  "manifestHash": "752d61cc5422ab4cc0b5429908fc50da21bcc27a946d2294cc43709d4bb667c0"
+}

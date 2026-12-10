@@ -1,0 +1,142 @@
+import { computed, ref } from 'vue'
+import { defineStore } from 'pinia'
+import { waitWithSignal } from '@/services/requestControl.js'
+import * as api from '../services/specialGasApi.js'
+
+const POLL_INTERVAL_MS = 800
+const MAX_POLLS = 300
+const TERMINAL_STATUSES = new Set(['complete', 'partial', 'failed'])
+
+export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', () => {
+  const step = ref('scenario')
+  const catalog = ref({ materials: [], equipment: [], scenarios: [] })
+  const draft = ref(null)
+  const savedScenario = ref(null)
+  const run = ref(null)
+  const evidence = ref([])
+  const telemetryReplay = ref(null)
+  const telemetryStatus = ref('idle')
+  const telemetryError = ref('')
+  const reportStatus = ref('idle')
+  const reportError = ref('')
+  const loading = ref(false)
+  const error = ref('')
+  let controller = null
+  let requestId = 0
+
+  const hasResult = computed(() => Boolean(run.value?.result))
+
+  async function loadCatalog() {
+    loading.value = true
+    error.value = ''
+    try {
+      const [materials, equipment, scenarios] = await Promise.all([api.listMaterials(), api.listEquipmentTemplates(), api.listScenarios()])
+      catalog.value = { materials: materials?.materials || materials || [], equipment: equipment?.equipment || equipment || [], scenarios: scenarios?.scenarios || scenarios || [] }
+      return catalog.value
+    } catch (cause) {
+      error.value = cause?.message || '目录加载失败'
+      throw cause
+    } finally { loading.value = false }
+  }
+
+  function setDraft(value) { draft.value = value }
+
+  async function saveScenario(payload = draft.value) {
+    loading.value = true
+    error.value = ''
+    try { const response = await api.createScenario(payload); savedScenario.value = response?.scenario || response; return savedScenario.value } catch (cause) { error.value = cause?.message || '场景保存失败'; throw cause } finally { loading.value = false }
+  }
+
+  async function pollRun(runId, currentRequestId, signal) {
+    for (let count = 0; count < MAX_POLLS; count += 1) {
+      const response = await api.getAnalysisRun(runId)
+      if (currentRequestId !== requestId || signal.aborted) return null
+      const nextRun = response?.run || response
+      if (nextRun?.id && String(nextRun.id) !== String(runId)) return run.value
+      run.value = nextRun
+      if (TERMINAL_STATUSES.has(nextRun?.status)) return nextRun
+      await waitWithSignal(POLL_INTERVAL_MS, signal)
+    }
+    throw new Error('特气分析轮询超时')
+  }
+
+  async function runAnalysis(scenarioId) {
+    controller?.abort()
+    controller = new AbortController()
+    const currentRequestId = ++requestId
+    const signal = controller.signal
+    loading.value = true
+    error.value = ''
+    try {
+      const response = await api.startAnalysisRun(scenarioId)
+      if (currentRequestId !== requestId || signal.aborted) return null
+      run.value = response?.run || response
+      const finalRun = await pollRun(run.value.id, currentRequestId, signal)
+      if (currentRequestId === requestId && finalRun) run.value = finalRun
+      return finalRun
+    } catch (cause) {
+      if (cause?.name === 'AbortError' || currentRequestId !== requestId) return null
+      error.value = cause?.message || '特气分析失败'
+      throw cause
+    } finally {
+      if (currentRequestId === requestId) loading.value = false
+    }
+  }
+
+  async function openEvidence(runId = run.value?.id) {
+    if (!runId) return []
+    const response = await api.listRunEvidence(runId)
+    evidence.value = response?.evidence || response || []
+    return evidence.value
+  }
+
+  async function validateTelemetryReplay(samples = []) {
+    telemetryStatus.value = 'validating'
+    telemetryError.value = ''
+    try {
+      const response = await api.validateTelemetryReplay(samples)
+      telemetryReplay.value = response?.replay || response
+      telemetryStatus.value = 'valid'
+      return telemetryReplay.value
+    } catch (cause) {
+      telemetryStatus.value = 'invalid'
+      telemetryError.value = cause?.message || '遥测回放校验失败'
+      throw cause
+    }
+  }
+
+  async function downloadReport(runId = run.value?.id) {
+    if (!runId) throw new Error('尚无可导出的分析运行')
+    reportStatus.value = 'exporting'
+    reportError.value = ''
+    try {
+      const blob = await api.downloadSpecialGasReport(runId)
+      reportStatus.value = 'exported'
+      return blob
+    } catch (cause) {
+      reportStatus.value = 'failed'
+      reportError.value = cause?.message || '报告导出失败'
+      throw cause
+    }
+  }
+
+  function reset() {
+    requestId += 1
+    controller?.abort()
+    controller = null
+    step.value = 'scenario'
+    draft.value = null
+    savedScenario.value = null
+    run.value = null
+    evidence.value = []
+    telemetryReplay.value = null
+    telemetryStatus.value = 'idle'
+    telemetryError.value = ''
+    reportStatus.value = 'idle'
+    reportError.value = ''
+    loading.value = false
+    error.value = ''
+  }
+
+  return { step, catalog, draft, savedScenario, run, evidence, telemetryReplay, telemetryStatus, telemetryError, reportStatus, reportError, loading, error, hasResult, loadCatalog, setDraft, saveScenario, runAnalysis, pollRun, openEvidence, validateTelemetryReplay, downloadReport, reset }
+})

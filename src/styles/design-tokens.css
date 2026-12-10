@@ -1,0 +1,203 @@
+/* ==========================================================================
+   S4J Design Tokens v2（2026-08-07 全面重构 · 阶段 0）
+   - 单一视觉真源：所有 UI 颜色/字号/圆角/阴影/间距/动效一律消费本文件令牌
+   - 双主题：:root 默认暗色；[data-theme="light"] 覆盖为亮色取值
+   - 变量名向后兼容：存量 --s4j-* / --risk-* 名称保留，仅换值 ⇒ 全站自动换色
+   ========================================================================== */
+
+/* JetBrains Mono（数据/编号专用等宽字体，本地打包 woff2 子集） */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/JetBrainsMono-Regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/JetBrainsMono-Medium.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/JetBrainsMono-Bold.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: dark;
+
+  /* ---------- 色彩令牌（暗色为默认，取值见 §1.1 映射表） ---------- */
+  --s4j-bg: #1c1b1a;                                    /* 暖调墨色 */
+  --s4j-surface: #2a2927;                               /* 面板层 1 */
+  --s4j-surface-elevated: #353331;                      /* 面板层 2（抬升） */
+  --s4j-surface-muted: #242321;                         /* 凹陷/分组底 */
+  --s4j-border: rgba(245, 244, 241, 0.10);              /* 0.5px 细线体系 */
+  --s4j-border-hover: rgba(245, 244, 241, 0.20);
+  --s4j-border-strong: rgba(245, 244, 241, 0.16);
+  --s4j-surface-overlay: rgba(245, 244, 241, 0.04);
+  --s4j-surface-overlay-strong: rgba(245, 244, 241, 0.07);
+  --s4j-text-primary: #f5f4f1;                          /* 暖灰白 */
+  --s4j-text-secondary: #b8b5af;
+  --s4j-text-muted: #8a8781;
+  --s4j-text-soft: #d6d3cc;                             /* 次级亮文字 */
+  --s4j-white: #ffffff;
+  --s4j-accent: #e06638;                                /* 信号橙 oklch(0.62 0.15 45) */
+  --s4j-accent-hover: #eb7a4e;
+  --s4j-accent-soft: #f4b393;
+  --s4j-accent-contrast: #1c1b1a;                       /* 主色实底控件上的文字色（WCAG AA） */
+  --s4j-accent-bg: rgba(224, 102, 56, 0.12);            /* 主色 12% 透明底 */
+  --s4j-highlight-line: rgba(245, 244, 241, 0.08);      /* 顶部 1px 高光线 */
+  --s4j-instrument-label: #b8b5af;                      /* 等宽大写编号标签专用色 */
+  --s4j-focus-ring: 0 0 0 3px rgba(224, 102, 56, 0.22); /* 信号橙 22% 焦点环 */
+  --s4j-scrollbar-thumb: rgba(245, 244, 241, 0.18);
+  --s4j-scrollbar-thumb-hover: rgba(245, 244, 241, 0.32);
+  --s4j-scrim: rgba(12, 11, 10, 0.55);                  /* 抽屉/弹层遮罩 */
+
+  /* 风险四级色（GB6441 语义：低/一般/较大/重大） */
+  --risk-low: #639922;                                  /* 低风险（绿） */
+  --risk-medium: #ef9f27;                               /* 一般风险（橙黄） */
+  --risk-high: #d85a30;                                 /* 较大风险（橙红） */
+  --risk-extreme: #a32d2d;                              /* 重大风险（暗红） */
+
+  /* 语义别名（与风险色域共享，阶段 3+ 逐步采用） */
+  --s4j-success: var(--risk-low);
+  --s4j-warning: var(--risk-medium);
+  --s4j-danger: var(--risk-extreme);
+  --s4j-info: var(--s4j-accent);
+
+  /* ---------- 字体系统（§1.2） ---------- */
+  --s4j-font-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Inter', sans-serif;
+  --s4j-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --s4j-font-weight-regular: 400;
+  --s4j-font-weight-medium: 500;
+  --s4j-font-weight-bold: 700;
+  --s4j-font-weight-heavy: 800;
+  --s4j-leading-tight: 1.25;
+  --s4j-leading-normal: 1.5;
+  --s4j-leading-relaxed: 1.7;
+  --s4j-font-body: 14px;
+  --s4j-font-assist: 13px;
+
+  /* 字号阶梯：11/12/13/14/16/20/24/32（xl 18px 为冻结遗留档，阶段 4 评估废弃） */
+  --s4j-text-xs: 11px;
+  --s4j-text-sm: 12px;
+  --s4j-text-base: 13px;
+  --s4j-text-md: 14px;
+  --s4j-text-lg: 16px;
+  --s4j-text-xl: 18px;   /* 冻结：存量组件消费，新组件禁用此档 */
+  --s4j-text-2xl: 20px;
+  --s4j-text-3xl: 24px;
+  --s4j-text-4xl: 32px;
+
+  /* ---------- 间距（2/4/8/12/16/20/24/32/48） ---------- */
+  --s4j-space-0.5: 2px;
+  --s4j-space-1: 4px;
+  --s4j-space-2: 8px;
+  --s4j-space-3: 12px;
+  --s4j-space-4: 16px;
+  --s4j-space-5: 20px;
+  --s4j-space-6: 24px;
+  --s4j-space-8: 32px;
+  --s4j-space-12: 48px;
+
+  /* ---------- 圆角（新三名 + 旧名别名过渡，阶段 4 删别名） ---------- */
+  --s4j-radius-control: 6px;
+  --s4j-radius-card: 10px;
+  --s4j-radius-panel: 12px;
+  --s4j-radius-sm: var(--s4j-radius-control);  /* 旧 8px → 6px */
+  --s4j-radius-md: var(--s4j-radius-card);     /* 旧 12px → 10px */
+  --s4j-radius-lg: var(--s4j-radius-panel);    /* 旧 18px → 12px */
+
+  /* ---------- 阴影（暗色以边框 + 顶部高光为主，投影改浅） ---------- */
+  --s4j-shadow-card: 0 6px 18px rgba(0, 0, 0, 0.16);
+  --s4j-shadow-panel: 0 16px 40px rgba(0, 0, 0, 0.24);
+
+  /* ---------- 动效（§1.3） ---------- */
+  --s4j-ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --s4j-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --s4j-duration-fast: 150ms;
+  --s4j-duration-normal: 250ms;
+  --s4j-duration-slow: 400ms;
+
+  /* ---------- 控件 ---------- */
+  --s4j-control-height: 40px;
+}
+
+/* ---------- 亮色主题覆盖 ---------- */
+[data-theme='light'] {
+  color-scheme: light;
+
+  --s4j-bg: #f7f6f3;                                    /* 纸白 */
+  --s4j-surface: #ffffff;
+  --s4j-surface-elevated: #ffffff;
+  --s4j-surface-muted: #f1efea;
+  --s4j-border: rgba(38, 37, 31, 0.12);
+  --s4j-border-hover: rgba(38, 37, 31, 0.24);
+  --s4j-border-strong: rgba(38, 37, 31, 0.20);
+  --s4j-surface-overlay: rgba(38, 37, 31, 0.03);
+  --s4j-surface-overlay-strong: rgba(38, 37, 31, 0.06);
+  --s4j-text-primary: #26251f;                          /* 暖炭黑 */
+  --s4j-text-secondary: #5f5e5a;
+  --s4j-text-muted: #8a8781;
+  --s4j-text-soft: #44423c;
+  --s4j-accent: #c4532a;                                /* 信号橙（亮色压暗） */
+  --s4j-accent-hover: #a8431d;
+  --s4j-accent-soft: #e8a885;
+  --s4j-accent-contrast: #ffffff;                       /* 亮色主色底上用白字（≈4.6:1） */
+  --s4j-accent-bg: rgba(196, 83, 42, 0.10);
+  --s4j-highlight-line: rgba(255, 255, 255, 0.9);
+  --s4j-instrument-label: #5f5e5a;
+  --s4j-focus-ring: 0 0 0 3px rgba(224, 102, 56, 0.22);
+  --s4j-scrollbar-thumb: rgba(38, 37, 31, 0.20);
+  --s4j-scrollbar-thumb-hover: rgba(38, 37, 31, 0.34);
+  --s4j-scrim: rgba(38, 37, 31, 0.45);
+
+  --risk-low: #55851c;
+  --risk-medium: #d88a15;
+  --risk-high: #c24a22;
+  --risk-extreme: #8f2424;
+
+  --s4j-shadow-card: 0 4px 14px rgba(38, 37, 31, 0.07);
+  --s4j-shadow-panel: 0 12px 32px rgba(38, 37, 31, 0.10);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { min-width: 0; min-height: 100%; margin: 0; }
+body {
+  min-height: 100vh;
+  background: var(--s4j-bg);
+  color: var(--s4j-text-primary);
+  font-family: var(--s4j-font-sans);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  font-size: var(--s4j-font-body);
+  line-height: var(--s4j-leading-normal);
+}
+button, input, select, textarea { font: inherit; }
+
+/* 全局键盘焦点环，键盘导航时可见，鼠标点击不显示 */
+:focus-visible { outline: none; box-shadow: var(--s4j-focus-ring); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 全局 Vue <transition> 工具类：统一 expo 缓动与 duration-fast/normal 两档时长 */
+.s4j-fade-enter-active,
+.s4j-fade-leave-active { transition: opacity var(--s4j-duration-normal) var(--s4j-ease-expo); }
+.s4j-fade-enter-from,
+.s4j-fade-leave-to { opacity: 0; }
+.s4j-slide-up-enter-active,
+.s4j-slide-up-leave-active { transition: transform var(--s4j-duration-normal) var(--s4j-ease-expo), opacity var(--s4j-duration-normal) var(--s4j-ease-expo); }
+.s4j-slide-up-enter-from,
+.s4j-slide-up-leave-to { transform: translateY(14px); opacity: 0; }

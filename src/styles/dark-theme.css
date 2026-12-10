@@ -1,0 +1,199 @@
+/* ==========================================================================
+   S4J 暗色主题补丁（阶段 0 改造 · tokens v2）
+   - 本文件只承载"无法纯靠 token 覆盖"的暗色专属样式（滚动条、Quasar 覆盖等）
+   - 所有取值一律消费 design-tokens.css 令牌，禁止裸色值
+   - Quasar .q-* 覆盖在阶段 1 扩充
+   ========================================================================== */
+
+/* Body force dark */
+body {
+  background: var(--s4j-bg);
+  color: var(--s4j-text-primary);
+}
+
+/* Quasar input / field */
+.q-field--outlined .q-field__control {
+  background: var(--s4j-surface-overlay);
+  border-color: var(--s4j-border);
+}
+.q-field--outlined .q-field__control:hover {
+  border-color: var(--s4j-border-hover);
+}
+.q-field--outlined.q-field--focused .q-field__control {
+  border-color: var(--s4j-accent);
+}
+.q-field__native,
+.q-field__input,
+.q-field__prefix,
+.q-field__suffix {
+  color: var(--s4j-text-primary);
+}
+.q-field__label {
+  color: var(--s4j-text-secondary);
+}
+.q-field--focused .q-field__label {
+  color: var(--s4j-accent);
+}
+.q-field__bottom {
+  color: var(--s4j-text-muted);
+}
+.q-field--error .q-field__label,
+.q-field--error .q-field__bottom {
+  color: var(--risk-high);
+}
+.q-field--error .q-field__control {
+  border-color: var(--risk-high);
+}
+
+/* Quasar menu / tooltip / chip */
+.q-menu {
+  background: var(--s4j-surface-elevated);
+  border: 1px solid var(--s4j-border);
+  color: var(--s4j-text-primary);
+}
+.q-tooltip {
+  background: var(--s4j-surface-elevated);
+  color: var(--s4j-text-primary);
+  border: 1px solid var(--s4j-border);
+}
+.q-chip {
+  background: var(--s4j-surface-overlay-strong);
+  color: var(--s4j-text-primary);
+}
+.q-item {
+  color: var(--s4j-text-primary);
+}
+.q-item:hover {
+  background: var(--s4j-surface-overlay);
+}
+.q-item.q-router-link--active,
+.q-item--active {
+  color: var(--s4j-accent);
+  background: var(--s4j-accent-bg);
+}
+
+/* Quasar buttons：主色实底一律配对比度文字（WCAG AA） */
+.q-btn--flat {
+  color: var(--s4j-text-secondary);
+}
+.q-btn--flat:hover {
+  color: var(--s4j-text-primary);
+}
+.q-btn.bg-primary {
+  background: var(--s4j-accent);
+  color: var(--s4j-accent-contrast);
+}
+.q-btn.bg-primary:hover {
+  background: var(--s4j-accent-hover);
+}
+.q-btn.bg-positive { background: var(--s4j-success); }
+.q-btn.bg-negative { background: var(--s4j-danger); }
+.q-btn.bg-warning { background: var(--s4j-warning); color: var(--s4j-accent-contrast); }
+.text-primary { color: var(--s4j-accent); }
+.text-positive { color: var(--s4j-success); }
+.text-negative { color: var(--risk-high); }
+.text-warning { color: var(--s4j-warning); }
+
+/* Quasar tabs（item_tab 系列等十余处消费） */
+.q-tabs {
+  color: var(--s4j-text-secondary);
+}
+.q-tab {
+  color: var(--s4j-text-secondary);
+  transition: color var(--s4j-duration-fast) var(--s4j-ease-expo);
+}
+.q-tab:hover {
+  color: var(--s4j-text-primary);
+}
+.q-tab--active {
+  color: var(--s4j-text-primary);
+}
+.q-tab__indicator {
+  background: var(--s4j-accent);
+}
+.q-tabs__arrow {
+  color: var(--s4j-text-secondary);
+}
+
+/* Quasar 其他常用控件 */
+.q-banner {
+  background: var(--s4j-surface-overlay);
+  color: var(--s4j-text-primary);
+}
+.q-badge {
+  background: var(--s4j-accent);
+  color: var(--s4j-accent-contrast);
+}
+.q-toggle__inner--truthy .q-toggle__thumb,
+.q-checkbox__inner--truthy .q-checkbox__bg {
+  background: var(--s4j-accent);
+}
+.q-spinner {
+  color: var(--s4j-accent);
+}
+
+/* Scrollbars（令牌化，双主题自动换色） */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--s4j-scrollbar-thumb);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--s4j-scrollbar-thumb-hover);
+}
+
+/* Generic dark panel class for draggable windows（类名保留，取值全走令牌） */
+.dark-panel {
+  background: var(--s4j-surface);
+  border: 1px solid var(--s4j-border);
+  color: var(--s4j-text-primary);
+}
+.dark-panel .panel-header,
+.dark-panel .section-title {
+  color: var(--s4j-text-primary);
+  border-bottom-color: var(--s4j-border);
+}
+.dark-panel .section-block {
+  background: var(--s4j-surface-overlay);
+  border: 1px solid var(--s4j-border);
+}
+
+/* Global dark-panel form elements */
+.dark-panel select,
+.dark-panel option {
+  background: var(--s4j-surface-elevated);
+  color: var(--s4j-text-primary);
+  border-color: var(--s4j-border);
+}
+.dark-panel input[type="text"],
+.dark-panel input[type="number"],
+.dark-panel textarea {
+  background: var(--s4j-surface-overlay);
+  color: var(--s4j-text-primary);
+  border-color: var(--s4j-border);
+}
+.dark-panel input:focus,
+.dark-panel textarea:focus,
+.dark-panel select:focus {
+  outline: none;
+  border-color: var(--s4j-accent);
+}
+.dark-panel hr,
+.dark-panel .divider {
+  border-color: var(--s4j-border);
+}
+.dark-panel table th,
+.dark-panel table td {
+  border-color: var(--s4j-border);
+}
+.dark-panel .badge,
+.dark-panel .tag {
+  background: var(--s4j-surface-overlay-strong);
+  color: var(--s4j-text-secondary);
+}

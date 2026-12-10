@@ -1,0 +1,55 @@
+import {
+  TELEMETRY_SOURCE_TYPE,
+  telemetryUnavailableError,
+  validateTelemetrySnapshot
+} from './contract.js'
+
+export function createRealTelemetryProvider(options = {}) {
+  const adapter = options.adapter || null
+  const providerId = options.providerId || adapter?.id || 'real-telemetry-provider'
+
+  return Object.freeze({
+    async getCapabilities() {
+      if (!adapter) {
+        return {
+          providerId,
+          available: false,
+          sourceType: TELEMETRY_SOURCE_TYPE.REAL,
+          transports: ['mqtt', 'http', 'database', 'file-replay']
+        }
+      }
+      const capabilities = typeof adapter.getCapabilities === 'function'
+        ? await adapter.getCapabilities()
+        : {}
+      return {
+        providerId,
+        available: true,
+        sourceType: TELEMETRY_SOURCE_TYPE.REAL,
+        ...capabilities
+      }
+    },
+    async readSnapshot(context = {}) {
+      if (!adapter || typeof adapter.readSnapshot !== 'function') {
+        throw telemetryUnavailableError()
+      }
+      const snapshot = await adapter.readSnapshot(context)
+      return validateTelemetrySnapshot({
+        ...snapshot,
+        providerId: snapshot?.providerId || providerId,
+        sourceType: TELEMETRY_SOURCE_TYPE.REAL
+      })
+    },
+    async subscribe(context = {}, onSnapshot) {
+      if (!adapter || typeof adapter.subscribe !== 'function') {
+        throw telemetryUnavailableError('真实遥测适配器不支持订阅。')
+      }
+      return adapter.subscribe(context, async (snapshot) => {
+        onSnapshot(validateTelemetrySnapshot({
+          ...snapshot,
+          providerId: snapshot?.providerId || providerId,
+          sourceType: TELEMETRY_SOURCE_TYPE.REAL
+        }))
+      })
+    }
+  })
+}
