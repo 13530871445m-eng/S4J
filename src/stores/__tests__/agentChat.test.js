@@ -277,6 +277,75 @@ describe('agentChat store', () => {
     expect(store.confirmations).toHaveLength(0)
   })
 
+  it('drops the optimistic message when sending fails', async () => {
+    agentApi.sendAgentMessage.mockRejectedValueOnce(new Error('发送消息失败'))
+    const store = useAgentChat()
+    store.activeSessionId = 's1'
+    store.messagesBySession = { s1: [] }
+    await store.sendMessage({ text: '你好' })
+    expect(store.messagesBySession.s1).toHaveLength(0)
+    expect(store.error).toContain('发送消息失败')
+  })
+
+  it('keeps a confirmation card when the server rejects the decision', async () => {
+    agentApi.sendAgentMessage.mockResolvedValueOnce({ runId: 'r1', messageId: 'm1' })
+    agentApi.confirmAgentTool.mockRejectedValueOnce(new Error('确认操作提交失败'))
+    const store = useAgentChat()
+    store.activeSessionId = 's1'
+    store.messagesBySession = { s1: [] }
+    await store.sendMessage({ text: '测试' })
+    store.applyEvent('r1', {
+      type: 'confirmation_required',
+      sequence: 1,
+      callId: 'c1',
+      confirmationId: 'conf-1',
+      token: 'tok-abc',
+      toolName: 'report_generate'
+    })
+    await store.respondToConfirmation(store.confirmations[0], false)
+    expect(store.confirmations).toHaveLength(1)
+    expect(store.error).toContain('确认操作提交失败')
+  })
+
+  it('does not attach an older session run after switching', async () => {
+    let releaseFirst
+    agentApi.listAgentMessages.mockImplementationOnce(() => new Promise((resolve) => { releaseFirst = resolve }))
+    agentApi.listAgentMessages.mockResolvedValueOnce([
+      { id: 'm2', sessionId: 's2', role: 'assistant', runId: 'r2', runStatus: 'executing', content: {} }
+    ])
+    const store = useAgentChat()
+    const first = store.openSession('s1')
+    const second = store.openSession('s2')
+    await second
+    releaseFirst([
+      { id: 'm1', sessionId: 's1', role: 'assistant', runId: 'r1', runStatus: 'executing', content: {} }
+    ])
+    await first
+    expect(store.activeSessionId).toBe('s2')
+    expect(store.activeRunId).toBe('r2')
+    expect(lastSubscription.runId).toBe('r2')
+  })
+
+  it('does not replay a finished run when opening its session', async () => {
+    agentApi.listAgentMessages.mockResolvedValueOnce([
+      { id: 'm1', sessionId: 's1', role: 'assistant', runId: 'r1', runStatus: 'completed', content: { answer: '已完成' } }
+    ])
+    const store = useAgentChat()
+    await store.openSession('s1')
+    expect(agentApi.subscribeAgentRun).not.toHaveBeenCalled()
+    expect(store.activeRunId).toBe(null)
+  })
+
+  it('shows an unknown tool status instead of success', async () => {
+    agentApi.sendAgentMessage.mockResolvedValueOnce({ runId: 'r1', messageId: 'm1' })
+    const store = useAgentChat()
+    store.activeSessionId = 's1'
+    store.messagesBySession = { s1: [] }
+    await store.sendMessage({ text: '测试' })
+    store.applyEvent('r1', { type: 'tool_completed', sequence: 1, callId: 'c1', status: 'weird', toolName: 'accident_get' })
+    expect(store.runsById.r1.tools[0].status).toBe('weird')
+  })
+
   it('only retains whitelisted artifact kinds and ui intents', async () => {
     agentApi.sendAgentMessage.mockResolvedValueOnce({
       runId: 'r1', messageId: 'm1', eventsUrl: '/api/agent/runs/r1/events'

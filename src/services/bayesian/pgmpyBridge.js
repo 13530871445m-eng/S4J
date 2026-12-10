@@ -38,7 +38,7 @@ function localFallbackInference({ accident = {}, allAccidents = [], sensorEviden
 
 export async function computeBnInference({ accident, allAccidents, sensorEvidence } = {}) {
   const response = await postJson('/api/bn/inference', { accident, allAccidents, sensorEvidence })
-  if (response && response.status !== 'error' && response.accidentProbability != null) {
+  if (response && response.status !== 'error' && response.status !== 'fallback' && response.accidentProbability != null) {
     return { ...response, source: response.source || 'pgmpy' }
   }
   return localFallbackInference({ accident, allAccidents, sensorEvidence })
@@ -46,7 +46,7 @@ export async function computeBnInference({ accident, allAccidents, sensorEvidenc
 
 export async function computeBnIntervention({ accident, allAccidents, interventions, sensorEvidence } = {}) {
   const response = await postJson('/api/bn/intervention', { accident, allAccidents, interventions, sensorEvidence })
-  if (response && response.status !== 'error' && response.intervenedRisk != null) {
+  if (response && response.status !== 'error' && response.status !== 'fallback' && response.intervenedRisk != null) {
     return { ...response, source: response.source || 'pgmpy' }
   }
   const baseline = localFallbackInference({ accident, allAccidents, sensorEvidence })
@@ -63,6 +63,6 @@ export async function computeBnIntervention({ accident, allAccidents, interventi
 
 export async function findMpePath({ accident, allAccidents } = {}) {
   const response = await postJson('/api/bn/mpe', { accident, allAccidents })
-  if (response && response.path) return response
+  if (response && response.status !== 'error' && response.status !== 'fallback' && Array.isArray(response.path)) return response
   return { path: [], source: 'pgmpy-local-fallback' }
 }

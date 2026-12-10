@@ -65,3 +65,17 @@ export const TRACE_METHOD_LABELS = Object.freeze({
 export function displayLabel(map, value, fallback = '未说明') {
   return map[String(value)] || fallback
 }
+
+export function releaseStatusTone(status) {
+  if (status === 'disabled' || status === 'failed') return 'tone-danger'
+  if (status === 'qualified') return 'tone-qualified'
+  if (status === 'internally-validated') return 'tone-internal'
+  if (status === 'research' || status === 'partial' || status === 'data-insufficient') return 'tone-caution'
+  return 'tone-caution'
+}
+
+export function releaseStatusNote(status) {
+  if (status === 'qualified') return ''
+  if (status === 'internally-validated') return '内部验证通过，尚未经过外部复核'
+  return '研究能力，不能作为已验证结论'
+}

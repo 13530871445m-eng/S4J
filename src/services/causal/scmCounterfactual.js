@@ -10,7 +10,7 @@ export async function scmCounterfactual({ accident, intervention, allAccidents, 
       method: 'POST',
       body: JSON.stringify({ accident, intervention, allAccidents, baselineRisk })
     })
-    if (data.status === 'ok') return data
+    if (data.status === 'ok' || data.status === 'degraded') return data
     throw new Error(data.message || 'unknown')
   } catch (e) {
     console.warn('[scm] 降级为加权差值:', e.message)

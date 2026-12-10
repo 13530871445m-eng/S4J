@@ -247,7 +247,7 @@ def learn_dag_data_driven(df):
     except ImportError:
         method_detail = 'data-driven (causal-learn unavailable, fallback to expert prior)'
         nodes, edges = build_expert_prior_dag()
-        return nodes, edges, method_detail, limitations + ['causal-learn 库未安装，已降级为专家先验。']
+        return nodes, edges, method_detail, limitations + ['causal-learn 库未安装，已降级为专家先验。'], 'expert-prior'
 
     data = df.values
     cols = df.columns.tolist()
@@ -259,7 +259,7 @@ def learn_dag_data_driven(df):
     except Exception as e:
         method_detail = f'data-driven (PC failed: {e}, fallback to expert prior)'
         nodes, edges = build_expert_prior_dag()
-        return nodes, edges, method_detail, limitations + [f'PC 算法失败: {e}']
+        return nodes, edges, method_detail, limitations + [f'PC 算法失败: {e}'], 'expert-prior'
 
     # 2. GES 算法（失败时降级为仅 PC）
     ges_edges = []
@@ -272,10 +272,12 @@ def learn_dag_data_driven(df):
         limitations.append(f'GES 算法失败，仅使用 PC 结果: {e}')
 
     # 3. 边集合并
-    strategy = os.environ.get('SCM_EDGE_MERGE', 'intersection').lower()
-    if strategy not in ('intersection', 'support_no_contradict', 'union'):
+    requested_strategy = os.environ.get('SCM_EDGE_MERGE', 'intersection').strip().lower()
+    if requested_strategy not in ('intersection', 'support_no_contradict', 'union'):
+        limitations.append(f'未知 SCM_EDGE_MERGE={requested_strategy}，降级为 intersection')
         strategy = 'intersection'
-        limitations.append(f'未知 SCM_EDGE_MERGE={strategy}，降级为 intersection')
+    else:
+        strategy = requested_strategy
 
     if ges_edges:
         edges = merge_edges(pc_edges, ges_edges, strategy=strategy)
@@ -286,7 +288,7 @@ def learn_dag_data_driven(df):
         method_detail = f'data-driven (PC only, GES {ges_status}, strategy={strategy} unavailable)'
 
     nodes = [{'id': c, 'label': c} for c in cols]
-    return nodes, edges, method_detail, limitations
+    return nodes, edges, method_detail, limitations, 'data-driven'
 
 
 def learn_structure(accidents):
@@ -313,14 +315,14 @@ def learn_structure(accidents):
                 'structure_source': 'expert-prior',
                 'sample_size': sample_size,
             }
-        nodes, edges, method_detail, limitations = learn_dag_data_driven(df)
+        nodes, edges, method_detail, limitations, structure_source = learn_dag_data_driven(df)
         return {
             'nodes': nodes,
             'edges': edges,
             'method': method_detail,
             'citation': CITATION,
             'limitations': limitations,
-            'structure_source': 'data-driven',
+            'structure_source': structure_source,
             'sample_size': sample_size,
         }
     else:
@@ -336,29 +338,52 @@ def learn_structure(accidents):
         }
 
 
-def main():
-    """从 stdin 读取事故数据 JSON，输出结构学习结果 JSON"""
+def handle_payload(payload):
     try:
-        raw = sys.stdin.read()
-        payload = json.loads(raw) if raw.strip() else {}
         accidents = payload.get('accidents', []) or []
         result = learn_structure(accidents)
         result['source'] = 'scm'
-        print(json.dumps(result, ensure_ascii=False))
-    except Exception as e:
-        # 降级: 返回专家先验
+        if result.get('structure_source') != 'data-driven':
+            result['status'] = 'degraded'
+        else:
+            result['status'] = 'ok'
+        return result
+    except Exception as error:
         nodes, edges = build_expert_prior_dag()
-        fallback = {
+        return {
             'nodes': nodes,
             'edges': edges,
-            'method': f'expert-prior (error: {e})',
+            'method': f'expert-prior (error: {error})',
             'citation': CITATION,
-            'limitations': LIMITATIONS_EXPERT_PRIOR + [f'处理异常: {e}'],
+            'limitations': LIMITATIONS_EXPERT_PRIOR + [f'处理异常: {error}'],
             'structure_source': 'expert-prior',
             'sample_size': 0,
             'source': 'heuristic-fallback',
+            'status': 'degraded',
         }
-        print(json.dumps(fallback, ensure_ascii=False))
+
+
+def main():
+    """每行一个 JSON 请求，输出一行结构学习结果。"""
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            payload = json.loads(line)
+        except json.JSONDecodeError as error:
+            payload = None
+            result = {
+                'status': 'error',
+                'structure_source': 'expert-prior',
+                'source': 'heuristic-fallback',
+                'message': f'Invalid JSON input: {error}',
+                'nodes': [],
+                'edges': [],
+            }
+        if payload is not None:
+            result = handle_payload(payload)
+        print(json.dumps(result, ensure_ascii=False))
+        sys.stdout.flush()
 
 
 if __name__ == '__main__':

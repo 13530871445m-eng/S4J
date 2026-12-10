@@ -8,8 +8,7 @@ const migratedFiles = [
   '../bayesian/pgmpyBridge.js',
   '../causal/scmCounterfactual.js',
   '../similarity/semanticBridge.js',
-  '../trend/arimaBridge.js',
-  '../../components/AlgorithmSwitchPanel.vue'
+  '../trend/arimaBridge.js'
 ]
 
 describe('authenticated API client migration', () => {

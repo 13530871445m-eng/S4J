@@ -123,17 +123,22 @@ export function buildTrendForecastResponse({
   const lastSeverity = baseSeries.length > 0 ? baseSeries[baseSeries.length - 1].avgSeverity ?? null : null
   const holt = Array.isArray(serviceResult?.holt_winters) ? serviceResult.holt_winters : []
   const arima = Array.isArray(serviceResult?.arima) ? serviceResult.arima : []
-  const projectionLength = Math.max(steps, holt.length, arima.length)
+  const sma = Array.isArray(serviceResult?.sma) ? serviceResult.sma : []
+  const trendMethod = serviceResult?.trend_method || null
+  const degraded = Boolean(serviceResult?.degraded) || serviceResult?.status === 'degraded' || trendMethod === 'sma_fallback'
+  const projectionLength = Math.max(steps, holt.length, arima.length, sma.length)
 
   const projections = lastYear == null
     ? []
     : Array.from({ length: projectionLength }, (_, index) => {
         const holtCount = toFiniteNumber(holt[index])
         const arimaCount = toFiniteNumber(arima[index])
+        const smaCount = toFiniteNumber(sma[index])
         const entry = {
           year: String(lastYear + index + 1),
           holtWintersCount: holtCount,
           arimaCount,
+          smaCount,
           avgSeverity: lastSeverity,
           count: null
         }
@@ -143,6 +148,7 @@ export function buildTrendForecastResponse({
           aicHolt: serviceResult?.aic_holt,
           aicArima: serviceResult?.aic_arima
         })
+        if (entry.count == null && smaCount != null) entry.count = Number(smaCount.toFixed(1))
 
         return entry
       })
@@ -152,6 +158,10 @@ export function buildTrendForecastResponse({
     projections,
     holt_winters: holt,
     arima,
+    sma,
+    trend_method: trendMethod,
+    degraded,
+    note: serviceResult?.note || null,
     aic_holt: toFiniteNumber(serviceResult?.aic_holt),
     aic_arima: toFiniteNumber(serviceResult?.aic_arima),
     inputCount: baseSeries.length

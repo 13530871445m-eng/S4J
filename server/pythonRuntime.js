@@ -224,26 +224,25 @@ export class PythonWorkerPool {
 
   _processQueue() {
     if (this.shuttingDown || this.queue.length === 0) return
-    try { this._ensureWorkers() } catch (e) {
-      this.lastError = this.lastError || e
+    try {
+      this._ensureWorkers()
+    } catch (error) {
+      this.lastError = error
     }
 
-    const available = this.workers.find((w) => w.alive && !w.busy)
-    if (!available) {
-      if (this.lastError) {
-        const aliveCount = this.workers.filter((w) => w.alive).length
-        if (aliveCount === 0) {
-          this.lastError = null
-          try { this._ensureWorkers() } catch (_) { /* retry on next tick */ }
-        }
-      }
-      return
+    while (this.queue.length > 0) {
+      const available = this.workers.find((worker) => worker.alive && !worker.busy)
+      if (!available) break
+      this._runJob(available, this.queue.shift())
     }
 
-    const job = this.queue.shift()
-    this._runJob(available, job)
-
-    if (this.queue.length > 0) this._processQueue()
+    if (this.queue.length === 0) return
+    const aliveCount = this.workers.filter((worker) => worker.alive).length
+    if (aliveCount === 0 && this.lastError) {
+      const error = this.lastError instanceof Error ? this.lastError : new Error(String(this.lastError))
+      const pending = this.queue.splice(0)
+      for (const job of pending) job.reject(error)
+    }
   }
 
   _runJob(worker, job) {
@@ -270,7 +269,7 @@ export class PythonWorkerPool {
       settled = true
       cleanup()
       if (err) {
-        this._retireWorker(worker, { kill: false })
+        this._retireWorker(worker, { kill: true })
         this._processQueue()
         reject(err)
         return

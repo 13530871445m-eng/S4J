@@ -75,4 +75,30 @@ describe('Python UTF-8 process boundary', () => {
     expect(runJsonBlock).toContain('env: createPythonUtf8Env')
     expect(gnnBlock).toContain('env: createPythonUtf8Env')
   })
+
+  it('rejects queued work when Python cannot start', async () => {
+    const pool = new PythonWorkerPool({
+      scriptName: 'worker.py',
+      scriptDir: 'server',
+      getPythonExecutable: () => { throw new Error('no python') },
+      spawnImpl: () => { throw new Error('should not spawn') }
+    })
+    await expect(pool.request({ cmd: 'ping' })).rejects.toThrow(/no python/)
+    pool.shutdown()
+  })
+
+  it('kills a worker after a failed result', async () => {
+    const child = fakeChild()
+    const pool = new PythonWorkerPool({
+      scriptName: 'worker.py',
+      scriptDir: 'server',
+      getPythonExecutable: () => 'python',
+      spawnImpl: () => child
+    })
+    const pending = pool.request({ cmd: 'x' })
+    child.stdout.emit('data', '{"status":"error","message":"boom"}\n')
+    await expect(pending).rejects.toThrow(/boom/)
+    expect(child.kill).toHaveBeenCalledWith('SIGKILL')
+    pool.shutdown()
+  })
 })

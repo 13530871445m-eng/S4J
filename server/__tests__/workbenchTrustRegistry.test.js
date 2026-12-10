@@ -49,6 +49,24 @@ describe('workbench trust registries', () => {
     })).toMatchObject({ caseIds: ['7'], validationStatus: 'research' })
   })
 
+  it('does not release a model that only claims qualified', () => {
+    const sources = createSourceRegistry([
+      { id: 'source-a', level: 'A', title: 'Primary source' }
+    ])
+    const models = createModelRegistry([
+      {
+        id: 'trace-v1',
+        task: 'trace',
+        references: ['source-a'],
+        releaseStatus: 'qualified',
+        validationReportId: 'validation-trace-v1'
+      }
+    ], sources)
+
+    expect(models.get('trace-v1').releaseStatus).toBe('research')
+    expect(models.resolveForRelease('trace')).toBeNull()
+  })
+
   it('does not release a model without a validation report', () => {
     const sources = createSourceRegistry([
       {
@@ -80,14 +98,18 @@ describe('workbench trust registries', () => {
         task: 'trace',
         references: ['source-a'],
         releaseStatus: 'qualified',
-        validationReportId: 'validation-trace-v1'
+        validationReportId: 'validation-trace-v1',
+        internallyValidated: true,
+        externalReview: true
       },
       {
         id: 'trace-v2',
         task: 'trace',
         references: ['missing-source'],
         releaseStatus: 'qualified',
-        validationReportId: 'validation-trace-v2'
+        validationReportId: 'validation-trace-v2',
+        internallyValidated: true,
+        externalReview: true
       }
     ], sources)
 

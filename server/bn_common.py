@@ -12,9 +12,11 @@ BN 结构学习与推理 —— 被 bn_service.py 和 bn_worker.py 导入，也�
   - pgmpy: https://pgmpy.org
   - HillClimbSearch: https://pgmpy.org/structure_estimator/hill_climb_search.html
 """
+import hashlib
 import sys
 import json
 import importlib.util
+from collections import OrderedDict
 
 # v1.2（A7）：使用集中阈值配置，与 causal_structural_learning.py / gnn_train_bridge.py 一致
 from algo_thresholds import get_threshold
@@ -292,23 +294,63 @@ def build_bn_model(accidents, cause_map=None, cause_config=None):
     return result
 
 
-def inference(model, evidence, query_vars):
+_BN_ENGINE_CACHE = OrderedDict()
+_BN_ENGINE_CACHE_LIMIT = 8
+
+
+def _model_cache_key(model, action=None):
+    raw = json.dumps({'model': model, 'action': action}, sort_keys=True, default=str, ensure_ascii=False, separators=(',', ':'))
+    return hashlib.sha256(raw.encode('utf-8')).hexdigest()
+
+
+def _cpd_from_data(var, cpd_data, action=None):
+    from pgmpy.factors.discrete import TabularCPD
+    if action and var == action.get('variable'):
+        states = cpd_data['states']
+        return TabularCPD(
+            var,
+            len(states),
+            [[1.0] if index == action.get('value') else [0.0] for index in range(len(states))],
+            state_names={var: states},
+        )
+    state_names = cpd_data.get('state_names') or {var: cpd_data['states']}
+    return TabularCPD(
+        var,
+        len(cpd_data['states']),
+        cpd_data['values'],
+        evidence=cpd_data.get('evidence') or None,
+        evidence_card=cpd_data.get('evidence_card') or None,
+        state_names=state_names,
+    )
+
+
+def _variable_elimination(model, action=None):
     from pgmpy.inference import VariableElimination
     from pgmpy.models import DiscreteBayesianNetwork
-    from pgmpy.factors.discrete import TabularCPD
 
-    edges = [tuple(e) for e in model.get('edges', [])]
-    bn = DiscreteBayesianNetwork(edges)
-    bn.add_nodes_from(model.get('nodes', []))
+    key = _model_cache_key(model, action)
+    cached = _BN_ENGINE_CACHE.get(key)
+    if cached is not None:
+        _BN_ENGINE_CACHE.move_to_end(key)
+        return cached
+
+    if action:
+        edges = [tuple(edge) for edge in model.get('edges', []) if edge[1] != action.get('variable')]
+    else:
+        edges = [tuple(edge) for edge in model.get('edges', [])]
+    network = DiscreteBayesianNetwork(edges)
+    network.add_nodes_from(model.get('nodes', []))
     for var, cpd_data in model.get('cpds', {}).items():
-        state_names = cpd_data.get('state_names') or {var: cpd_data['states']}
-        cpd = TabularCPD(var, len(cpd_data['states']),
-                        cpd_data['values'],
-                        evidence=cpd_data.get('evidence') or None,
-                        evidence_card=cpd_data.get('evidence_card') or None,
-                        state_names=state_names)
-        bn.add_cpds(cpd)
-    infer = VariableElimination(bn)
+        network.add_cpds(_cpd_from_data(var, cpd_data, action))
+    engine = VariableElimination(network)
+    _BN_ENGINE_CACHE[key] = engine
+    while len(_BN_ENGINE_CACHE) > _BN_ENGINE_CACHE_LIMIT:
+        _BN_ENGINE_CACHE.popitem(last=False)
+    return engine
+
+
+def inference(model, evidence, query_vars):
+    infer = _variable_elimination(model)
     result = infer.query(variables=query_vars, evidence=evidence, show_progress=False)
     out = {}
     for v in query_vars:
@@ -317,48 +359,13 @@ def inference(model, evidence, query_vars):
 
 
 def intervention(model, evidence, action, query_vars):
-    from pgmpy.inference import VariableElimination
-    from pgmpy.models import DiscreteBayesianNetwork
-    from pgmpy.factors.discrete import TabularCPD
-
-    edges = [tuple(e) for e in model.get('edges', []) if e[1] != action['variable']]
-    bn = DiscreteBayesianNetwork(edges)
-    bn.add_nodes_from(model.get('nodes', []))
-    for var, cpd_data in model.get('cpds', {}).items():
-        if var == action['variable']:
-            cpd = TabularCPD(var, len(cpd_data['states']),
-                            [[1.0] if i == action['value'] else [0.0] for i in range(len(cpd_data['states']))],
-                            state_names={var: cpd_data['states']})
-        else:
-            state_names = cpd_data.get('state_names') or {var: cpd_data['states']}
-            cpd = TabularCPD(var, len(cpd_data['states']),
-                            cpd_data['values'],
-                            evidence=cpd_data.get('evidence') or None,
-                            evidence_card=cpd_data.get('evidence_card') or None,
-                            state_names=state_names)
-        bn.add_cpds(cpd)
-    infer = VariableElimination(bn)
+    infer = _variable_elimination(model, action)
     result = infer.query(variables=query_vars, evidence=evidence, show_progress=False)
     return {"status": "ok", "posteriors": {v: {s: float(p) for s, p in zip(result.state_names[v], result.values)} for v in query_vars}}
 
 
 def mpe(model, evidence, variables):
-    from pgmpy.inference import VariableElimination
-    from pgmpy.models import DiscreteBayesianNetwork
-    from pgmpy.factors.discrete import TabularCPD
-
-    edges = [tuple(e) for e in model.get('edges', [])]
-    bn = DiscreteBayesianNetwork(edges)
-    bn.add_nodes_from(model.get('nodes', []))
-    for var, cpd_data in model.get('cpds', {}).items():
-        state_names = cpd_data.get('state_names') or {var: cpd_data['states']}
-        cpd = TabularCPD(var, len(cpd_data['states']),
-                        cpd_data['values'],
-                        evidence=cpd_data.get('evidence') or None,
-                        evidence_card=cpd_data.get('evidence_card') or None,
-                        state_names=state_names)
-        bn.add_cpds(cpd)
-    infer = VariableElimination(bn)
+    infer = _variable_elimination(model)
     result = infer.map_query(variables=variables, evidence=evidence, show_progress=False)
     return {"status": "ok", "mpe": {k: int(v) for k, v in result.items()}}
 

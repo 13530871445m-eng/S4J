@@ -13,15 +13,18 @@ export const toSafeNumber = (value) => {
 }
 
 export const parseEconomicLoss = (value) => {
-  const normalized = normalizeText(value)
+  const normalized = normalizeText(value).replace(/[,，]/g, '')
   if (!normalized || normalized === '/') {
     return null
   }
-  const number = Number(normalized.replace(/[^\d.-]/g, ''))
-  if (!Number.isFinite(number)) {
-    return null
-  }
-  return normalized.includes('元') && !normalized.includes('万') ? number / 10000 : number
+  const match = normalized.match(/(-?\d+(?:\.\d+)?)\s*(亿元|亿|万元|万|元)?/)
+  if (!match) return null
+  const amount = Number(match[1])
+  if (!Number.isFinite(amount)) return null
+  const unit = match[2] || ''
+  if (unit.startsWith('亿')) return amount * 10000
+  if (unit === '元') return amount / 10000
+  return amount
 }
 
 export const avgField = (items, field) => {

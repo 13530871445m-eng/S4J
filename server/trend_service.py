@@ -110,7 +110,7 @@ def fit_arima(s):
             else simple_moving_average_forecast(counts, steps=3)
         )
         aic = float(best_aic) if best_model else None
-        method = "arima_grid_search"
+        method = "arima_grid_search" if best_model is not None else "sma_fallback"
     except Exception as e:
         # auto_arima 失败：降级到网格搜索
         best_aic = float("inf")
@@ -132,7 +132,7 @@ def fit_arima(s):
             else simple_moving_average_forecast(counts, steps=3)
         )
         aic = float(best_aic) if best_model else None
-        method = "arima_grid_search"
+        method = "arima_grid_search" if best_model is not None else "sma_fallback"
         # 记录 auto_arima 异常原因
         # 不抛出，仅通过 method 区分
 
@@ -142,76 +142,84 @@ def fit_arima(s):
         "forecast": forecast,
         "aic": aic,
         "adf_pvalue": adf_pvalue,
+        "note": "ARIMA 网格搜索没有可用模型，预测已降级为移动平均。" if method == "sma_fallback" else None,
     }
 
 
-if __name__ == "__main__":
-    req = json.load(sys.stdin)
+def forecast_request(req):
     miss = check_deps()
     if miss:
-        print(json.dumps({"status": "missing", "modules": miss}))
-        sys.exit(0)
+        return {"status": "missing", "modules": miss}
+
+    import pandas as pd
+    from statsmodels.tsa.holtwinters import ExponentialSmoothing
+
+    years = req.get("years", [])
+    counts = req.get("counts", [])
+    steps = int(req.get("steps", 3))
+    trend_threshold = get_threshold("trend")
+    if len(years) < trend_threshold or len(counts) < trend_threshold:
+        return {
+            "status": "degraded",
+            "degraded": True,
+            "input_count": len(counts),
+            "trend_method": "sma_fallback",
+            "note": f"样本量 {len(counts)} <{trend_threshold}，降级为简单移动平均",
+            "sma": simple_moving_average_forecast(counts, steps=steps),
+            "holt_winters": [],
+            "arima": [],
+        }
+
+    series = pd.Series(counts, index=pd.PeriodIndex(years, freq="Y"))
+    out = {"status": "ok", "input_count": len(counts)}
+    try:
+        hw_model = ExponentialSmoothing(series, trend="add", seasonal=None).fit(optimized=True)
+        out["holt_winters"] = [float(x) for x in hw_model.forecast(steps=steps).tolist()]
+        out["aic_holt"] = float(hw_model.aic)
+    except Exception as error:
+        out["holt_winters"] = []
+        out["holt_error"] = str(error)
 
     try:
-        import pandas as pd
-        from statsmodels.tsa.holtwinters import ExponentialSmoothing
-
-        years = req.get("years", [])
-        counts = req.get("counts", [])
-        steps = int(req.get("steps", 3))
-
-        trend_threshold = get_threshold("trend")
-        if len(years) < trend_threshold or len(counts) < trend_threshold:
-            # 样本量低于阈值时输出 SMA 降级结果，但仍返回 ok 状态
-            sma_forecast = simple_moving_average_forecast(counts, steps=steps)
-            print(
-                json.dumps(
-                    {
-                        "status": "ok",
-                        "input_count": len(counts),
-                        "trend_method": "sma_fallback",
-                        "note": f"样本量 {len(counts)} <{trend_threshold}，降级为简单移动平均",
-                        "sma": sma_forecast,
-                        "holt_winters": [],
-                        "arima": [],
-                    }
-                )
-            )
-            sys.exit(0)
-
-        s = pd.Series(counts, index=pd.PeriodIndex(years, freq="Y"))
-
-        out = {"status": "ok", "input_count": len(counts)}
-
-        # Holt-Winters 加性趋势
-        try:
-            hw_model = ExponentialSmoothing(s, trend="add", seasonal=None).fit(
-                optimized=True
-            )
-            out["holt_winters"] = [float(x) for x in hw_model.forecast(steps=steps).tolist()]
-            out["aic_holt"] = float(hw_model.aic)
-        except Exception as e:
-            out["holt_winters"] = []
-            out["holt_error"] = str(e)
-
-        # ARIMA 自动定阶
-        try:
-            arima_result = fit_arima(s)
-            out["arima"] = arima_result["forecast"]
-            if arima_result.get("aic") is not None:
-                out["aic_arima"] = arima_result["aic"]
-            out["arima_order"] = arima_result["order"]
-            out["trend_method"] = arima_result["method"]
-            if arima_result.get("adf_pvalue") is not None:
-                out["adf_pvalue"] = arima_result["adf_pvalue"]
-            if arima_result.get("note"):
-                out["note"] = arima_result["note"]
-        except Exception as e:
+        arima_result = fit_arima(series)
+        method = arima_result.get("method")
+        forecast = arima_result["forecast"]
+        if method == "sma_fallback":
+            out["status"] = "degraded"
+            out["degraded"] = True
+            out["sma"] = forecast
             out["arima"] = []
-            out["arima_error"] = str(e)
-            out["trend_method"] = "arima_failed"
-            out["arima_order"] = None
+        else:
+            out["arima"] = forecast
+        if arima_result.get("aic") is not None:
+            out["aic_arima"] = arima_result["aic"]
+        out["arima_order"] = arima_result["order"]
+        out["trend_method"] = method
+        if arima_result.get("adf_pvalue") is not None:
+            out["adf_pvalue"] = arima_result["adf_pvalue"]
+        if arima_result.get("note"):
+            out["note"] = arima_result["note"]
+    except Exception as error:
+        out["arima"] = []
+        out["arima_error"] = str(error)
+        out["trend_method"] = "arima_failed"
+        out["arima_order"] = None
+        out["status"] = "degraded"
+        out["degraded"] = True
+    return out
 
-        print(json.dumps(out))
-    except Exception as e:
-        print(json.dumps({"status": "error", "message": str(e)}))
+
+def main():
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            result = forecast_request(json.loads(line))
+        except Exception as error:
+            result = {"status": "error", "message": str(error)}
+        print(json.dumps(result, ensure_ascii=False))
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

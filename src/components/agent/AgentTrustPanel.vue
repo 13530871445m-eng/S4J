@@ -1,11 +1,10 @@
 <script setup>
 import { computed } from 'vue'
+import { STATUS_LABELS, displayLabel, releaseStatusNote } from '@/config/workbenchDisplayText.js'
 
 const props = defineProps({
   trust: { type: Object, default: null }
 })
-
-const RESEARCH_STATUSES = new Set(['research', 'disabled'])
 
 const levelLabel = computed(() => {
   const map = { low: '低', medium: '中', high: '高' }
@@ -17,12 +16,9 @@ const levelClass = computed(() => {
   return map[props.trust?.level] || 'level-unknown'
 })
 
-const releaseLabel = computed(() => {
-  const map = { verified: '已验证', research: '研究阶段', disabled: '已禁用' }
-  return map[props.trust?.releaseStatus] || '未知'
-})
+const releaseLabel = computed(() => displayLabel(STATUS_LABELS, props.trust?.releaseStatus, '未说明'))
 
-const isResearch = computed(() => RESEARCH_STATUSES.has(props.trust?.releaseStatus))
+const releaseNote = computed(() => releaseStatusNote(props.trust?.releaseStatus))
 
 function pct(value) {
   const num = Number(value)
@@ -61,8 +57,8 @@ function pct(value) {
       </div>
     </dl>
 
-    <p v-if="isResearch" class="trust-disclaimer" role="note">
-      研究能力，不能作为已验证结论
+    <p v-if="releaseNote" class="trust-disclaimer" role="note">
+      {{ releaseNote }}
     </p>
   </section>
 </template>

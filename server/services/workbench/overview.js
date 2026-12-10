@@ -1,4 +1,5 @@
 import { getModuleVersion } from '../../../shared/config/versionRegistry.js'
+import { parseEconomicLoss } from '../../../shared/utils/dataFormat.js'
 
 const DEFAULT_LIMIT = 50
 const MAX_LIMIT = 100
@@ -47,7 +48,7 @@ function normalizedRiskScore(accident) {
 
   const deaths = number(accident?.死亡人数)
   const injuries = number(accident?.受伤人数)
-  const loss = number(accident?.经济损失)
+  const loss = parseEconomicLoss(accident?.经济损失) ?? 0
   const consequence = Math.min(100, deaths * 16 + injuries * 3 + Math.log10(Math.max(1, loss)) * 8)
   if (consequence > 0) return Math.round(consequence)
 

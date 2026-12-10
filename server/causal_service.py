@@ -339,6 +339,7 @@ def backdoor_adjustment(model, treatment, outcome, confounders, evidence=None, t
 
     def _compute_effect(t_val):
         effect_dist = {s: 0.0 for s in outcome_states}
+        failed = 0
         for combo in combos:
             z_evidence = dict(evidence)
             z_evidence[treatment] = t_val
@@ -359,23 +360,26 @@ def backdoor_adjustment(model, treatment, outcome, confounders, evidence=None, t
                     s: float(p) for s, p in zip(res_y.state_names[outcome], res_y.values)
                 }
             except Exception:
-                y_dist = {s: 0.0 for s in outcome_states}
+                failed += 1
+                continue
 
             for s in outcome_states:
                 effect_dist[s] += p_z * y_dist.get(s, 0.0)
 
-        total = sum(effect_dist.values())
-        if total > 0:
-            effect_dist = {s: p / total for s, p in effect_dist.items()}
-        return effect_dist
+        if failed == 0:
+            total = sum(effect_dist.values())
+            if total > 0:
+                effect_dist = {s: p / total for s, p in effect_dist.items()}
+        return effect_dist, failed
 
-    effect_dist = _compute_effect(treatment_value)
+    effect_dist, failed_primary = _compute_effect(treatment_value)
 
     # ATE: E[Y|do(X=1)] - E[Y|do(X=0)] (二元结果时计算)
     ate = None
+    failed_other = 0
     if len(outcome_states) == 2:
         other_val = 0 if treatment_value == 1 else 1
-        effect_other = _compute_effect(other_val)
+        effect_other, failed_other = _compute_effect(other_val)
         if treatment_value == 1:
             d1, d0 = effect_dist, effect_other
         else:
@@ -384,17 +388,19 @@ def backdoor_adjustment(model, treatment, outcome, confounders, evidence=None, t
         p_y_do_0 = d0.get(1, d0.get('1', 0.0))
         ate = p_y_do_1 - p_y_do_0
 
+    failed_strata = failed_primary + failed_other
     return {
-        'status': 'ok',
+        'status': 'degraded' if failed_strata else 'ok',
         'effect': effect_dist,
         'ate': ate,
+        'failedStrata': failed_strata,
         'treatment': treatment,
         'outcome': outcome,
         'confounders': confounders,
         'treatment_value': treatment_value,
         'method': 'backdoor-adjustment',
         'citation': 'Pearl 2009 Ch.3 (backdoor criterion, adjustment formula)',
-        'source': 'scm',
+        'source': 'scm-partial' if failed_strata else 'scm',
     }
 
 
@@ -446,6 +452,7 @@ def twin_network_counterfactual(model, variable, observed_value, counterfactual_
 
     # Abduction: P(U | X=x_obs, E)
     abducted = {}
+    abduction_fallbacks = []
     for root in root_nodes:
         states = cpds_data[root]['states']
         if root in abduction_evidence:
@@ -461,6 +468,7 @@ def twin_network_counterfactual(model, variable, observed_value, counterfactual_
                 }
             except Exception:
                 abducted[root] = {s: 1.0 / len(states) for s in states}
+                abduction_fallbacks.append(root)
 
     # === World 2: 反事实世界 (action + prediction) ===
     cf_edges = [e for e in edges if e[1] != variable]
@@ -506,7 +514,7 @@ def twin_network_counterfactual(model, variable, observed_value, counterfactual_
     reduction = (baseline_p - intervened_p) / baseline_p if baseline_p > 0 else 0.0
 
     return {
-        'status': 'ok',
+        'status': 'degraded' if abduction_fallbacks else 'ok',
         'baseline': baseline_dist,
         'intervened': intervened_dist,
         'baseline_risk': baseline_p,
@@ -514,13 +522,14 @@ def twin_network_counterfactual(model, variable, observed_value, counterfactual_
         'reduction': reduction,
         'reduction_pct': round(reduction * 100, 2),
         'abducted_roots': list(abducted.keys()),
+        'abductionFallbacks': abduction_fallbacks,
         'variable': variable,
         'observed_value': observed_value,
         'counterfactual_value': counterfactual_value,
         'outcome': outcome,
         'method': 'twin-network',
         'citation': 'Balke & Pearl 1994',
-        'source': 'scm',
+        'source': 'scm-partial' if abduction_fallbacks else 'scm',
     }
 
 
@@ -642,46 +651,50 @@ def _dispatch_scm(payload, action):
     raise ValueError(f'Unknown action: {action}')
 
 
-def main():
-    raw = sys.stdin.read()
-    try:
-        payload = json.loads(raw) if raw.strip() else {}
-    except json.JSONDecodeError as e:
-        print(json.dumps({
-            'status': 'error',
-            'error': f'Invalid JSON input: {e}',
-            'method': 'none',
-            'citation': '',
-            'source': 'heuristic-fallback',
-        }, ensure_ascii=False))
-        return
-
+def handle_payload(payload):
     action = payload.get('action')
-    miss = check_deps()
-
-    # 路径 1: pgmpy 不可用 → 启发式降级
-    if miss:
+    if check_deps():
         result = _dispatch_heuristic(payload, action)
-        print(json.dumps(result, ensure_ascii=False))
-        return
-
-    # 路径 2: pgmpy 可用 → SCM 推理, 失败时降级
+        result['status'] = result.get('status') or 'degraded'
+        result['degraded'] = True
+        return result
     try:
-        result = _dispatch_scm(payload, action)
-        print(json.dumps(result, ensure_ascii=False))
-    except Exception as e:
+        return _dispatch_scm(payload, action)
+    except Exception as error:
         try:
-            fb = _dispatch_heuristic(payload, action)
-            fb['scm_error'] = str(e)
-        except Exception as ee:
-            fb = {
+            fallback = _dispatch_heuristic(payload, action)
+            fallback['scm_error'] = str(error)
+            fallback['status'] = 'degraded'
+            fallback['degraded'] = True
+            return fallback
+        except Exception as fallback_error:
+            return {
                 'status': 'error',
-                'error': f'{e}; fallback also failed: {ee}',
+                'error': f'{error}; fallback also failed: {fallback_error}',
                 'method': 'none',
                 'citation': '',
                 'source': 'heuristic-fallback',
             }
-        print(json.dumps(fb, ensure_ascii=False))
+
+
+def main():
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            payload = json.loads(line)
+        except json.JSONDecodeError as error:
+            result = {
+                'status': 'error',
+                'error': f'Invalid JSON input: {error}',
+                'method': 'none',
+                'citation': '',
+                'source': 'heuristic-fallback',
+            }
+        else:
+            result = handle_payload(payload)
+        print(json.dumps(result, ensure_ascii=False))
+        sys.stdout.flush()
 
 
 if __name__ == '__main__':

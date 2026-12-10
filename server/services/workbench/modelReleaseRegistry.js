@@ -35,9 +35,12 @@ export function createModelReleaseRegistry(db) {
     return records.map((record) => {
       const release = releases.get(`${record.id}@${record.version}`)
       if (!release || (datasetSignature && release.dataset_signature !== datasetSignature)) return { ...record }
+      const releaseStatus = release.release_status
       return {
         ...record,
-        releaseStatus: release.release_status,
+        releaseStatus,
+        internallyValidated: releaseStatus === 'internally-validated' || releaseStatus === 'qualified',
+        externalReview: release.report_type === 'external' && releaseStatus === 'qualified',
         validationReportId: release.validation_report_id,
         datasetSignature: release.dataset_signature,
         algorithmVersion: release.algorithm_version,

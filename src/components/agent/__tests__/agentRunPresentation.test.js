@@ -145,13 +145,13 @@ describe('agent trust panel', () => {
         evidenceCoverage: 0.8,
         dataCoverage: 0.6,
         toolCoverage: 0.7,
-        releaseStatus: 'verified'
+        releaseStatus: 'qualified'
       }
     })
     expect(wrapper.text()).toContain('证据覆盖')
     expect(wrapper.text()).toContain('数据覆盖')
     expect(wrapper.text()).toContain('工具覆盖')
-    expect(wrapper.text()).toContain('已验证')
+    expect(wrapper.text()).toContain('已通过验证')
     expect(wrapper.text()).toContain('80%')
     expect(wrapper.text()).toContain('60%')
     expect(wrapper.text()).toContain('70%')
@@ -194,11 +194,29 @@ describe('agent trust panel', () => {
     expect(wrapper.text()).toContain('研究能力，不能作为已验证结论')
   })
 
-  it('does not show research disclaimer when releaseStatus is verified', () => {
+  it('does not show a research disclaimer when releaseStatus is qualified', () => {
+    const wrapper = mountWith(AgentTrustPanel, {
+      trust: { level: 'high', evidenceCoverage: 0.9, dataCoverage: 0.9, toolCoverage: 0.9, releaseStatus: 'qualified' }
+    })
+    expect(wrapper.text()).not.toContain('研究能力，不能作为已验证结论')
+    expect(wrapper.text()).not.toContain('尚未经过外部复核')
+  })
+
+  it('shows an internal-validation note without calling the result externally reviewed', () => {
+    const wrapper = mountWith(AgentTrustPanel, {
+      trust: { level: 'medium', evidenceCoverage: 0.8, dataCoverage: 0.8, toolCoverage: 0.8, releaseStatus: 'internally-validated' }
+    })
+    expect(wrapper.text()).toContain('内部验证通过')
+    expect(wrapper.text()).toContain('尚未经过外部复核')
+    expect(wrapper.text()).not.toContain('研究能力，不能作为已验证结论')
+  })
+
+  it('does not treat an unknown release status as validated', () => {
     const wrapper = mountWith(AgentTrustPanel, {
       trust: { level: 'high', evidenceCoverage: 0.9, dataCoverage: 0.9, toolCoverage: 0.9, releaseStatus: 'verified' }
     })
-    expect(wrapper.text()).not.toContain('研究能力，不能作为已验证结论')
+    expect(wrapper.text()).toContain('未说明')
+    expect(wrapper.text()).toContain('研究能力，不能作为已验证结论')
   })
 })
 

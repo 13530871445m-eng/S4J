@@ -5,6 +5,7 @@ import { loadRolePermissions } from './permissions.js'
 const COOKIE_NAME = 's4j_session'
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000
 const ABSOLUTE_TIMEOUT_MS = 8 * 60 * 60 * 1000
+const LAST_SEEN_WRITE_INTERVAL_MS = 60 * 1000
 
 function sha256(value) {
   return createHash('sha256').update(String(value)).digest('hex')
@@ -133,7 +134,10 @@ export function createSessionService(db, dependencies = {}) {
         return null
       }
 
-      db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(timestamp, row.id)
+      const lastSeenMs = Date.parse(row.last_seen_at)
+      if (!Number.isFinite(lastSeenMs) || nowMs - lastSeenMs >= LAST_SEEN_WRITE_INTERVAL_MS) {
+        db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(timestamp, row.id)
+      }
       return {
         user: mapUser(db, row),
         session: {

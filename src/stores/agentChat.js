@@ -74,6 +74,8 @@ export const useAgentChat = defineStore('agentChat', () => {
   const error = ref(null)
 
   let activeSubscription = null
+  let sessionEpoch = 0
+  const terminalRunStatuses = new Set(['completed', 'partial', 'failed', 'cancelled'])
 
   function ensureMessages(sessionId) {
     if (!messagesBySession.value[sessionId]) {
@@ -104,31 +106,43 @@ export const useAgentChat = defineStore('agentChat', () => {
 
   async function openSession(sessionId) {
     if (activeSessionId.value === sessionId) return
+    const epoch = ++sessionEpoch
     closeSubscription()
     activeSessionId.value = sessionId
     activeRunId.value = null
-    const messages = ensureMessages(sessionId)
+    ensureMessages(sessionId)
     try {
       const loaded = await listAgentMessages(sessionId)
+      if (epoch !== sessionEpoch || activeSessionId.value !== sessionId) return
       messagesBySession.value[sessionId] = Array.isArray(loaded) ? loaded : []
       recoverLatestRun(sessionId)
     } catch (err) {
-      error.value = err?.message || '加载消息失败'
+      if (epoch === sessionEpoch) error.value = err?.message || '加载消息失败'
     }
   }
 
+  function messageRunId(message) {
+    return message?.runId || message?.content?.runId || null
+  }
+
+  function messageRunStatus(message) {
+    return message?.runStatus || message?.content?.runStatus || null
+  }
+
   function recoverLatestRun(sessionId) {
+    if (activeSessionId.value !== sessionId) return
     const msgs = messagesBySession.value[sessionId] || []
     for (let i = msgs.length - 1; i >= 0; i--) {
-      if (msgs[i].role === 'assistant' && msgs[i].runId) {
-        const runId = msgs[i].runId
-        ensureRun(runId)
-        activeSubscription = subscribeAgentRun(runId, {
-          afterSequence: 0,
-          onEvent: (event) => applyEvent(runId, event)
-        })
-        return
-      }
+      const runId = messageRunId(msgs[i])
+      if (msgs[i].role !== 'assistant' || !runId) continue
+      if (terminalRunStatuses.has(messageRunStatus(msgs[i]))) return
+      ensureRun(runId)
+      activeRunId.value = runId
+      activeSubscription = subscribeAgentRun(runId, {
+        afterSequence: 0,
+        onEvent: (event) => applyEvent(runId, event)
+      })
+      return
     }
   }
 
@@ -185,11 +199,12 @@ export const useAgentChat = defineStore('agentChat', () => {
       return null
     }
     error.value = null
+    const epoch = sessionEpoch
     const messages = ensureMessages(sessionId)
+    const pendingId = `pending-${Date.now()}`
 
-    // Optimistic user message
     messages.push({
-      id: `pending-${Date.now()}`,
+      id: pendingId,
       sessionId,
       role: 'user',
       content: { text: payload.text || '', accidentId: payload.accidentId }
@@ -197,12 +212,15 @@ export const useAgentChat = defineStore('agentChat', () => {
 
     try {
       const result = await sendAgentMessage(sessionId, payload)
+      if (epoch !== sessionEpoch || activeSessionId.value !== sessionId) return result
       const runId = result.runId
       ensureRun(runId)
       subscribeRun(runId, 0)
       activeRunId.value = runId
       return result
     } catch (err) {
+      const pendingIndex = messages.findIndex((message) => message.id === pendingId)
+      if (pendingIndex >= 0) messages.splice(pendingIndex, 1)
       error.value = err?.message || '发送消息失败'
       return null
     }
@@ -367,8 +385,6 @@ export const useAgentChat = defineStore('agentChat', () => {
     const callId = confirmation?.callId
     const idx = confirmations.value.findIndex((c) => c.callId === callId)
     if (idx < 0) return
-    // Remove from pending immediately (single-shot UX)
-    confirmations.value.splice(idx, 1)
     try {
       await confirmAgentTool({
         runId: confirmation.runId,
@@ -376,6 +392,8 @@ export const useAgentChat = defineStore('agentChat', () => {
         token: confirmation.token,
         decision: accepted ? 'accept' : 'reject'
       })
+      const current = confirmations.value.findIndex((item) => item.callId === callId)
+      if (current >= 0) confirmations.value.splice(current, 1)
     } catch (err) {
       error.value = err?.message || '确认操作提交失败'
     }
@@ -438,5 +456,5 @@ function mapToolStatus(status) {
     failed: '失败',
     cancelled: '已取消'
   }
-  return map[status] || '成功'
+  return map[status] || (status ? String(status) : '未知')
 }

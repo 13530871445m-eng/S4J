@@ -4,15 +4,6 @@ import { describe, expect, it } from 'vitest'
 
 const root = process.cwd()
 
-// 无引用的遗留组件（与 tmp/tokenize-pass2.mjs 的 DEAD 名单保持一致），不参与黑名单扫描
-const LEGACY_DEAD = new Set([
-  'RealTimeRiskPanel.vue', 'SensorConfigPanel.vue', 'SensorStatusCard.vue', 'AnalysisResultPanel.vue',
-  'search.vue', 'Item_tab_main.vue', 'rankPanel.vue', 'CouplingHeatmap.vue', 'TeachingTooltip.vue',
-  'SystemOverviewCard.vue', 'RiskDistributionChart.vue', 'AccidentPreviewCard.vue',
-  'AlgorithmSwitchPanel.vue', 'RiskNoticeCard.vue', 'RiskPointEditor.vue',
-  'treeChart.vue'
-].map((n) => n.toLowerCase()))
-
 function walkVue(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'node_modules' || entry.name === '__tests__') continue
@@ -81,7 +72,6 @@ describe('S4J UI foundation', () => {
       [/rgba\(\s*2\s*,\s*6\s*,\s*23/i, 'rgba(2,6,23,·) → 请用 var(--s4j-scrim) 或 color-mix(var(--s4j-bg))']
     ]
     for (const file of walkVue(path.join(root, 'src'))) {
-      if (LEGACY_DEAD.has(path.basename(file).toLowerCase())) continue
       const src = readFileSync(file, 'utf8')
       const styleBlocks = (src.match(/<style[^>]*>([\s\S]*?)<\/style>/g) || []).join('\n')
       if (!styleBlocks) continue

@@ -19,7 +19,7 @@ from bn_common import (
 def handle(req):
     cmd = req.get('cmd')
     if cmd == 'build':
-        return build_bn_model(req.get('accidents', []), req.get('cause_map', {}))
+        return build_bn_model(req.get('accidents', []), req.get('cause_map', {}), req.get('cause_config'))
     if cmd == 'inference':
         return inference(req['model'], req['evidence'], req['query_vars'])
     if cmd == 'intervention':

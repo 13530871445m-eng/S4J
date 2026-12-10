@@ -22,7 +22,16 @@ def handle(request):
         release_payload = request.get('releasePayload') or payload.get('releasePayload') or payload.get('release') or payload
         concentration_payload = request.get('concentrationPayload') or payload.get('concentrationPayload') or payload.get('concentration') or payload
         release = calculate_release(release_payload)
-        concentration = simulate_two_zone({**concentration_payload, 'massFlowKgS': release['massFlowKgS']})
+        gas_context = {
+            'molarMassKgMol': concentration_payload.get('molarMassKgMol', release_payload.get('molarMassKgMol')),
+            'temperatureK': concentration_payload.get('temperatureK', release_payload.get('temperatureK')),
+            'pressurePa': concentration_payload.get('pressurePa', release_payload.get('downstreamPressurePa')),
+        }
+        concentration = simulate_two_zone({
+            **concentration_payload,
+            **{key: value for key, value in gas_context.items() if value is not None},
+            'massFlowKgS': release['massFlowKgS'],
+        })
         return {'release': release, 'concentration': concentration}
     raise ValueError('未知特气计算命令')
 

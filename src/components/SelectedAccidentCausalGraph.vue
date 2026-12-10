@@ -20,6 +20,7 @@ const handlers = []
 
 function destroyNetwork() {
   generation += 1
+  loading.value = false
   if (network) {
     handlers.forEach(([event, handler]) => network.off?.(event, handler))
     handlers.length = 0
@@ -41,7 +42,7 @@ function graphData() {
 
 function graphSignature({ limitedNodes, limitedEdges } = graphData()) {
   return JSON.stringify({
-    nodes: limitedNodes.map((node) => [String(node.id), node.type || '']),
+    nodes: limitedNodes.map((node) => [String(node.id), node.type || '', node.label || '']),
     edges: limitedEdges.map((edge, index) => [
       String(edge.id ?? `${edge.from}->${edge.to}:${index}`),
       String(edge.from),
@@ -77,7 +78,10 @@ async function createNetwork() {
   error.value = ''
   try {
     const { Network, DataSet } = await props.networkLoader()
-    if (!props.active || currentGeneration !== generation || !containerRef.value) return
+    if (!props.active || currentGeneration !== generation || !containerRef.value) {
+      if (currentGeneration === generation) loading.value = false
+      return
+    }
     const { limitedNodes, limitedEdges } = graphData()
     // 主题配色（tokens v2）：节点/连线色随主题切换重绘（§6）
     const themeColors = resolveThemeColors()
@@ -134,12 +138,12 @@ async function createNetwork() {
 }
 
 watch(
-  [() => props.active, () => props.graph],
+  [() => props.active, () => graphSignature()],
   () => {
     if (props.active) createNetwork()
     else destroyNetwork()
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 
 // 主题切换：失效签名缓存强制重建（只换配色，不动布局）

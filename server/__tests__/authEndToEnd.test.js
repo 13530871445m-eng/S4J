@@ -161,4 +161,35 @@ describe('local authentication boundary over real HTTP', () => {
     })).response.status).toBe(200)
     expect((await request(harness.baseUrl, '/api/workbench/overview', { cookie: analyst.cookie })).response.status).toBe(401)
   })
+
+  it('reaches password recovery without a session and blocks other APIs until the password changes', async () => {
+    const harness = await createHarness()
+    const recovery = await request(harness.baseUrl, '/api/auth/recovery/question', {
+      method: 'POST',
+      body: { username: 'nobody' }
+    })
+    expect(recovery.response.status).toBe(404)
+    expect(recovery.payload.code).not.toBe('AUTH_REQUIRED')
+
+    await harness.users.createUser({
+      username: 'fresh1',
+      displayName: 'fresh',
+      password: 'Safe-Fresh-2026!',
+      roleId: 'analyst',
+      mustChangePassword: true
+    })
+    const fresh = await login(harness.baseUrl, 'fresh1', 'Safe-Fresh-2026!')
+    expect(fresh.response.status).toBe(200)
+
+    const blocked = await request(harness.baseUrl, '/api/workbench/overview', { cookie: fresh.cookie })
+    expect(blocked.response.status).toBe(403)
+    expect(blocked.payload.code).toBe('PASSWORD_CHANGE_REQUIRED')
+    const profile = await request(harness.baseUrl, '/api/auth/me', { cookie: fresh.cookie })
+    expect(profile.response.status).toBe(200)
+    expect((await request(harness.baseUrl, '/api/auth/logout', {
+      method: 'POST',
+      cookie: fresh.cookie,
+      csrf: profile.payload.csrfToken
+    })).response.status).toBe(200)
+  })
 })

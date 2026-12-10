@@ -10,7 +10,7 @@ export async function arimaForecast(years, counts, steps = 3) {
       method: 'POST',
       body: JSON.stringify({ years, counts, steps })
     })
-    if (data.status === 'ok') return data
+    if (data.status === 'ok' || data.status === 'degraded') return data
     throw new Error(data.message || 'unknown')
   } catch (e) {
     console.warn('[arima] 降级为 OLS:', e.message)

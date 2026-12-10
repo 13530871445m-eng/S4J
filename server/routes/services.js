@@ -38,15 +38,16 @@ export default function register(router, { sendJson, readJsonBody, runPythonServ
       if (['missing', 'error', 'failed'].includes(result?.status)) {
         throw new Error(result.message || result.reason || 'trend_service.py returned an error status')
       }
+      const forecast = buildTrendForecastResponse({
+        accidents: years.length === 0 || counts.length === 0 ? allAccidents : [],
+        years: years.length > 0 ? years : historicalSeries.map((item) => item.year),
+        counts: counts.length > 0 ? counts : historicalSeries.map((item) => item.count),
+        steps,
+        serviceResult: result
+      })
       sendJson(res, 200, {
-        status: 'ok',
-        ...buildTrendForecastResponse({
-          accidents: years.length === 0 || counts.length === 0 ? allAccidents : [],
-          years: years.length > 0 ? years : historicalSeries.map((item) => item.year),
-          counts: counts.length > 0 ? counts : historicalSeries.map((item) => item.count),
-          steps,
-          serviceResult: result
-        })
+        ...forecast,
+        status: forecast.degraded ? 'degraded' : 'ok'
       })
     } catch (e) {
       sendJson(res, 200, {

@@ -15,19 +15,7 @@
  *   - GB 6441-2025 第 4.2 条 4 类伤害程度
  */
 
-const toSafeNumber = (value) => {
-  if (typeof value === 'number' && Number.isFinite(value)) return value
-  const n = Number(String(value ?? '').replace(/[^\d.-]/g, ''))
-  return Number.isFinite(n) ? n : 0
-}
-
-const parseEconomicLoss = (value) => {
-  if (value == null) return 0
-  if (typeof value === 'number') return value
-  const s = String(value).replace(/[^\d.-]/g, '')
-  const n = Number(s)
-  return Number.isFinite(n) ? n : 0
-}
+import { parseEconomicLoss, toSafeNumber } from '../utils/dataFormat.js'
 
 export const CCPS_TIER = {
   CATASTROPHIC: { id: 4, label: '灾难性', score: 100, color: '#7f1d1d', matrixSeverityId: 5 },
@@ -63,7 +51,7 @@ const INJURY_TIERS = [
 export function classifyCcpsSeverity(accident = {}) {
   const deaths = toSafeNumber(accident?.['死亡人数'] ?? accident?.deaths)
   const injuries = toSafeNumber(accident?.['受伤人数'] ?? accident?.injuries)
-  const loss = parseEconomicLoss(accident?.['经济损失'] ?? accident?.economicLoss)
+  const loss = parseEconomicLoss(accident?.['经济损失'] ?? accident?.economicLoss) ?? 0
   const deathTier = DEATH_TIERS.find((t) => deaths >= t.min).tier
   const injuryTier = INJURY_TIERS.find((t) => injuries >= t.min).tier
   const lossTier = LOSS_TIERS.find((t) => loss >= t.min).tier

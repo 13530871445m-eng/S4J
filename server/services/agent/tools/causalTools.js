@@ -113,6 +113,7 @@ export function registerCausalAgentTools(registry, deps) {
         }
 
         const isHeuristic = result.source === 'heuristic-fallback'
+        const isPartialScm = result.source === 'scm-partial' || result.status === 'degraded'
         const limitations = [
           'SCM 反事实为研究级模型输出，结果仅用于探索性分析，不可作为独立决策依据。',
           '反事实结果依赖因果图结构与无混淆假设，假设不成立时结论可能失效。',
@@ -120,6 +121,8 @@ export function registerCausalAgentTools(registry, deps) {
         ]
         if (isHeuristic) {
           limitations.push('pgmpy 不可用，已降级为启发式链式结构近似，结论仅为方向性参考。')
+        } else if (isPartialScm) {
+          limitations.push('部分因果查询失败，结果未按完整概率质量归一，不能当作完整 SCM。')
         }
 
         const modelStatus = {
@@ -142,7 +145,7 @@ export function registerCausalAgentTools(registry, deps) {
           assumptions: Array.isArray(assumptions) ? assumptions : []
         }
 
-        if (isHeuristic) {
+        if (isHeuristic || isPartialScm) {
           return partial(data, { modelStatus, limitations })
         }
         return ok(data, { modelStatus, limitations })

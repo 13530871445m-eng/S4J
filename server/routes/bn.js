@@ -72,7 +72,7 @@ export default function register(router, { sendJson, readJsonBody, resolveAccide
       const result = await runPythonService('bn_service.py', { cmd: 'inference', ...body })
       sendJson(res, 200, { status: 'ok', ...result })
     } catch (e) {
-      sendJson(res, 503, { status: 'fallback', message: e.message, accidentProbability: 0, nodePosteriors: [], levelPosteriors: [], dominantPaths: [] })
+      sendJson(res, 503, { status: 'fallback', degraded: true, message: e.message, accidentProbability: null, nodePosteriors: [], levelPosteriors: [], dominantPaths: [] })
     }
   })
 
@@ -82,7 +82,7 @@ export default function register(router, { sendJson, readJsonBody, resolveAccide
       const result = await runPythonService('bn_service.py', { cmd: 'intervention', ...body })
       sendJson(res, 200, { status: 'ok', ...result })
     } catch (e) {
-      sendJson(res, 503, { status: 'fallback', message: e.message, baselineRisk: 0, intervenedRisk: 0, riskReduction: 0, nodeChanges: [] })
+      sendJson(res, 503, { status: 'fallback', degraded: true, message: e.message, baselineRisk: null, intervenedRisk: null, riskReduction: null, nodeChanges: [] })
     }
   })
 
@@ -92,7 +92,7 @@ export default function register(router, { sendJson, readJsonBody, resolveAccide
       const result = await runPythonService('bn_service.py', { cmd: 'mpe', ...body })
       sendJson(res, 200, { status: 'ok', ...result })
     } catch (e) {
-      sendJson(res, 503, { status: 'fallback', message: e.message, path: [] })
+      sendJson(res, 503, { status: 'fallback', degraded: true, message: e.message, path: null })
     }
   })
 }

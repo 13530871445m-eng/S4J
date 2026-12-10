@@ -1,4 +1,5 @@
 import { RESULT_STATUS } from '../../../shared/config/workbenchTrust.js'
+import { decideReleaseStatus } from '../trust/releaseGate.js'
 
 export function createModelRegistry(records = [], sourceRegistry) {
   if (!sourceRegistry || typeof sourceRegistry.get !== 'function') {
@@ -15,7 +16,15 @@ export function createModelRegistry(records = [], sourceRegistry) {
       id,
       task,
       references: Array.isArray(input.references) ? input.references.map(String) : [],
-      releaseStatus: input.releaseStatus || RESULT_STATUS.RESEARCH,
+      releaseStatus: decideReleaseStatus({
+        claimedStatus: input.releaseStatus || RESULT_STATUS.RESEARCH,
+        validationReportId: input.validationReportId || null,
+        internallyValidated: input.internallyValidated === true,
+        externalReview: input.externalReview === true,
+        degraded: input.degraded === true,
+        sampleCount: input.sampleCount,
+        smallSampleThreshold: input.smallSampleThreshold
+      }),
       validationReportId: input.validationReportId || null
     })
   })

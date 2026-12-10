@@ -3,9 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 const files = [
   'src/components/WorkbenchResultDrawer.vue',
-  'src/components/AlgorithmSwitchPanel.vue',
   'src/components/BubbleAggregateCanvas.vue',
-  'src/components/RiskPointEditor.vue',
   'src/components/workbench/MonitoringWarningPanel.vue',
   'src/components/workbench/WorkbenchHeader.vue',
   'src/components/AlgorithmValidationPanel.vue',

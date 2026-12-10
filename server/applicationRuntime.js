@@ -56,6 +56,7 @@ import { DEFAULT_LEC_CONFIG } from '../shared/config/lecConfig.js'
 import { DEFAULT_AI_CONFIG, shouldUseReasoningEffort } from '../shared/config/aiConfig.js'
 import { corsHeaders, parseUtf8JsonChunks } from './httpUtils.js'
 import { createWorkbenchCache } from './services/workbench/cache.js'
+import { getWorkbenchTrustRuntime as loadWorkbenchTrustRuntime } from './services/workbench/trustRuntime.js'
 import { WORKBENCH_ALGORITHM_VERSION } from './services/workbench/overview.js'
 import { createJobManager } from './services/workbench/jobManager.js'
 import { buildBaseBundle, buildDeepVerifiedBundle } from './services/workbench/analysisBundle.js'
@@ -174,6 +175,7 @@ if (!existsSync(HUGGINGFACE_CACHE_DIR)) {
 }
 
 const db = new DatabaseSync(DB_PATH)
+db.prepare('PRAGMA journal_mode = WAL').get()
 const activeGnnJobs = new Map()
 const ANALYSIS_CACHE_TYPES = {
   traceFull: 'trace_full',
@@ -590,20 +592,42 @@ function getAccidentName(accident) {
   return accident?.['事故名称'] || ''
 }
 
+let selectAccidentByExternalIdStmt = null
+
+function getAccidentByExternalId(externalId) {
+  if (!selectAccidentByExternalIdStmt) {
+    selectAccidentByExternalIdStmt = db.prepare('SELECT payload FROM accidents WHERE external_id = ?')
+  }
+  const row = selectAccidentByExternalIdStmt.get(String(externalId))
+  if (!row?.payload) return null
+  try {
+    return JSON.parse(row.payload)
+  } catch {
+    return null
+  }
+}
+
 function resolveAccidentReference(reference = {}) {
-  const accidents = getAllAccidents()
   const accidentId = Number(reference?.accidentId)
   const accidentName = normalizeText(reference?.accidentName)
+  let accident = Number.isFinite(accidentId) ? getAccidentByExternalId(accidentId) : null
+  let accidents = null
+  const allAccidents = () => {
+    if (!accidents) accidents = getAllAccidents()
+    return accidents
+  }
 
-  const accident = Number.isFinite(accidentId)
-    ? accidents.find((item) => Number(item?.id) === accidentId)
-    : accidentName
-      ? accidents.find((item) => normalizeText(getAccidentName(item)) === accidentName)
-        || accidents.find((item) => normalizeText(getAccidentName(item)).includes(accidentName))
-      : null
+  if (!accident && accidentName) {
+    const items = allAccidents()
+    accident = items.find((item) => normalizeText(getAccidentName(item)) === accidentName)
+      || items.find((item) => normalizeText(getAccidentName(item)).includes(accidentName))
+      || null
+  }
 
   return {
-    accidents,
+    get accidents() {
+      return allAccidents()
+    },
     accident: accident || reference?.accident || null
   }
 }
@@ -1109,7 +1133,14 @@ const pythonServiceRegistry = createPythonServiceRegistry({
     : new PythonWorkerPool({
       scriptName: definition.scriptName,
       scriptDir: __dirname,
-      getPythonExecutable: () => getPythonExecutable(definition.scriptName),
+      getPythonExecutable: () => {
+        try {
+          return getPythonExecutable(definition.scriptName)
+        } catch (error) {
+          if (!definition.allowBasePythonFallback) throw error
+          return getPythonExecutable('')
+        }
+      },
       env: {
         ...process.env,
         HF_HOME: process.env.HF_HOME || HUGGINGFACE_CACHE_DIR,
@@ -1139,21 +1170,22 @@ pythonServiceRegistry.register({
   scriptName: 'trend_service.py',
   requiredModules: ['statsmodels', 'pandas'],
   timeoutMs: 120000,
-  transport: 'one-shot'
+  poolSize: 1
 })
 pythonServiceRegistry.register({
   id: 'causal',
   scriptName: 'causal_service.py',
   requiredModules: ['pgmpy'],
   timeoutMs: 120000,
-  transport: 'one-shot'
+  poolSize: 1,
+  allowBasePythonFallback: true
 })
 pythonServiceRegistry.register({
   id: 'causal-structural',
   scriptName: 'causal_structural_learning.py',
   requiredModules: [],
   timeoutMs: 120000,
-  transport: 'one-shot'
+  poolSize: 1
 })
 pythonServiceRegistry.register({
   id: 'report-extract',
@@ -1834,13 +1866,21 @@ if (AGENT_ENABLED) {
       return evaluateBarrier({ payload: args, accidents: getAllAccidents() })
     },
     getScenarioCatalog: (_ctx) => SCENARIO_ANALYSIS_CONFIG,
-    getWorkbenchTrustRuntime: (_ctx) => ({
-      sourceRegistry: [{ id: 'case-library', name: '事故案例库', status: 'qualified' }],
-      modelRegistry: [
-        { id: 'accimap-trace', name: 'AcciMap 追溯', releaseStatus: 'research' },
-        { id: 'workbench-analysis', name: '工作台分析', releaseStatus: 'research' }
-      ]
-    }),
+    getWorkbenchTrustRuntime: (_ctx) => {
+      const runtime = loadWorkbenchTrustRuntime({ db, datasetSignature: getDatasetSignature() })
+      return {
+        sourceRegistry: runtime.sourceRegistry.list().map((source) => ({
+          id: source.id,
+          name: source.title,
+          status: source.level
+        })),
+        modelRegistry: runtime.modelRegistry.list().map((model) => ({
+          id: model.id,
+          name: model.method,
+          releaseStatus: model.releaseStatus
+        }))
+      }
+    },
     getTelemetryCapabilities: (_ctx) => ({ providers: [], simulation: true }),
     getTelemetrySnapshot: (_ctx) => ({ timestamp: new Date().toISOString(), sensors: [], simulation: true }),
     listWarningEvents: (_args, _ctx) => [],

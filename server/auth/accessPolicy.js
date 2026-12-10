@@ -3,8 +3,10 @@ const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const RULES = [
   ['GET', /^\/api\/health$/, null, true],
   ['POST', /^\/api\/auth\/login$/, null, true],
+  ['POST', /^\/api\/auth\/recovery\/(question|reset)$/, null, true],
   ['GET', /^\/api\/auth\/me$/, null],
   ['POST', /^\/api\/auth\/(logout|change-password)$/, null],
+  ['POST', /^\/api\/auth\/recovery\/challenge$/, null],
 
   [null, /^\/api\/users(?:\/|$)/, 'users.manage'],
   ['GET', /^\/api\/audit-logs$/, 'audit.read'],

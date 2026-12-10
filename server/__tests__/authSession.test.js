@@ -81,6 +81,21 @@ describe('authentication sessions', () => {
     db.close()
   })
 
+  it('rewrites last_seen_at at most once a minute', async () => {
+    const { db, user, sessions, advance } = await createHarness()
+    const created = sessions.create(user, request())
+    const req = request({ cookie: `s4j_session=${created.token}` })
+    sessions.authenticate(req)
+    const first = db.prepare('SELECT last_seen_at FROM sessions WHERE id = ?').get(created.session.id).last_seen_at
+    advance(30 * 1000)
+    sessions.authenticate(req)
+    expect(db.prepare('SELECT last_seen_at FROM sessions WHERE id = ?').get(created.session.id).last_seen_at).toBe(first)
+    advance(31 * 1000)
+    sessions.authenticate(req)
+    expect(db.prepare('SELECT last_seen_at FROM sessions WHERE id = ?').get(created.session.id).last_seen_at).not.toBe(first)
+    db.close()
+  })
+
   it('requires the matching CSRF token for state-changing requests', async () => {
     const { db, user, sessions } = await createHarness()
     const created = sessions.create(user, request())

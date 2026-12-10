@@ -6,9 +6,12 @@ import { createRequestSecurity } from '../middleware/requestSecurity.js'
 const POLICY_CASES = [
   ['GET', '/api/health', true, null, false],
   ['POST', '/api/auth/login', true, null, false],
+  ['POST', '/api/auth/recovery/question', true, null, false],
+  ['POST', '/api/auth/recovery/reset', true, null, false],
   ['GET', '/api/auth/me', false, null, false],
   ['POST', '/api/auth/logout', false, null, true],
   ['POST', '/api/auth/change-password', false, null, true],
+  ['POST', '/api/auth/recovery/challenge', false, null, true],
 
   ['GET', '/api/users', false, 'users.manage', false],
   ['POST', '/api/users', false, 'users.manage', true],
@@ -168,5 +171,11 @@ describe('global API access policy', () => {
     expect(await guard.guard(allowedReq, {}, '/api/workbench/analysis')).toEqual({ allowed: true, auth })
     expect(allowedReq.auth).toBe(auth)
     expect(audits.some((entry) => entry.outcome === 'denied')).toBe(true)
+
+    auth.user.mustChangePassword = true
+    expect((await guard.guard({ method: 'GET', headers: {} }, {}, '/api/workbench/overview')).allowed).toBe(false)
+    expect(responses.at(-1)).toMatchObject({ statusCode: 403, body: { code: 'PASSWORD_CHANGE_REQUIRED' } })
+    expect((await guard.guard({ method: 'GET', headers: {} }, {}, '/api/auth/me')).allowed).toBe(true)
+    expect((await guard.guard({ method: 'POST', headers: {} }, {}, '/api/auth/recovery/question')).allowed).toBe(true)
   })
 })

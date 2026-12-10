@@ -20,6 +20,7 @@ const selectedNode = ref(null)
 const rendering = ref(false)
 const error = ref('')
 let generation = 0
+let renderedSignature = ''
 
 // vis-network 不支持 CSS 变量，主题配色统一由 useThemeColors 解析（阶段 3 §6）
 
@@ -29,8 +30,24 @@ async function ensureNetwork() {
   return vis
 }
 
+function dagSignature() {
+  const nodes = props.dag?.nodes || []
+  const edges = props.dag?.edges || []
+  return JSON.stringify({
+    nodes: nodes.map((node) => [String(node.id), node.label || '']),
+    edges: edges.map((edge, index) => [
+      String(edge.from),
+      String(edge.to),
+      edge.type || '',
+      String(edge.id ?? index)
+    ])
+  })
+}
+
 function destroyNetwork() {
   generation += 1
+  renderedSignature = ''
+  rendering.value = false
   if (networkInstance.value) {
     try {
       networkInstance.value.destroy()
@@ -42,18 +59,23 @@ function destroyNetwork() {
   selectedNode.value = null
 }
 
-async function renderDag() {
+async function renderDag({ force = false } = {}) {
   if (!containerRef.value) return
   if (!props.dag?.nodes?.length) {
     destroyNetwork()
     return
   }
+  const signature = dagSignature()
+  if (!force && networkInstance.value && signature === renderedSignature) return
   const currentGeneration = generation
   rendering.value = true
   error.value = ''
   try {
     const vis = await ensureNetwork()
-    if (currentGeneration !== generation || !containerRef.value) return
+    if (currentGeneration !== generation || !containerRef.value) {
+      if (currentGeneration === generation) rendering.value = false
+      return
+    }
     const { Network, DataSet } = vis
 
     // 主题配色（tokens v2，随主题切换重绘）
@@ -139,6 +161,7 @@ async function renderDag() {
     })
 
     networkInstance.value = network
+    renderedSignature = signature
 
     network.on('click', (event) => {
       const nodeId = event.nodes?.[0]
@@ -175,10 +198,10 @@ onMounted(async () => {
   await nextTick()
   renderDag()
   // 主题切换后重绘（只换配色，不动布局）
-  unsubscribeThemeChange = onThemeChange(() => renderDag())
+  unsubscribeThemeChange = onThemeChange(() => renderDag({ force: true }))
 })
 
-watch(() => props.dag, renderDag, { deep: true })
+watch(() => dagSignature(), () => { renderDag() })
 
 onBeforeUnmount(() => {
   unsubscribeThemeChange()

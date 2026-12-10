@@ -40,10 +40,12 @@ def calculate_release(payload):
         )
         regime = 'choked'
     else:
-        term = (2.0 * gamma * gamma / (gamma - 1.0) / (specific_gas_constant * temperature)) * (
+        term = (2.0 * gamma / (gamma - 1.0) / (specific_gas_constant * temperature)) * (
             pressure_ratio ** (2.0 / gamma) - pressure_ratio ** ((gamma + 1.0) / gamma)
         )
-        mass_flow = coefficient * area * upstream * math.sqrt(max(term, 0.0))
+        if term < 0.0:
+            raise ValueError('unchoked orifice radicand is negative')
+        mass_flow = coefficient * area * upstream * math.sqrt(term)
         regime = 'unchoked'
     return {
         'status': 'complete',

@@ -1,4 +1,4 @@
-import math
+GAS_CONSTANT = 8.314462618
 
 
 def _derivatives(state, payload):
@@ -21,8 +21,18 @@ def _rk4(state, step, payload):
     return tuple(max(0.0, value + step * (a + 2.0 * b + 2.0 * c + d) / 6.0) for value, a, b, c, d in zip(state, k1, k2, k3, k4))
 
 
-def _ppm(mass, volume):
-    return max(mass, 0.0) / volume * 1_000_000.0
+def _concentration(mass, volume, payload):
+    mass_concentration = max(mass, 0.0) / volume
+    molar_mass = payload.get('molarMassKgMol')
+    if molar_mass in (None, ''):
+        return mass_concentration * 1_000_000.0, 'mg/m3'
+    molar_mass = float(molar_mass)
+    temperature = float(payload.get('temperatureK', 298.15))
+    pressure = float(payload.get('pressurePa', 101325.0))
+    if molar_mass <= 0.0 or temperature <= 0.0 or pressure <= 0.0:
+        raise ValueError('molar mass, temperature and pressure must be positive')
+    density = pressure * molar_mass / (GAS_CONSTANT * temperature)
+    return mass_concentration / density * 1_000_000.0, 'ppm-v'
 
 
 def simulate_two_zone(payload):
@@ -38,27 +48,43 @@ def simulate_two_zone(payload):
         0.0,
         0.0,
     )
+    initial_inventory = state[0] + state[1]
+    concentration_unit = 'ppm-v' if payload.get('molarMassKgMol') not in (None, '') else 'mg/m3'
+
+    def snapshot(current):
+        cabinet_value, unit = _concentration(current[0], cabinet_volume, payload)
+        room_value, _unit = _concentration(current[1], room_volume, payload)
+        inventory = current[0] + current[1]
+        balance = current[2] - current[3] - (inventory - initial_inventory)
+        return cabinet_value, room_value, inventory, balance
+
+    cabinet_value, room_value, inventory_value, balance_value = snapshot(state)
     times = [0.0]
-    cabinet_ppm = [_ppm(state[0], cabinet_volume)]
-    room_ppm = [_ppm(state[1], room_volume)]
+    cabinet_ppm = [cabinet_value]
+    room_ppm = [room_value]
     released = [state[2]]
     exhausted = [state[3]]
-    inventory = [state[0] + state[1]]
-    residual = [state[2] - state[3] - inventory[0]]
+    inventory = [inventory_value]
+    residual = [balance_value]
     elapsed = 0.0
     while elapsed < duration - 1e-12:
         current_step = min(step, duration - elapsed)
         state = _rk4(state, current_step, payload)
         elapsed += current_step
+        cabinet_value, room_value, inventory_value, balance_value = snapshot(state)
         times.append(elapsed)
-        cabinet_ppm.append(_ppm(state[0], cabinet_volume))
-        room_ppm.append(_ppm(state[1], room_volume))
+        cabinet_ppm.append(cabinet_value)
+        room_ppm.append(room_value)
         released.append(state[2])
         exhausted.append(state[3])
-        inventory.append(state[0] + state[1])
-        residual.append(state[2] - state[3] - inventory[-1])
+        inventory.append(inventory_value)
+        residual.append(balance_value)
+    limitations = ['两区完全混合近似，不代表 CFD 局部浓度场']
+    if concentration_unit == 'mg/m3':
+        limitations.append('未提供摩尔质量，浓度是 mg/m³，不能直接与体积 ppm 阈值比较。')
     return {
         'status': 'complete',
+        'concentrationUnit': concentration_unit,
         'timeSeconds': times,
         'cabinetPpm': cabinet_ppm,
         'roomPpm': room_ppm,
@@ -66,6 +92,6 @@ def simulate_two_zone(payload):
         'exhaustedMassKg': exhausted,
         'inventoryMassKg': inventory,
         'massBalanceResidualKg': residual,
-        'limitations': ['两区完全混合近似，不代表 CFD 局部浓度场']
+        'limitations': limitations
     }
 

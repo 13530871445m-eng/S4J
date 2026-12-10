@@ -1,6 +1,18 @@
 import { resolveAccessPolicy } from '../auth/accessPolicy.js'
 import { hasPermission } from '../auth/permissions.js'
 
+const PASSWORD_CHANGE_ALLOWLIST = [
+  ['GET', /^\/api\/auth\/me$/],
+  ['POST', /^\/api\/auth\/logout$/],
+  ['POST', /^\/api\/auth\/change-password$/],
+  ['POST', /^\/api\/auth\/recovery\/challenge$/]
+]
+
+function allowsPasswordChangeSession(method, pathname) {
+  const normalizedMethod = String(method || 'GET').toUpperCase()
+  return PASSWORD_CHANGE_ALLOWLIST.some(([ruleMethod, pattern]) => ruleMethod === normalizedMethod && pattern.test(pathname))
+}
+
 function writeDeniedAudit(audit, req, pathname, reason, auth) {
   audit?.write({
     userId: auth?.user?.id || null,
@@ -25,6 +37,12 @@ export function createRequestSecurity({ sessionService, sendJson, audit }) {
         writeDeniedAudit(audit, req, pathname, 'authentication-required', null)
         sendJson(res, 401, { code: 'AUTH_REQUIRED', message: '请先登录。' })
         return { allowed: false, auth: null }
+      }
+
+      if (auth.user?.mustChangePassword && !allowsPasswordChangeSession(req.method, pathname)) {
+        writeDeniedAudit(audit, req, pathname, 'password-change-required', auth)
+        sendJson(res, 403, { code: 'PASSWORD_CHANGE_REQUIRED', message: '请先修改密码。' })
+        return { allowed: false, auth }
       }
 
       if (policy.permission && !hasPermission(auth.user, policy.permission)) {

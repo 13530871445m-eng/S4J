@@ -64,7 +64,17 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
         const pythonPayload = {
           command: 'analyze',
           releasePayload: { ...releaseSi, diameterM: leakDiameterM, gamma: material.properties?.gamma, molarMassKgMol: material.properties?.molarMassKgMol },
-          concentrationPayload: { cabinetVolumeM3: si.cabinetVolumeM3, roomVolumeM3: si.roomVolumeM3, exhaustFlowM3S: si.exhaustFlowM3S, mixingFlowM3S: Number(input.original?.environment?.mixingFlowM3S || 0.1), durationSeconds: Number(input.original?.durationSeconds || 60), timeStepSeconds: Number(input.original?.timeStepSeconds || 1) }
+          concentrationPayload: {
+            cabinetVolumeM3: si.cabinetVolumeM3,
+            roomVolumeM3: si.roomVolumeM3,
+            exhaustFlowM3S: si.exhaustFlowM3S,
+            mixingFlowM3S: Number(input.original?.environment?.mixingFlowM3S || 0.1),
+            durationSeconds: Number(input.original?.durationSeconds || 60),
+            timeStepSeconds: Number(input.original?.timeStepSeconds || 1),
+            molarMassKgMol: material.properties?.molarMassKgMol,
+            temperatureK: si.temperatureK,
+            pressurePa: si.downstreamPressurePa
+          }
         }
         const pythonResult = await pythonRegistry.run('special-gas', pythonPayload, 120000)
         const calculations = pythonResult.result || pythonResult
