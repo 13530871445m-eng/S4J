@@ -55,13 +55,13 @@ describe('Python UTF-8 process boundary', () => {
   })
 
   it('wires the one-shot JSON service through the UTF-8 environment helper', () => {
-    const source = readFileSync('server/applicationRuntime.js', 'utf8')
+    const source = readFileSync('server/runtime/pythonServices.js', 'utf8')
     const serviceBlock = source.slice(source.indexOf('function createOneShotPythonPool'), source.indexOf('function getPythonExecutable'))
     expect(serviceBlock).toContain('createPythonUtf8Env')
   })
 
   it('registers every production Python service behind one registry adapter', () => {
-    const source = readFileSync('server/applicationRuntime.js', 'utf8')
+    const source = readFileSync('server/runtime/pythonServices.js', 'utf8')
     for (const id of ['similarity', 'bn', 'trend', 'causal', 'report-extract']) {
       expect(source).toContain(`id: '${id}'`)
     }
@@ -69,9 +69,10 @@ describe('Python UTF-8 process boundary', () => {
   })
 
   it('keeps auxiliary Python processes on the same UTF-8 environment boundary', () => {
-    const source = readFileSync('server/applicationRuntime.js', 'utf8')
-    const runJsonBlock = source.slice(source.indexOf('function runPythonJson'), source.indexOf('async function checkGnnDependencies'))
-    const gnnBlock = source.slice(source.indexOf('async function startGnnTraining'), source.indexOf('async function handleRequest'))
+    const pythonSource = readFileSync('server/runtime/pythonServices.js', 'utf8')
+    const gnnSource = readFileSync('server/services/gnn/runtime.js', 'utf8')
+    const runJsonBlock = pythonSource.slice(pythonSource.indexOf('function runPythonJson'))
+    const gnnBlock = gnnSource.slice(gnnSource.indexOf('async function startGnnTraining'))
     expect(runJsonBlock).toContain('env: createPythonUtf8Env')
     expect(gnnBlock).toContain('env: createPythonUtf8Env')
   })
