@@ -67,15 +67,14 @@ export default function register(router, { sendJson, readJsonBody, runPythonServ
     const checkScript = buildPythonImportCheckScript([
       'pgmpy',
       'statsmodels',
-      'sentence_transformers',
-      'torch_geometric',
-      'pyswarm'
+      'pypdf',
+      'pdfplumber'
     ])
     try {
       const result = await runPythonJson(['-c', checkScript])
       sendJson(res, 200, { status: result.missing?.length ? 'missing' : 'ok', ...result })
     } catch (e) {
-      sendJson(res, 503, { status: 'missing', message: e.message, modules: {}, missing: ['pgmpy', 'statsmodels', 'sentence_transformers', 'torch_geometric', 'pyswarm'] })
+      sendJson(res, 503, { status: 'missing', message: e.message, modules: {}, missing: ['pgmpy', 'statsmodels', 'pypdf', 'pdfplumber'] })
     }
   })
 }

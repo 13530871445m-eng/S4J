@@ -32,10 +32,9 @@ const navigationGroups = computed(() => [
     ].filter(Boolean)
   },
   {
-    key: 'monitoring',
-    label: '监测与特气',
+    key: 'special-gas-group',
+    label: '特气',
     items: [
-      { key: 'monitoring', label: '监测预警', icon: 'sensors' },
       { key: 'special-gas', label: '特气安全', icon: 'science' }
     ]
   }

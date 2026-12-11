@@ -23,6 +23,7 @@ const BN_RESEARCH_MODEL_STATUS = Object.freeze({
 
 const BN_DEFAULT_LIMITATIONS = Object.freeze([
   'BN 模型为研究级实现，结果仅用于研究探索，不可作为生产决策依据。',
+  '目标节点 accident 在现有样本中恒为 1，条件概率由先验伪计数决定，不能解释为事故发生概率。',
   '样本量较小时结构学习退化为专家先验，置信度有限。',
   '推理结果对证据敏感，使用前请核对模型元数据中的变量名。'
 ])

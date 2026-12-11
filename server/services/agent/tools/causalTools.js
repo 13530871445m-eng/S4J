@@ -116,6 +116,7 @@ export function registerCausalAgentTools(registry, deps) {
         const isPartialScm = result.source === 'scm-partial' || result.status === 'degraded'
         const limitations = [
           'SCM 反事实为研究级模型输出，结果仅用于探索性分析，不可作为独立决策依据。',
+          '对外结果是截断因子化 do 干预（Pearl 2009 Ch.3），不是完整的 Balke-Pearl Twin Network。',
           '反事实结果依赖因果图结构与无混淆假设，假设不成立时结论可能失效。',
           ...(Array.isArray(result.limitations) ? result.limitations : [])
         ]
@@ -127,7 +128,7 @@ export function registerCausalAgentTools(registry, deps) {
 
         const modelStatus = {
           ...CAUSAL_CF_MODEL_STATUS,
-          method: result.method || 'twin-network',
+          method: result.method || 'truncated-factorization',
           citation: typeof result.citation === 'string' ? result.citation : ''
         }
 

@@ -23,6 +23,12 @@ from algo_thresholds import get_threshold
 
 REQUIRED = ["pgmpy", "numpy", "pandas"]
 
+# build_training_data() 把每条记录的 accident 写成 1。在这个常量列上，
+# 结构学习不会连向 accident，拟合出的条件概率由先验伪计数决定。
+ACCIDENT_TARGET_LIMITATION = (
+    '目标节点 accident 在现有样本中恒为 1，条件概率由先验伪计数决定，不能解释为事故发生概率。'
+)
+
 # ACCIMAP 层级
 ACCIMAP_LEVELS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6']
 
@@ -198,6 +204,8 @@ def build_bn_model(accidents, cause_map=None, cause_config=None):
     all_nodes = ACCIMAP_LEVELS + [n['id'] for n in cause_nodes] + ['accident']
 
     limitations = []
+    if sample_size > 0:
+        limitations.append(ACCIDENT_TARGET_LIMITATION)
 
     # 检查 pgmpy 可用性
     pgmpy_available = (
@@ -349,19 +357,40 @@ def _variable_elimination(model, action=None):
     return engine
 
 
+def query_marginal_posteriors(infer, evidence, query_vars):
+    """Query one variable at a time.
+
+    A multi-variable pgmpy query returns a joint array. Zipping that array
+    with one variable's state names and calling float() raises TypeError.
+    """
+    evidence = dict(evidence or {})
+    posteriors = {}
+    for variable in query_vars:
+        result = infer.query(variables=[variable], evidence=evidence, show_progress=False)
+        states = result.state_names[variable]
+        posteriors[variable] = {
+            state: float(probability)
+            for state, probability in zip(states, result.values)
+        }
+    return posteriors
+
+
 def inference(model, evidence, query_vars):
     infer = _variable_elimination(model)
-    result = infer.query(variables=query_vars, evidence=evidence, show_progress=False)
-    out = {}
-    for v in query_vars:
-        out[v] = {s: float(p) for s, p in zip(result.state_names[v], result.values)}
-    return {"status": "ok", "posteriors": out}
+    return {
+        "status": "ok",
+        "posteriors": query_marginal_posteriors(infer, evidence, query_vars),
+        "limitations": [ACCIDENT_TARGET_LIMITATION],
+    }
 
 
 def intervention(model, evidence, action, query_vars):
     infer = _variable_elimination(model, action)
-    result = infer.query(variables=query_vars, evidence=evidence, show_progress=False)
-    return {"status": "ok", "posteriors": {v: {s: float(p) for s, p in zip(result.state_names[v], result.values)} for v in query_vars}}
+    return {
+        "status": "ok",
+        "posteriors": query_marginal_posteriors(infer, evidence, query_vars),
+        "limitations": [ACCIDENT_TARGET_LIMITATION],
+    }
 
 
 def mpe(model, evidence, variables):

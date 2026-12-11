@@ -69,7 +69,7 @@ describe('workbench readable layout contract', () => {
     expect(page).toContain("import MonitoringWarningPanel from '@/components/workbench/MonitoringWarningPanel.vue'")
     expect(page).toContain('<MonitoringWarningPanel')
     expect(page).toContain("activeView === 'monitoring'")
-    expect(navigation).toContain("key: 'monitoring', label: '监测预警'")
+    expect(navigation).not.toContain("key: 'monitoring'")
   })
 
   it('wires the monitoring scenario selector to the telemetry store', () => {

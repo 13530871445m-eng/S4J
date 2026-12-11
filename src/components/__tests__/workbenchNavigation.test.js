@@ -25,9 +25,10 @@ describe('unified workbench navigation', () => {
 
   it('uses complete human-readable navigation labels', () => {
     const wrapper = mountWithPermissions(['agent.use'])
-    for (const label of ['工作台总览', '事故检索', '监测预警', '安全场景', '高级工具', '退出登录']) {
+    for (const label of ['工作台总览', '事故检索', '特气安全', '安全场景', '高级工具', '退出登录']) {
       expect(wrapper.text()).toContain(label)
     }
+    expect(wrapper.text()).not.toContain('监测预警')
   })
 
   it('shows Agent 副驾 entry when user has agent.use permission', () => {

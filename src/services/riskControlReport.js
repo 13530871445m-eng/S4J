@@ -612,7 +612,7 @@ export async function generateCaseStudyReport(traceData) {
       ['评估环节', '关键指标', '结果'],
       ['LEC 初评', 'L/E/C/D', `${assessment.lec?.L ?? '--'} / ${assessment.lec?.E ?? '--'} / ${assessment.lec?.C ?? '--'} / ${assessment.lec?.score ?? '--'}`],
       ['Bow-tie 屏障', '平均健康度', assessment.bowtie?.averageBarrierHealth != null ? `${assessment.bowtie.averageBarrierHealth}%` : '--'],
-      ['BN 后验', '事故概率', assessment.bn?.posteriorProbability != null ? `${(assessment.bn.posteriorProbability * 100).toFixed(1)}%` : '--'],
+      ['BN 后验', '样本内后验（非发生概率）', assessment.bn?.posteriorProbability != null ? `${(assessment.bn.posteriorProbability * 100).toFixed(1)}%` : '--'],
       ['综合结论', '治理优先级', assessment.overall?.priority || '--']
     ]),
     traceP(assessment.overall?.summary || '系统已生成三级融合评估结果。'),

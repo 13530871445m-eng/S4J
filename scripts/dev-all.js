@@ -12,6 +12,10 @@ const cleanPortsEntry = path.join(rootDir, 'scripts', 'clean-ports.js')
 const children = []
 let shuttingDown = false
 
+if (!String(process.env.S4J_LOCAL_MODE || '').trim()) {
+  process.env.S4J_LOCAL_MODE = 'true'
+}
+
 function cleanDemoPorts() {
   if (process.env.S4J_SKIP_CLEAN_PORTS === '1') {
     return
@@ -96,5 +100,6 @@ process.on('SIGINT', () => shutdown(0))
 process.on('SIGTERM', () => shutdown(0))
 
 cleanDemoPorts()
+const localMode = String(process.env.S4J_LOCAL_MODE || '').trim().toLowerCase() === 'true'
 startProcess('backend', backendWatchEntry, [], '36')
-startProcess('frontend', viteEntry, [], '35')
+startProcess('frontend', viteEntry, localMode ? ['--host', '127.0.0.1'] : [], '35')

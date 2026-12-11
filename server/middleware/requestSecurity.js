@@ -1,5 +1,6 @@
 import { resolveAccessPolicy } from '../auth/accessPolicy.js'
 import { hasPermission } from '../auth/permissions.js'
+import { SESSION_COOKIE_NAME } from '../auth/session.js'
 
 const PASSWORD_CHANGE_ALLOWLIST = [
   ['GET', /^\/api\/auth\/me$/],
@@ -26,13 +27,38 @@ function writeDeniedAudit(audit, req, pathname, reason, auth) {
   })
 }
 
-export function createRequestSecurity({ sessionService, sendJson, audit }) {
+function attachLocalSession(localMode, sessionService, req, res) {
+  if (!localMode?.user) return null
+  const applyCookie = (token) => {
+    const injected = `${SESSION_COOKIE_NAME}=${token}`
+    const current = req.headers?.cookie
+    req.headers = req.headers || {}
+    req.headers.cookie = current ? `${current}; ${injected}` : injected
+  }
+  if (localMode.token) {
+    applyCookie(localMode.token)
+    const existing = sessionService.authenticate(req)
+    if (existing) {
+      if (typeof res.setHeader === 'function' && localMode.cookie) res.setHeader('Set-Cookie', localMode.cookie)
+      return existing
+    }
+  }
+  const created = sessionService.create(localMode.user, req)
+  localMode.token = created.token
+  localMode.cookie = created.cookie
+  applyCookie(created.token)
+  if (typeof res.setHeader === 'function') res.setHeader('Set-Cookie', created.cookie)
+  return sessionService.authenticate(req)
+}
+
+export function createRequestSecurity({ sessionService, sendJson, audit, localMode = null }) {
   return Object.freeze({
     async guard(req, res, pathname) {
       const policy = resolveAccessPolicy(req.method, pathname)
       if (policy.public) return { allowed: true, auth: null }
 
-      const auth = sessionService.authenticate(req)
+      let auth = sessionService.authenticate(req)
+      if (!auth && localMode?.user) auth = attachLocalSession(localMode, sessionService, req, res)
       if (!auth) {
         writeDeniedAudit(audit, req, pathname, 'authentication-required', null)
         sendJson(res, 401, { code: 'AUTH_REQUIRED', message: '请先登录。' })

@@ -42,6 +42,10 @@ describe('workspace package path hygiene', () => {
   it('ships PDF report parsing dependencies in the packaged Python runtime contract', () => {
     expect(pythonRequirementsSource).toMatch(/^pypdf\b/m)
     expect(pythonRequirementsSource).toMatch(/^pdfplumber\b/m)
+    expect(pythonRequirementsSource).toMatch(/^pgmpy>=1/m)
+    expect(pythonRequirementsSource).not.toMatch(/^torch\b/m)
+    expect(pythonRequirementsSource).not.toMatch(/^dowhy\b/m)
+    expect(pythonRequirementsSource).not.toMatch(/^pyswarm\b/m)
     expect(pythonDependencyCheckSource).toContain("'pypdf'")
     expect(pythonDependencyCheckSource).toContain("'pdfplumber'")
   })

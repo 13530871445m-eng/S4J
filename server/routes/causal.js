@@ -3,7 +3,7 @@
  *
  * 桥接两个 Python 脚本:
  *  - causal_structural_learning.py: PC 算法 + GES 学习 AcciMap DAG 结构
- *  - causal_service.py: SCM 反事实推断 (do-calculus / Twin Network)
+ *  - causal_service.py: 截断因子化 do 干预（不是 Twin Network）
  *
  * 两个端点在 Python 调用失败时均降级为 heuristic-fallback (HTTP 200),
  * 由前端 shared/services/accimapInference.js 的 computeScmPosterior 统一兜底。

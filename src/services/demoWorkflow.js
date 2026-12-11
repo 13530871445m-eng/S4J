@@ -470,7 +470,7 @@ export function buildIntegratedRiskAssessment(options = {}) {
       correctedRiskScore,
       correctedRiskLevel,
       priority,
-      summary: `LEC 初评 ${lecScore} 分，Bow-tie 残余风险 ${residualRiskValue}，BN 后验 ${(posteriorProbability * 100).toFixed(1)}%，综合判定为${priority}。`
+      summary: `LEC 初评 ${lecScore} 分，Bow-tie 残余风险 ${residualRiskValue}，BN 样本内后验（非发生概率）${(posteriorProbability * 100).toFixed(1)}%，综合判定为${priority}。`
     }
   }
 }

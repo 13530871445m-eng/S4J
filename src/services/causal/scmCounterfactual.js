@@ -1,5 +1,5 @@
 /**
- * SCM Twin Network 反事实 (Balke & Pearl, 1995)
+ * 截断因子化 do 干预（Pearl 2009 Ch.3）。不是完整 Twin Network。
  * 调 Python pgmpy 服务, 失败降级为加权差值
  */
 import { apiJson } from '../apiClient.js'

@@ -65,10 +65,14 @@ const sourceLabel = computed(() => {
 })
 
 const methodLabel = computed(() =>
-  counterfactual.value?.method || result.value?.method || 'twin-network'
+  counterfactual.value?.method || result.value?.method || 'truncated-factorization'
 )
 
-const citationText = 'Balke, A., & Pearl, J. (1994). Counterfactual probabilities. UAI 1994.'
+const citationText = computed(() =>
+  counterfactual.value?.citation
+  || result.value?.citation
+  || 'Pearl, J. (2009). Causality, Ch.3. Truncated factorization.'
+)
 
 function formatProb(value) {
   const num = Number(value)
@@ -88,9 +92,9 @@ function probWidth(value) {
     <header class="panel-header">
       <div>
         <span class="eyebrow">因果推断 · What-if</span>
-        <h3>反事实推理（Twin Network）</h3>
+        <h3>干预对比（截断因子化）</h3>
       </div>
-      <span class="method-tag">Balke &amp; Pearl 1994</span>
+      <span class="method-tag">Pearl 2009 Ch.3</span>
     </header>
 
     <div class="controls">
@@ -168,7 +172,7 @@ function probWidth(value) {
     </div>
 
     <p v-else-if="!loading && !error" class="empty-note">
-      选择干预变量与结果变量，点击「运行反事实」启动 Twin Network 推断。
+      选择干预变量与结果变量，点击「运行反事实」计算截断因子化 do 干预。这不是完整的 Twin Network。
     </p>
   </section>
 </template>

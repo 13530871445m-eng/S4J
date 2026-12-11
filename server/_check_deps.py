@@ -3,11 +3,8 @@ import importlib.util
 import sys
 
 REQUIRED = {
-    'pgmpy': 'P5-P8, T5 (真贝叶斯网络 + 反事实)',
-    'statsmodels': 'T8 (Holt-Winters / ARIMA)',
-    'sentence_transformers': 'T4 (语义相似 Sentence-BERT)',
-    'torch_geometric': 'GNN (existing)',
-    'pyswarm': 'GNN-PSO (existing)',
+    'pgmpy': '贝叶斯网络与截断因子化干预',
+    'statsmodels': 'Holt-Winters / ARIMA',
     'pypdf': 'PDF事故报告文本提取',
     'pdfplumber': 'PDF事故报告文本提取 fallback',
 }

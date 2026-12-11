@@ -5,6 +5,7 @@ import { useAccount } from '@/stores/account'
 const emit = defineEmits(['imported'])
 const DataImportPanel = defineAsyncComponent(() => import('./DataImportPanel.vue'))
 const AiSettingsPanel = defineAsyncComponent(() => import('@/components/AiSettingsPanel.vue'))
+// 默认工具列表不展示 GNN。组件保留，避免删掉尚未迁出的训练面板。
 const GnnTrainingPanel = defineAsyncComponent(() => import('@/components/GnnTrainingPanel.vue'))
 const AlgorithmValidationPanel = defineAsyncComponent(() => import('@/components/AlgorithmValidationPanel.vue'))
 const ValidationReviewWorkspace = defineAsyncComponent(() => import('@/components/validation/ValidationReviewWorkspace.vue'))
@@ -18,7 +19,6 @@ const tools = computed(() => [
   account.hasPermission('validation.annotate') && { key: 'validation-review', title: '验证复核', description: '对照事故原文和两轮盲标结果，保存不可修改的人工裁决。' },
   account.hasPermission('validation.annotate') && { key: 'special-gas-validation', title: '特气专业复核', description: '复核特气双轮盲标结果，不显示未复核的算法答案。' },
   account.hasPermission('validation.read') && { key: 'validation', title: '算法与来源', description: '查看模型版本、发布状态和可核验来源。' },
-  account.hasPermission('model.manage') && { key: 'gnn', title: 'GNN 管理', description: '独立查看依赖、训练任务与研究状态。' },
   account.hasPermission('model.manage') && { key: 'ai', title: 'AI 配置', description: '维护兼容接口配置，不影响核心证据链。' },
   account.hasPermission('users.manage') && { key: 'users', title: '用户管理', description: '维护本机账号、角色、状态与会话。' },
   account.hasPermission('system.manage') && { key: 'system', title: '系统设置', description: '查看运行边界、依赖和真实传感器接口预留。' }

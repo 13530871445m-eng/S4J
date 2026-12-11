@@ -2,7 +2,8 @@ import { createHash, randomBytes as nodeRandomBytes, randomUUID as nodeRandomUUI
 
 import { loadRolePermissions } from './permissions.js'
 
-const COOKIE_NAME = 's4j_session'
+export const SESSION_COOKIE_NAME = 's4j_session'
+const COOKIE_NAME = SESSION_COOKIE_NAME
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000
 const ABSOLUTE_TIMEOUT_MS = 8 * 60 * 60 * 1000
 const LAST_SEEN_WRITE_INTERVAL_MS = 60 * 1000

@@ -29,6 +29,8 @@ import { createUserRepository } from './auth/userRepository.js'
 import { createSessionService } from './auth/session.js'
 import { createAuditLogger } from './auth/audit.js'
 import { createRequestSecurity } from './middleware/requestSecurity.js'
+import { isLocalMode } from './app/config.js'
+import { ensureLocalModeAdmin } from './auth/localMode.js'
 import { loginRateLimiter, recoveryRateLimiter, analysisRateLimiter } from './middleware/rateLimit.js'
 import { createPythonServices } from './runtime/pythonServices.js'
 import { createWorkspaceRepository } from './repositories/workspaceRepository.js'
@@ -167,10 +169,16 @@ const validationService = createValidationService(db, {
 const userRepository = createUserRepository(db)
 const sessionService = createSessionService(db)
 const auditLogger = createAuditLogger(db)
+const localModeState = { user: null, token: '', cookie: '' }
+if (isLocalMode()) {
+  localModeState.user = await ensureLocalModeAdmin({ users: userRepository, db })
+  console.log('[local-mode] bound to 127.0.0.1; browser session signs in as local-admin')
+}
 const requestSecurity = createRequestSecurity({
   sessionService,
   sendJson,
-  audit: auditLogger
+  audit: auditLogger,
+  localMode: localModeState.user ? localModeState : null
 })
 const workspaceBootstrap = seedBundledWorkspaceAccidentsIfNeeded({
   db,

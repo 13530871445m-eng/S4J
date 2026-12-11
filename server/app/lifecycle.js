@@ -26,10 +26,12 @@ export async function startApplication(options = {}) {
   const application = createApplication(options)
   await new Promise((resolve, reject) => {
     application.server.once('error', reject)
-    application.server.listen(application.config.port, () => {
+    const onListening = () => {
       application.server.removeListener('error', reject)
       resolve()
-    })
+    }
+    if (application.config.host) application.server.listen(application.config.port, application.config.host, onListening)
+    else application.server.listen(application.config.port, onListening)
   })
   application.scheduleAnalysisWarmup?.('startup')
   return application

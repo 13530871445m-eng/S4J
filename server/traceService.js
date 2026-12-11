@@ -403,7 +403,7 @@ async function calculateScmScenario({ accident, allAccidents, candidate, baselin
       adjustedRiskScore, reduction,
       reductionRate: baselineRiskScore > 0 ? Math.round((reduction / baselineRiskScore) * 100) : 0,
       source: 'scm',
-      explanationSuffix: `SCM Twin Network 估计 ${candidate.action} 后事故概率从 ${(baselineRisk * 100).toFixed(1)}% 降至 ${(intervenedProbability * 100).toFixed(1)}%。`
+      explanationSuffix: `截断因子化 do 干预估计 ${candidate.action} 后，样本内后验从 ${(baselineRisk * 100).toFixed(1)}% 变为 ${(intervenedProbability * 100).toFixed(1)}%。这不是事故发生概率。`
     }
   } catch (e) {
     return null

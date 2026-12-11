@@ -1,16 +1,16 @@
 """
-SCM 反事实推理服务 (Pearl 2009 Ch.7) + Twin Network (Balke & Pearl 1994)
+SCM 干预服务。对外的 counterfactual 动作是截断因子化 do 干预，不是 Twin Network。
 
 参考:
   - Pearl, J. (2009). Causality: Models, Reasoning and Inference (2nd ed.).
-    Cambridge University Press. Ch.7 (Counterfactuals), Ch.3 (Interventions & do-calculus)
-  - Balke, A., & Pearl, J. (1994). Counterfactual probabilities: Computational methods,
-    bounds and applications. In UAI 1994, pp. 46-54. Morgan Kaufmann.
+    Cambridge University Press. Ch.3 (Interventions & do-calculus)
 
 实现层次:
   1. do(X=x): 截断入边 (Pearl 2009 Ch.3, truncated factorization)
   2. 后门调整: P(Y|do(X)) = Σ_z P(Y|X,Z=z) P(Z=z) (Pearl 2009 Ch.3, backdoor criterion)
-  3. Twin Network 反事实: P(Y_{X=x}=y | evidence) (Balke & Pearl 1994)
+  3. counterfactual 动作复用第 1 层，并在元数据中写明适用边界。
+     twin_network_counterfactual() 仍留在文件中，但不再接入对外入口：
+     它只对外生根节点做 abduction，还会把下游事实证据送进反事实世界。
 
 输入: stdin JSON
 输出: stdout JSON
@@ -24,6 +24,22 @@ import itertools
 import importlib.util
 
 REQUIRED = ["pgmpy"]
+
+DO_METHOD = 'truncated-factorization'
+DO_CITATION = 'Pearl 2009 Ch.3 (do-calculus, truncated factorization)'
+DO_LIMITATIONS = [
+    '当前结果是截断因子化 do 干预，不是完整的 Balke-Pearl Twin Network。',
+    '未还原各节点外生噪声，不能解释为个体反事实。',
+    '目标节点 accident 在现有样本中恒为 1，查询该节点时不能解释为事故发生概率。',
+]
+
+
+def _do_claim():
+    return {
+        'method': DO_METHOD,
+        'citation': DO_CITATION,
+        'limitations': list(DO_LIMITATIONS),
+    }
 
 # 专家先验链式结构 (AcciMap 六层 + accident)，用于 pgmpy 不可用时的降级推理
 HEURISTIC_CHAIN = ['L6', 'L5', 'L4', 'L3', 'L2', 'L1', 'accident']
@@ -146,13 +162,13 @@ def heuristic_backdoor(treatment, outcome, confounders):
 
 
 def heuristic_twin_network(variable, observed_value, counterfactual_value, outcome, evidence):
-    """启发式 Twin Network：用链式结构近似 abduction→action→prediction。"""
+    """启发式 do 干预。函数名保留给旧调用，返回元数据不再声称 Twin Network。"""
+    claim = _do_claim()
     if variable is None or outcome is None:
         return {
             'status': 'error',
             'error': 'Missing variable or outcome for counterfactual',
-            'method': 'twin-network',
-            'citation': 'Balke & Pearl 1994',
+            **claim,
             'source': 'heuristic-fallback',
         }
     m_obs = heuristic_marginals()
@@ -166,8 +182,7 @@ def heuristic_twin_network(variable, observed_value, counterfactual_value, outco
             'intervened_risk': p_baseline,
             'reduction': 0.0,
             'reduction_pct': 0.0,
-            'method': 'twin-network',
-            'citation': 'Balke & Pearl 1994 (heuristic chain, no-effect fallback)',
+            **claim,
             'source': 'heuristic-fallback',
         }
     m_cf = heuristic_do(variable, counterfactual_value)
@@ -182,8 +197,7 @@ def heuristic_twin_network(variable, observed_value, counterfactual_value, outco
         'intervened_risk': p_intervened,
         'reduction': reduction,
         'reduction_pct': round(reduction * 100, 2),
-        'method': 'twin-network',
-        'citation': 'Balke & Pearl 1994 (heuristic chain approximation)',
+        **claim,
         'source': 'heuristic-fallback',
     }
 
@@ -406,7 +420,9 @@ def backdoor_adjustment(model, treatment, outcome, confounders, evidence=None, t
 
 def twin_network_counterfactual(model, variable, observed_value, counterfactual_value,
                                 outcome, evidence=None):
-    """层次 3: Twin Network 反事实 (Balke & Pearl 1994)。
+    """未接入对外入口。只对根节点做 abduction，不能当作完整 Twin Network。
+
+    层次 3 草稿: Twin Network 反事实 (Balke & Pearl 1994)。
 
     Pearl 三步法:
       1. Abduction: P(U | X=x_obs, E) 对外生变量 U
@@ -535,6 +551,24 @@ def twin_network_counterfactual(model, variable, observed_value, counterfactual_
 
 # ============ Legacy 接口 (向后兼容 traceService.js) ============
 
+def counterfactual_do(model, variable, observed_value, counterfactual_value, outcome, evidence=None):
+    """Public counterfactual: truncated factorization, with the claim attached."""
+    evidence = dict(evidence or {})
+    evidence.pop(variable, None)
+    result = do_intervention(model, variable, counterfactual_value, evidence, outcome)
+    result.update(_do_claim())
+    result['baseline'] = result.get('baseline_posteriors')
+    result['intervened'] = result.get('posteriors')
+    result['outcome'] = outcome
+    result['variable'] = variable
+    result['observed_value'] = observed_value
+    result['counterfactual_value'] = counterfactual_value
+    baseline = result.get('baseline_risk') or 0.0
+    intervened = result.get('intervened_risk') or 0.0
+    result['reduction'] = (baseline - intervened) / baseline if baseline > 0 else 0.0
+    return result
+
+
 def counterfactual(model, intervention, evidence, query_var='accident', baseline_risk=None):
     """Legacy 入口: do(intervention['variable']=intervention['value'])。
 
@@ -632,10 +666,10 @@ def _dispatch_scm(payload, action):
             payload.get('treatment_value', 1),
         )
     if action == 'counterfactual':
-        return twin_network_counterfactual(
+        return counterfactual_do(
             model,
             payload['variable'],
-            payload['observed_value'],
+            payload.get('observed_value'),
             payload['counterfactual_value'],
             payload.get('outcome', 'accident'),
             payload.get('evidence', {}),
