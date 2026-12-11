@@ -7,7 +7,8 @@ import {
 import { buildHistoricalRiskSummary } from '../services/workbench/historicalRisk.js'
 import {
   buildBaseBundle as defaultBuildBaseBundle,
-  buildDeepVerifiedBundle as defaultBuildDeepVerifiedBundle
+  buildDeepVerifiedBundle as defaultBuildDeepVerifiedBundle,
+  buildImmediateBundle as defaultBuildImmediateBundle
 } from '../services/workbench/analysisBundle.js'
 import { createJobManager } from '../services/workbench/jobManager.js'
 import { createWorkbenchReportDocx as defaultCreateWorkbenchReportDocx } from '../services/workbench/reportExport.js'
@@ -55,6 +56,8 @@ export default function registerWorkbench(router, ctx) {
     runPythonService,
     buildBaseBundle = defaultBuildBaseBundle,
     buildDeepVerifiedBundle = defaultBuildDeepVerifiedBundle,
+    buildImmediateBundle = defaultBuildImmediateBundle,
+    resolveAccidentReference = null,
     createWorkbenchReportDocx = defaultCreateWorkbenchReportDocx,
     sendAttachment,
     db,
@@ -252,6 +255,10 @@ export default function registerWorkbench(router, ctx) {
 
   function findAccident(accidentId) {
     const normalizedId = String(accidentId ?? '')
+    if (typeof resolveAccidentReference === 'function') {
+      const resolved = resolveAccidentReference({ accidentId: normalizedId })
+      if (resolved?.accident) return resolved.accident
+    }
     return getAllAccidents().find((item) => String(item?.id ?? '') === normalizedId) || null
   }
 
@@ -361,7 +368,6 @@ export default function registerWorkbench(router, ctx) {
       return
     }
 
-    const accidents = getAllAccidents()
     const datasetSignature = getDatasetSignature()
     const deepCacheKey = analysisCacheKey('workbench_deep_verification', accidentId, datasetSignature)
     const deepCached = cache?.get(deepCacheKey)
@@ -373,13 +379,22 @@ export default function registerWorkbench(router, ctx) {
     const baseCacheKey = analysisCacheKey('workbench_base_bundle', accidentId, datasetSignature)
     const baseCached = cache?.get(baseCacheKey)
     if (baseCached?.result) {
+      const accidents = getAllAccidents()
       scheduleDeepVerification({ accident, accidents, baseBundle: baseCached.result, datasetSignature })
       sendJson(res, 200, { status: 'base_ready', bundle: baseCached.result })
       return
     }
 
+    const immediate = await buildImmediateBundle(accident, {
+      accidents: [],
+      datasetSignature,
+      algorithmVersion
+    })
+    sendJson(res, 200, { status: 'partial', bundle: immediate })
+
     const jobId = `workbench:base:${datasetSignature}:${algorithmVersion}:${accidentId}`
     const promise = baseJobs.run(jobId, async () => {
+      const accidents = getAllAccidents()
       const bundle = await buildBaseBundle(accident, {
         accidents,
         buildReverseTrace,
@@ -397,43 +412,79 @@ export default function registerWorkbench(router, ctx) {
       return bundle
     }, { priority: 100 })
     promise.catch(() => {})
-    sendJson(res, 202, { status: 'pending', jobId, accidentId })
   })
 
-  router.get('/api/workbench/analysis/:accidentId/status', async (_req, res, _url, params) => {
+  function analysisRevision(kind, entry) {
+    return `${kind}:${entry?.status || 'ready'}:${entry?.updatedAt || entry?.result?.meta?.computedAt || '0'}`
+  }
+
+  function sendAnalysisState(res, url, payload) {
+    const known = String(url?.searchParams?.get('revision') || '')
+    if (payload.bundle && known && known === payload.revision) {
+      sendJson(res, 200, {
+        status: payload.status,
+        revision: payload.revision,
+        unchanged: true,
+        ...(payload.message ? { message: payload.message } : {})
+      })
+      return
+    }
+    sendJson(res, 200, payload)
+  }
+
+  router.get('/api/workbench/analysis/:accidentId/status', async (_req, res, url, params) => {
     const accidentId = String(params.accidentId ?? '')
     const datasetSignature = getDatasetSignature()
     const deepCached = cache?.get(analysisCacheKey('workbench_deep_verification', accidentId, datasetSignature))
     if (deepCached?.result) {
-      sendJson(res, 200, { status: 'ready', bundle: deepCached.result })
+      sendAnalysisState(res, url, {
+        status: 'ready',
+        revision: analysisRevision('deep', deepCached),
+        bundle: deepCached.result
+      })
       return
     }
 
     const baseCached = cache?.get(analysisCacheKey('workbench_base_bundle', accidentId, datasetSignature))
     const baseJobId = `workbench:base:${datasetSignature}:${algorithmVersion}:${accidentId}`
     const deepJobId = `workbench:deep:${datasetSignature}:${algorithmVersion}:${accidentId}`
-    const baseStatus = baseJobs.getStatus(baseJobId)
-    const deepStatus = deepJobs.getStatus(deepJobId)
+    const baseJobStatus = baseJobs.getStatus(baseJobId)
+    const deepJobStatus = deepJobs.getStatus(deepJobId)
     if (baseCached?.result) {
-      if (deepStatus?.status === 'failed') {
-        sendJson(res, 200, {
+      if (deepJobStatus?.status === 'failed') {
+        const message = deepJobStatus.error || 'Python 深度校验失败。'
+        sendAnalysisState(res, url, {
           status: 'fallback',
+          revision: `fallback:${analysisRevision('base', baseCached)}:${message}`,
+          message,
           bundle: {
             ...baseCached.result,
-            deepVerification: { status: 'fallback', source: 'node', message: deepStatus.error || 'Python 深度校验失败。' },
+            deepVerification: { status: 'fallback', source: 'node', message },
             meta: { ...baseCached.result.meta, fallback: true }
           }
         })
         return
       }
-      sendJson(res, 200, { status: 'pending', bundle: baseCached.result })
+      sendAnalysisState(res, url, {
+        status: 'pending',
+        revision: analysisRevision('base', baseCached),
+        bundle: baseCached.result
+      })
       return
     }
-    if (baseStatus?.status === 'failed') {
-      sendJson(res, 200, { status: 'failed', message: baseStatus.error || '基础分析失败。' })
+    if (baseJobStatus?.status === 'failed') {
+      sendJson(res, 200, {
+        status: 'failed',
+        revision: `failed:${baseJobStatus.error || '基础分析失败。'}`,
+        message: baseJobStatus.error || '基础分析失败。'
+      })
       return
     }
-    sendJson(res, 200, { status: 'pending', accidentId })
+    sendJson(res, 200, {
+      status: 'pending',
+      accidentId,
+      revision: `waiting:${baseJobStatus?.status || 'idle'}:${deepJobStatus?.status || 'idle'}`
+    })
   })
 
   router.post('/api/workbench/report/docx', async (req, res) => {

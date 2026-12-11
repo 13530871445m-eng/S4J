@@ -25,7 +25,7 @@
     "id": "consequence-baseline",
     "version": "1.0.0",
     "task": "consequence-prediction",
-    "method": "retrieval-weighted empirical consequence distribution",
+    "method": "unweighted empirical share of retrieved cases",
     "references": ["wilson-1927-interval", "brier-1950-score"],
     "datasetSignature": "runtime",
     "featureSchemaVersion": "workbench-evidence-1",

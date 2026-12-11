@@ -65,7 +65,7 @@ describe('workbench analysis bundle', () => {
         }
       },
       trace: { status: 'research', method: 'accimap-statistical' },
-      prediction: { status: 'research', method: 'retrieval-weighted-empirical-distribution' },
+      prediction: { status: 'research', method: 'retrieval-empirical-distribution' },
       occurrenceRisk: { status: 'disabled' },
       deepVerification: { status: 'pending', source: 'python' },
       meta: {
@@ -108,6 +108,123 @@ describe('workbench analysis bundle', () => {
     ]))
     expect(result.warning.snapshot.signals.every((signal) => signal.thresholdSource)).toBe(true)
     expect(JSON.stringify(result)).not.toMatch(/"confidence"|demo-sensor-mapping|演示传感器|未来发生概率/)
+  })
+
+  it('returns the selected accident before similar-case retrieval and scores the corpus once', async () => {
+    const { buildImmediateBundle, buildBaseBundle } = await import(bundleUrl.href)
+    const immediate = await buildImmediateBundle(accident, {
+      accidents: [accident, similarAccident],
+      datasetSignature: 'dataset:bundle',
+      algorithmVersion: 'workbench-test'
+    })
+    expect(immediate.prediction.status).toBe('pending')
+    expect(immediate.trace.similarCases).toEqual([])
+    expect(immediate.trace.graph.nodes.length).toBeGreaterThan(0)
+    expect(immediate.analysis.evidence.length).toBeGreaterThan(0)
+    expect(immediate.deepVerification.message).toContain('相似案例检索排队中')
+
+    let calls = 0
+    const retrieval = {
+      status: 'partial',
+      method: 'bm25+structured',
+      scoreKind: 'ranking-score',
+      items: [{
+        id: '29',
+        name: similarAccident.事故名称,
+        accidentType: '爆炸',
+        score: 0.82,
+        components: { bm25: 0.7, sbert: 0, structured: 0.9 },
+        rank: 1
+      }],
+      limitations: []
+    }
+    const shared = await buildBaseBundle(accident, {
+      accidents: [accident, similarAccident],
+      algorithmVersion: 'workbench-test',
+      retrieveSimilarCases: async () => {
+        calls += 1
+        return retrieval
+      }
+    })
+    expect(calls).toBe(1)
+    expect(shared.trace.similarCases.map((item) => item.id)).toEqual(['29'])
+    expect(shared.prediction.predictions[0]).toMatchObject({
+      accidentType: '爆炸',
+      observedOutcomes: { deaths: { min: 1, max: 1 } },
+      mainFactors: { equipment: [expect.objectContaining({ value: '反应釜' })] },
+      typicalCases: [expect.objectContaining({ id: '29' })]
+    })
+  })
+
+  it('reuses the base analysis, warning and occurrence risk while rerunning semantic retrieval', async () => {
+    const { buildBaseBundle, buildDeepVerifiedBundle } = await import(bundleUrl.href)
+    let riskCalls = 0
+    let snapshotCalls = 0
+    const evaluateOccurrenceRisk = () => {
+      riskCalls += 1
+      return { status: 'disabled', limitations: ['发生概率未启用。'], modelId: 'occurrence-risk' }
+    }
+    const telemetryProvider = {
+      readSnapshot: async () => {
+        snapshotCalls += 1
+        return { scenarioId: 'normal', seed: 1, signals: [], sourceType: 'simulation' }
+      }
+    }
+    const baseRetrieval = {
+      status: 'partial',
+      method: 'bm25+structured',
+      scoreKind: 'ranking-score',
+      items: [{ id: '29', name: '反应釜安全阀失效爆炸事故', accidentType: '爆炸', score: 0.4, rank: 1 }],
+      limitations: ['SBERT 服务未启用，当前排序仅使用 BM25 和结构化特征。']
+    }
+    const base = await buildBaseBundle(accident, {
+      accidents: [accident, similarAccident],
+      algorithmVersion: 'workbench-test',
+      datasetSignature: 'dataset:bundle',
+      evaluateOccurrenceRisk,
+      telemetryProvider,
+      retrieveSimilarCases: async (_query, _accidents, options) => {
+        expect(options.runPythonService).toBeNull()
+        return baseRetrieval
+      }
+    })
+    const riskCallsAfterBase = riskCalls
+    const snapshotCallsAfterBase = snapshotCalls
+
+    let deepRetrievals = 0
+    const runPythonService = () => ({ embeddings: [] })
+    const deep = await buildDeepVerifiedBundle(base, accident, {
+      accidents: [accident, similarAccident],
+      algorithmVersion: 'workbench-test',
+      evaluateOccurrenceRisk,
+      telemetryProvider,
+      runPythonService,
+      retrieveSimilarCases: async (_query, _accidents, options) => {
+        deepRetrievals += 1
+        expect(options.runPythonService).toBe(runPythonService)
+        return {
+          status: 'research',
+          method: 'bm25+sbert+structured',
+          scoreKind: 'ranking-score',
+          items: [{ id: '29', name: '反应釜安全阀失效爆炸事故', accidentType: '爆炸', score: 0.91, rank: 1 }],
+          limitations: []
+        }
+      }
+    })
+
+    expect(deepRetrievals).toBe(1)
+    expect(riskCalls).toBe(riskCallsAfterBase)
+    expect(snapshotCalls).toBe(snapshotCallsAfterBase)
+    expect(deep.analysis).toEqual(base.analysis)
+    expect(deep.warning).toEqual(base.warning)
+    expect(deep.occurrenceRisk).toEqual(base.occurrenceRisk)
+    expect(deep.accident).toEqual(base.accident)
+    expect(deep.trace).toMatchObject({ source: 'python-assisted', retrieval: { status: 'research' } })
+    expect(deep.prediction).toMatchObject({
+      source: 'python-assisted',
+      retrieval: { method: 'bm25+sbert+structured' }
+    })
+    expect(deep.deepVerification.status).toBe('research')
   })
 })
 

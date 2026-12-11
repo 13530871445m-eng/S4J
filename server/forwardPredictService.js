@@ -8,7 +8,7 @@ export async function buildForwardPredict(inputAccident, options = {}) {
   if (typeof options.getAllAccidents !== 'function') {
     return {
       status: 'data-insufficient',
-      method: 'retrieval-weighted-empirical-distribution',
+      method: 'retrieval-empirical-distribution',
       sampleCount: 0,
       predictions: [],
       limitations: ['缺少 getAllAccidents 数据访问函数。']

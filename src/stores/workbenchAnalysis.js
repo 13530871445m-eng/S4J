@@ -57,8 +57,12 @@ export const useWorkbenchAnalysis = defineStore('workbenchAnalysis', () => {
       signal,
       onUpdate: (result) => {
         if (currentRequestId !== requestId || signal.aborted) return
-        if (result.bundle && isCompleteWorkbenchBundle(result.bundle)) commitBundle(result.bundle)
-        deepStatus.value = result.bundle?.deepVerification?.status || result.status || deepStatus.value
+        if (result.bundle && isCompleteWorkbenchBundle(result.bundle)) {
+          commitBundle(result.bundle)
+          return
+        }
+        if (result.status === 'failed') deepStatus.value = bundle.value ? 'fallback' : 'failed'
+        else if (result.status && result.status !== 'pending') deepStatus.value = result.status
       }
     })
       .then((result) => {
@@ -83,14 +87,18 @@ export const useWorkbenchAnalysis = defineStore('workbenchAnalysis', () => {
     controller = new AbortController()
     const signal = controller.signal
     const currentRequestId = ++requestId
-    selectedAccidentId.value = String(accidentId)
-    bundle.value = null
+    const nextAccidentId = String(accidentId)
+    const sameAccident = bundle.value?.accident?.id === nextAccidentId
+    selectedAccidentId.value = nextAccidentId
+    if (!sameAccident) {
+      bundle.value = null
+      limitations.value = []
+    }
     loading.value = true
     error.value = null
     deepStatus.value = 'pending'
     fallback.value = false
-    resultStatus.value = 'pending'
-    limitations.value = []
+    resultStatus.value = sameAccident ? resultStatus.value : 'pending'
     deepPromise = null
 
     try {

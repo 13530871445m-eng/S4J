@@ -40,5 +40,10 @@ describe('workbench overview store', () => {
     )
     expect(store.accidents).toEqual([{ id: '28', accidentName: '事故 28' }])
     expect(store.nextCursor).toBe('1')
+
+    await store.loadOverview()
+    expect(fetchWorkbenchOverview).toHaveBeenCalledTimes(1)
+    await store.loadOverview({ accidentType: '泄漏' })
+    expect(fetchWorkbenchOverview).toHaveBeenCalledTimes(2)
   })
 })

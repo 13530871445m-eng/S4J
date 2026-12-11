@@ -69,7 +69,8 @@ export function startWorkbenchAnalysis(accidentId, options = {}) {
 }
 
 export function fetchWorkbenchAnalysisStatus(accidentId, options = {}) {
-  return requestJson(`/analysis/${encodeURIComponent(String(accidentId))}/status`, { signal: options.signal })
+  const revision = options.revision || ''
+  return requestJson(`/analysis/${encodeURIComponent(String(accidentId))}/status${queryString({ revision })}`, { signal: options.signal })
 }
 
 export async function pollWorkbenchAnalysis(accidentId, options = {}) {
@@ -81,8 +82,10 @@ export async function pollWorkbenchAnalysis(accidentId, options = {}) {
   } = options
   if (signal?.aborted) return waitWithSignal(0, signal)
 
+  let revision = ''
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const result = await fetchWorkbenchAnalysisStatus(accidentId, { signal })
+    const result = await fetchWorkbenchAnalysisStatus(accidentId, { signal, revision })
+    if (result?.revision) revision = result.revision
     onUpdate(result)
     if (['ready', 'fallback', 'failed'].includes(result.status)) return result
     await waitWithSignal(intervalMs, signal)

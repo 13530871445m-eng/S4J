@@ -1,5 +1,7 @@
 import { retrieveSimilarCases } from './retrievalService.js'
 
+const CONSEQUENCE_METHOD = 'retrieval-empirical-distribution'
+
 function clamp01(value) {
   const number = Number(value)
   if (!Number.isFinite(number)) return 0
@@ -48,7 +50,7 @@ export async function predictConsequences(accident, options = {}) {
   if (!accident) {
     return {
       status: 'data-insufficient',
-      method: 'retrieval-weighted-empirical-distribution',
+      method: CONSEQUENCE_METHOD,
       sampleCount: 0,
       predictions: [],
       limitations: ['缺少事故记录，无法生成后果经验分布。']
@@ -56,10 +58,28 @@ export async function predictConsequences(accident, options = {}) {
   }
 
   const accidents = Array.isArray(options.accidents) ? options.accidents : []
-  const retrieval = await retrieveSimilarCases(accident, accidents, {
-    runPythonService: options.runPythonService,
-    limit: options.limit || 30
-  })
+  const retrievalLimit = Math.max(1, Number(options.limit) || 30)
+  const retrieval = options.retrieval
+    ? {
+      ...options.retrieval,
+      items: Array.isArray(options.retrieval.items) ? options.retrieval.items.slice(0, retrievalLimit) : []
+    }
+    : await retrieveSimilarCases(accident, accidents, {
+      runPythonService: options.runPythonService,
+      limit: retrievalLimit
+    })
+  if (retrieval.status === 'pending') {
+    return {
+      status: 'pending',
+      method: CONSEQUENCE_METHOD,
+      modelId: 'consequence-baseline',
+      modelVersion: '1.0.0',
+      sampleCount: 0,
+      retrieval,
+      predictions: [],
+      limitations: [...retrieval.limitations]
+    }
+  }
   const byId = new Map(accidents.map((item) => [String(item?.id ?? ''), item]))
   const matched = retrieval.items
     .map((item) => ({ rank: item.rank, rankingScore: item.score, accident: byId.get(item.id) }))
@@ -68,7 +88,7 @@ export async function predictConsequences(accident, options = {}) {
   if (matched.length === 0) {
     return {
       status: 'data-insufficient',
-      method: 'retrieval-weighted-empirical-distribution',
+      method: CONSEQUENCE_METHOD,
       modelId: 'consequence-baseline',
       modelVersion: '1.0.0',
       sampleCount: 0,
@@ -121,7 +141,7 @@ export async function predictConsequences(accident, options = {}) {
 
   return {
     status: 'research',
-    method: 'retrieval-weighted-empirical-distribution',
+    method: CONSEQUENCE_METHOD,
     modelId: 'consequence-baseline',
     modelVersion: '1.0.0',
     sampleCount: matched.length,

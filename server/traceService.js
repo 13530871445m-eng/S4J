@@ -290,6 +290,10 @@ function getCounterfactualSimilarityScoreLegacy(accident, item, ignoredField = '
 
 const CF_SEMANTIC_FIELDS = ['事故类型', '直接原因', '间接原因', '工艺设备', '运营阶段', '工艺操作', '化工工艺', '行业']
 
+function counterfactualCorpusText(accident) {
+  return buildSemanticText(accident, '')
+}
+
 function buildSemanticText(accident = {}, ignoredField = '') {
   return CF_SEMANTIC_FIELDS
     .filter((field) => field !== ignoredField)
@@ -414,7 +418,7 @@ async function buildCounterfactualScenarios(accident, baselineRiskScore, activeD
   if (ALGO_MODE.similaritySemantic !== 'v1_field_weight' && typeof runPythonFn === 'function') {
     try {
       cfCorpus = await ensureAccidentEmbeddings(activeData, runPythonFn, {
-        textOf: (a) => buildSemanticText(a, ''),
+        textOf: counterfactualCorpusText,
         variant: 'counterfactual'
       })
     } catch (e) {

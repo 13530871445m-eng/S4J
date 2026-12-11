@@ -11,7 +11,38 @@ const EMBED_MODEL = 'paraphrase-multilingual-MiniLM-L12-v2'
 const EMBEDDING_CACHE_DIR = path.join(import.meta.dirname, '..', '..', 'data', 'python-cache')
 
 const memoryCache = new Map() // signature -> Map<accidentId, Float32Array(normalized)>
+const identityCache = new Map() // 同一批事故对象 -> 已建好的向量表，命中时不再重算内容签名
 const building = new Map() // signature -> Promise<Map> （防止并发重复编码）
+const objectTokens = new WeakMap()
+let nextObjectToken = 1
+let signatureBuilds = 0
+
+function objectToken(value) {
+  let token = objectTokens.get(value)
+  if (!token) {
+    token = nextObjectToken
+    nextObjectToken += 1
+    objectTokens.set(value, token)
+  }
+  return token
+}
+
+function identityKey(accidents, textOf, variant) {
+  const tokens = accidents.map((accident) => objectToken(accident))
+  tokens.sort((left, right) => left - right)
+  return `${variant}\0${objectToken(textOf)}\0${tokens.join(',')}`
+}
+
+export function embeddingSignatureBuildCount() {
+  return signatureBuilds
+}
+
+export function resetEmbeddingCacheForTests() {
+  signatureBuilds = 0
+  memoryCache.clear()
+  identityCache.clear()
+  building.clear()
+}
 
 export function accidentText(accident = {}) {
   return [
@@ -47,6 +78,7 @@ function filePathFor(signature) {
 // variant 区分不同文本提取函数（如 accimap 的 accidentText 与 reverse 的 buildSemanticQuery），
 // 各自独立缓存，互不干扰。
 function buildSignature(accidents, textOf, variant) {
+  signatureBuilds += 1
   const rows = accidents
     .map((a) => [String(a?.id ?? ''), textOf(a)])
     .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
@@ -99,25 +131,34 @@ function loadFromDisk(signature) {
 }
 
 export async function ensureAccidentEmbeddings(fullAccidents, runPythonService, { textOf = accidentText, variant = 'accimap' } = {}) {
-  const signature = buildSignature(fullAccidents, textOf, variant)
+  const accidents = Array.isArray(fullAccidents) ? fullAccidents : []
+  const ident = identityKey(accidents, textOf, variant)
+  const known = identityCache.get(ident)
+  if (known) return known
+
+  const signature = buildSignature(accidents, textOf, variant)
   const cached = memoryCache.get(signature)
-  if (cached) return cached
+  if (cached) {
+    identityCache.set(ident, cached)
+    return cached
+  }
   if (building.has(signature)) return building.get(signature)
 
   const p = (async () => {
     let map = loadFromDisk(signature)
     if (!map) {
-      const texts = fullAccidents.map(textOf)
+      const texts = accidents.map(textOf)
       const result = await runPythonService('similarity_service.py', { mode: 'encode', texts })
       const embeddings = result?.embeddings
-      if (!Array.isArray(embeddings) || embeddings.length !== fullAccidents.length) {
+      if (!Array.isArray(embeddings) || embeddings.length !== accidents.length) {
         throw new Error('SBERT encode returned an unexpected shape')
       }
       map = new Map()
-      fullAccidents.forEach((a, i) => map.set(String(a?.id ?? ''), normalize(embeddings[i])))
-      saveToDisk(signature, fullAccidents, map)
+      accidents.forEach((a, i) => map.set(String(a?.id ?? ''), normalize(embeddings[i])))
+      saveToDisk(signature, accidents, map)
     }
     memoryCache.set(signature, map)
+    identityCache.set(ident, map)
     return map
   })()
 

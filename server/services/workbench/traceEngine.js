@@ -81,13 +81,20 @@ export async function traceAccident(accident, options = {}) {
   const evidence = buildEvidenceRecords(accident, {
     algorithmVersion: options.algorithmVersion || 'trace-accimap-1.0.0'
   })
-  const retrieval = await retrieveSimilarCases(accident, accidents, {
-    runPythonService: options.runPythonService,
-    limit: options.similarLimit || 8
-  })
+  const retrieval = options.retrieval
+    ? {
+      ...options.retrieval,
+      items: Array.isArray(options.retrieval.items)
+        ? options.retrieval.items.slice(0, options.similarLimit || 8)
+        : []
+    }
+    : await retrieveSimilarCases(accident, accidents, {
+      runPythonService: options.runPythonService,
+      limit: options.similarLimit || 8
+    })
   let nodes = mappedAccimapNodes(accident)
   let method = 'accimap-statistical'
-  let status = 'research'
+  let status = retrieval.status === 'pending' ? 'partial' : 'research'
   const limitations = [...retrieval.limitations]
 
   const qualifiedModel = options.modelRegistry?.resolveForRelease?.('trace') || null

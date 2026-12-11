@@ -61,10 +61,19 @@ function clearAnalysisCache() {
   return db.prepare('DELETE FROM analysis_cache').run().changes ?? 0
 }
 
+let cachedAccidents = null
+
+function invalidateAccidentCache() {
+  cachedAccidents = null
+}
+
 function getAllAccidents() {
-  return db.prepare('SELECT payload FROM accidents ORDER BY imported_at ASC, external_id ASC')
-    .all()
-    .map((row) => JSON.parse(row.payload))
+  if (!cachedAccidents) {
+    cachedAccidents = db.prepare('SELECT payload FROM accidents ORDER BY imported_at ASC, external_id ASC')
+      .all()
+      .map((row) => JSON.parse(row.payload))
+  }
+  return cachedAccidents.slice()
 }
 
 function getAccidentName(accident) {
@@ -190,6 +199,7 @@ function saveAccidents(accidents, sourceName = 'manual-import') {
   }
 
   if (totalChanges > 0) {
+    invalidateAccidentCache()
     clearAnalysisCache()
     invalidateAnalysisState()
   }
@@ -231,6 +241,7 @@ function deleteRiskPoint(id) {
 function clearWorkspaceData() {
   db.exec('DELETE FROM accidents')
   db.exec('DELETE FROM risk_points')
+  invalidateAccidentCache()
   clearAnalysisCache()
   invalidateAnalysisState()
 }

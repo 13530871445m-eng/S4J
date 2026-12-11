@@ -12,6 +12,7 @@ import {
 const props = defineProps({
   open: { type: Boolean, default: false },
   bundle: { type: Object, default: null },
+  preview: { type: Object, default: null },
   loading: { type: Boolean, default: false }
 })
 
@@ -39,9 +40,15 @@ const STATUS_TEXT = Object.freeze({
 const MISSING_TEXT = Object.freeze({
   'normal-operation-samples': '正常运行样本',
   'exposure-duration': '设备暴露时长',
+  'timestamped-conditions': '带时间戳的工况',
+  'alarm-history': '报警历史',
+  'maintenance-history': '检维修记录',
+  'near-miss-events': '未遂事件',
   'prediction-window': '明确预测时间窗'
 })
 
+const displayAccident = computed(() => props.bundle?.accident?.id ? props.bundle.accident : (props.preview || null))
+const retrievalPending = computed(() => props.bundle?.trace?.retrieval?.status === 'pending' || props.bundle?.prediction?.status === 'pending')
 const resultStatus = computed(() => props.bundle?.meta?.resultStatus || props.bundle?.analysis?.status || 'research')
 const resultStatusText = computed(() => STATUS_TEXT[resultStatus.value] || String(resultStatus.value || '未说明'))
 const snapshot = computed(() => props.bundle?.warning?.snapshot || null)
@@ -83,6 +90,21 @@ function intervalText(interval) {
   return `${formatShare(lower)}–${formatShare(upper)}`
 }
 
+function scoreText(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number.toFixed(2) : '—'
+}
+
+function rangeText(summary) {
+  if (!summary || summary.mean == null) return '无记录'
+  if (summary.min === summary.max) return String(summary.mean)
+  return `${summary.min}–${summary.max}，均值 ${summary.mean}`
+}
+
+function factorText(items = []) {
+  return items.map((item) => `${item.value}（${item.count}）`).join('、')
+}
+
 // v1.2（C2）：风险矩阵 5×5 网格 helper
 const MATRIX_ROW_LABELS = ['轻微', '一般', '较大', '严重', '灾难']
 const MATRIX_LEVELS = [
@@ -106,13 +128,13 @@ watch(() => props.bundle?.accident?.id, () => { activeTab.value = 'analysis' })
   <aside v-if="open" class="result-drawer" aria-label="统一分析结果">
     <header class="drawer-header">
       <div class="drawer-title">
-        <span class="eyebrow">事故 {{ bundle?.accident?.id || '—' }}</span>
-        <h2 :title="bundle?.accident?.accidentName">{{ bundle?.accident?.accidentName || '正在准备分析结果' }}</h2>
-        <p>{{ bundle?.accident?.accidentType || '未分类' }}</p>
+        <span class="eyebrow">事故 {{ displayAccident?.id || '—' }}</span>
+        <h2 :title="displayAccident?.accidentName">{{ displayAccident?.accidentName || '正在准备分析结果' }}</h2>
+        <p>{{ displayAccident?.accidentType || '未分类' }}</p>
       </div>
       <div class="header-actions">
         <button v-if="bundle?.trace?.graph" data-open-graph type="button" @click="emit('open-graph')">因果图</button>
-        <button type="button" @click="emit('export')">导出</button>
+        <button type="button" :disabled="retrievalPending" @click="emit('export')">{{ retrievalPending ? '检索完成后导出' : '导出' }}</button>
         <button class="close-button" type="button" aria-label="关闭" @click="emit('close')">×</button>
       </div>
     </header>
@@ -138,6 +160,14 @@ watch(() => props.bundle?.accident?.id, () => { activeTab.value = 'analysis' })
       <div v-if="loading && !bundle" class="drawer-loading">四项基础分析正在准备…</div>
 
       <template v-else-if="bundle">
+        <ol class="evidence-chain" aria-label="证据链">
+          <li>现场事实</li>
+          <li>AcciMap 层级</li>
+          <li>{{ retrievalPending ? '相似案例检索中' : '相似案例' }}</li>
+          <li>{{ bundle.prediction?.status === 'pending' ? '后果分布待补' : '后果分布' }}</li>
+        </ol>
+        <p class="chain-note">这条链用于历史案例复盘。交互式屏障和预警推演在安全场景中继续。设备发生概率仍按运行数据门槛单独判断，历史案例不能代替正常运行样本。</p>
+
         <section v-if="activeTab === 'analysis'" class="result-section">
           <h3>结论</h3>
           <div class="metric-grid two-columns">
@@ -245,8 +275,15 @@ watch(() => props.bundle?.accident?.id, () => { activeTab.value = 'analysis' })
           />
 
           <h3>证据</h3>
+          <p v-if="bundle.trace?.retrieval?.status === 'pending'" class="section-note">相似案例正在检索。</p>
           <div v-for="item in bundle.trace?.similarCases || []" :key="item.id" class="evidence-row">
-            <span>案例 {{ item.id }}</span><p>{{ item.name || item.accidentName || '相似案例' }}<small>排序分数 {{ formatShare(item.score) }}</small></p>
+            <span>案例 {{ item.id }}</span>
+            <p>{{ item.name || item.accidentName || '相似案例' }}
+              <small>
+                排序分 {{ scoreText(item.score) }}
+                <template v-if="item.components"> · 词面 {{ scoreText(item.components.bm25) }} · 结构化 {{ scoreText(item.components.structured) }} · 语义 {{ scoreText(item.components.sbert) }}</template>
+              </small>
+            </p>
           </div>
           <ul v-if="bundle.trace?.topDirectCauses?.length" class="factor-list">
             <li v-for="item in bundle.trace.topDirectCauses" :key="Array.isArray(item) ? item[0] : item.label">{{ Array.isArray(item) ? item[0] : item.label }}</li>
@@ -260,8 +297,13 @@ watch(() => props.bundle?.accident?.id, () => { activeTab.value = 'analysis' })
             <div><strong>{{ item.accidentType }}</strong><span>{{ item.sampleCount ?? 0 }} 条历史样本</span></div>
             <div class="share-value"><b>{{ formatShare(item.empiricalShare) }}</b><span>历史经验占比</span></div>
             <small>Wilson 区间：{{ intervalText(item.shareInterval) }}</small>
+            <small v-if="item.observedOutcomes">死亡 {{ rangeText(item.observedOutcomes.deaths) }} / 受伤 {{ rangeText(item.observedOutcomes.injuries) }}</small>
+            <small v-if="item.mainFactors?.directCauses?.length">直接原因：{{ factorText(item.mainFactors.directCauses) }}</small>
+            <small v-if="item.mainFactors?.equipment?.length">设备：{{ factorText(item.mainFactors.equipment) }}</small>
+            <small v-if="item.typicalCases?.length">代表案例：{{ item.typicalCases.map((caseItem) => caseItem.name).join('、') }}</small>
           </article>
-          <p v-if="!bundle.prediction?.predictions?.length" class="empty-state">样本不足，未形成后果经验分布。</p>
+          <p v-if="bundle.prediction?.status === 'pending'" class="empty-state">相似案例正在检索，后果分布随后补上。</p>
+          <p v-else-if="!bundle.prediction?.predictions?.length" class="empty-state">样本不足，未形成后果经验分布。</p>
 
           <h3>证据</h3>
           <p class="section-note">经验占比来自相似历史案例，只用于后果类型比较。</p>
@@ -293,6 +335,9 @@ watch(() => props.bundle?.accident?.id, () => { activeTab.value = 'analysis' })
 .header-actions { flex: 0 0 auto; display: flex; gap: 6px; }.header-actions button { min-height: 40px; border: 1px solid var(--s4j-border); border-radius: 8px; padding: 7px 10px; background: var(--s4j-surface-overlay-strong); color: inherit; cursor: pointer; }.header-actions button:focus-visible,.result-tabs button:focus-visible { outline: 3px solid var(--s4j-focus-ring, color-mix(in srgb, var(--s4j-accent) 45%, transparent)); outline-offset: 2px; }.header-actions .close-button { min-width: 40px; font-size: 20px; line-height: 1; }
 .source-strip { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; padding: 10px 20px; color: var(--s4j-text-secondary, var(--s4j-text-soft)); font-size: 13px; background: color-mix(in srgb, var(--s4j-bg) 36%, transparent); }.source-strip span { min-width: 0; overflow-wrap: anywhere; }.source-strip b { display: block; margin-bottom: 2px; color: var(--s4j-text-primary); font-weight: 600; }.verification.qualified { color: var(--s4j-accent-soft); }.verification.research,.verification.partial,.verification.disabled,.verification.data-insufficient,.verification.fallback { color: var(--risk-medium); }.verification.failed { color: var(--risk-high); }
 .result-tabs { display: grid; grid-template-columns: repeat(4,1fr); border-bottom: 1px solid var(--s4j-border); }.result-tabs button { min-height: 44px; padding: 10px 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--s4j-text-secondary, var(--s4j-text-soft)); font-size: 14px; cursor: pointer; }.result-tabs button.active { border-color: var(--s4j-accent, var(--s4j-accent)); background: var(--s4j-accent-bg); color: var(--s4j-text-primary, var(--s4j-text-primary)); }
+.evidence-chain { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; padding: 0; list-style: none; }
+.evidence-chain li { padding: 4px 10px; border: 1px solid var(--s4j-border); border-radius: 999px; color: var(--s4j-text-secondary); font-size: 12px; }
+.chain-note { margin: 0 0 8px; color: var(--s4j-text-secondary); font-size: 13px; line-height: 1.5; }
 .drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 28px; }.drawer-loading { display: grid; min-height: 260px; place-items: center; color: var(--s4j-text-secondary, var(--s4j-text-soft)); }.result-section h3,.limitations-section h3 { margin: 18px 0 9px; color: var(--s4j-text-soft); font-size: 14px; }.result-section>h3:first-child { margin-top: 0; }
 .metric-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }.metric-grid.two-columns { grid-template-columns: repeat(2,1fr); }.metric-grid>div,.summary-card,.simulation-banner,.disabled-card { padding: 13px 14px; border: 1px solid var(--s4j-border); border-radius: 8px; background: var(--s4j-surface-overlay); }.metric-grid strong,.metric-grid span,.summary-card strong,.summary-card span,.simulation-banner strong,.simulation-banner span,.simulation-banner small,.disabled-card strong,.disabled-card span { display: block; }.metric-grid strong { font-size: 20px; }.metric-grid span,.summary-card span,.simulation-banner span,.simulation-banner small,.disabled-card span { margin-top: 4px; color: var(--s4j-text-secondary,var(--s4j-text-soft)); font-size: 13px; }.simulation-banner strong { color: var(--s4j-accent-soft); }.disabled-card strong { color: var(--risk-medium); }
 .factor-list { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0 0; padding: 0; list-style: none; }.factor-list li { padding: 7px 10px; border-radius: 8px; background: var(--s4j-accent-bg); color: var(--s4j-accent-soft); font-size: 13px; }

@@ -23,6 +23,7 @@
     "benchmark:workbench": "node scripts/benchmark-workbench.mjs",
     "calibrate:workbench": "node scripts/calibrate-workbench-fallback.mjs",
     "validate:internal": "node scripts/run-internal-validation.mjs",
+    "harness:safety": "node scripts/run-safety-harness.mjs",
     "check:utf8": "node scripts/check-utf8.mjs",
     "dup:check": "jscpd src server scripts shared",
     "auth:create-admin": "node scripts/create-local-admin.mjs",

@@ -56,4 +56,22 @@ describe('workbench API client', () => {
     aborted.abort()
     await expect(pollWorkbenchAnalysis('29', { signal: aborted.signal, intervalMs: 20 })).rejects.toMatchObject({ name: 'AbortError' })
   })
+
+  it('sends the previous revision on the next status poll', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: 'pending', revision: 'base:base_ready:1' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: 'pending', revision: 'base:base_ready:1', unchanged: true }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: 'ready', revision: 'deep:ready:2', bundle: { accident: { id: '28' } } }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const { pollWorkbenchAnalysis } = await import(apiUrl.href)
+
+    const promise = pollWorkbenchAnalysis('28', { intervalMs: 20, onUpdate: () => {} })
+    await vi.advanceTimersByTimeAsync(50)
+
+    await expect(promise).resolves.toMatchObject({ status: 'ready' })
+    expect(fetchMock.mock.calls[1][0]).toContain('revision=base%3Abase_ready%3A1')
+    expect(fetchMock.mock.calls[2][0]).toContain('revision=base%3Abase_ready%3A1')
+  })
 })

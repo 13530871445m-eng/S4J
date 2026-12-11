@@ -20,12 +20,29 @@ export const useWorkbenchOverview = defineStore('workbenchOverview', () => {
   let listController = null
   let overviewRequestId = 0
   let listRequestId = 0
+  let loadedFilterKey = ''
 
-  async function loadOverview(nextFilters = filters.value) {
+  function filterKey(value = {}) {
+    return JSON.stringify({
+      accidentType: value.accidentType || '',
+      equipment: value.equipment || '',
+      from: value.from || '',
+      to: value.to || '',
+      riskLevel: value.riskLevel || ''
+    })
+  }
+
+  async function loadOverview(nextFilters = filters.value, options = {}) {
+    const merged = { ...filters.value, ...nextFilters }
+    const key = filterKey(merged)
+    if (!options.force && groups.value.length > 0 && historicalRisk.value && loadedFilterKey === key) {
+      filters.value = merged
+      return { groups: groups.value, historicalRisk: historicalRisk.value, meta: meta.value }
+    }
     overviewController?.abort()
     overviewController = new AbortController()
     const requestId = ++overviewRequestId
-    filters.value = { ...filters.value, ...nextFilters }
+    filters.value = merged
     loadingOverview.value = true
     error.value = null
     try {
@@ -34,6 +51,7 @@ export const useWorkbenchOverview = defineStore('workbenchOverview', () => {
       groups.value = Array.isArray(result.groups) ? result.groups : []
       historicalRisk.value = result.historicalRisk || null
       meta.value = result.meta || {}
+      loadedFilterKey = key
       return result
     } catch (cause) {
       if (cause?.name === 'AbortError') return null
@@ -94,7 +112,6 @@ export const useWorkbenchOverview = defineStore('workbenchOverview', () => {
     accidents.value = []
     nextCursor.value = null
     total.value = 0
-    historicalRisk.value = null
   }
 
   function dispose() {

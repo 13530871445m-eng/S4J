@@ -62,6 +62,27 @@ describe('workbench analysis store', () => {
     expect(store.loading).toBe(false)
   })
 
+  it('keeps the visible bundle when a poll says the revision is unchanged', async () => {
+    const base = completeBundle(28)
+    const verified = completeBundle(28, 'ready')
+    startWorkbenchAnalysis.mockResolvedValue({ status: 'base_ready', bundle: base })
+    const store = await createStore()
+    if (!store) return
+    let duringUnchanged = null
+    pollWorkbenchAnalysis.mockImplementation(async (_accidentId, options) => {
+      options.onUpdate({ status: 'pending', revision: 'base:1', bundle: base })
+      options.onUpdate({ status: 'pending', revision: 'base:1', unchanged: true })
+      duringUnchanged = store.bundle
+      return { status: 'ready', revision: 'deep:2', bundle: verified }
+    })
+
+    await store.analyzeAccident('28')
+    await store.waitForDeepVerification()
+
+    expect(duringUnchanged).toEqual(base)
+    expect(store.bundle).toEqual(verified)
+  })
+
   it('prevents an older accident response from overwriting the latest selection', async () => {
     let resolveOld
     startWorkbenchAnalysis

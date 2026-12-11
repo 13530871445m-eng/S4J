@@ -44,6 +44,7 @@ function syncMobileLayout(event) {
 }
 
 const resultOpen = ref(false)
+const resultPreview = ref(null)
 const graphRequested = ref(false)
 const bubbleData = computed(() => overview.groups.map((group) => ({
   type: group.accidentType || '未分类',
@@ -75,6 +76,12 @@ async function selectType(type) {
 }
 
 async function selectAccident(accidentId) {
+  const row = overview.accidents.find((item) => String(item.id) === String(accidentId)) || null
+  resultPreview.value = {
+    id: String(accidentId),
+    accidentName: row?.accidentName || '',
+    accidentType: row?.accidentType || ''
+  }
   overview.selectAccident(accidentId)
   resultOpen.value = true
   graphRequested.value = false
@@ -89,6 +96,7 @@ async function selectAccident(accidentId) {
 async function exportReport() {
   const bundle = analysis.bundle
   if (!bundle || bundle.meta?.source === 'local-fallback') return
+  if (bundle.prediction?.status === 'pending' || bundle.trace?.retrieval?.status === 'pending') return
   try {
     const blob = await downloadWorkbenchReport({
       accidentId: bundle.accident.id,
@@ -115,7 +123,7 @@ async function refreshOverview() {
   resultOpen.value = false
   activeView.value = 'overview'
   resetViewportScroll()
-  await overview.loadOverview()
+  await overview.loadOverview(overview.filters, { force: true })
 }
 
 async function loadMonitoring() {
@@ -242,7 +250,7 @@ onUnmounted(() => {
       />
 
       <section class="workbench-content">
-        <Transition name="s4j-fade" mode="out-in">
+        <Transition name="s4j-fade">
         <AgentWorkspace v-if="activeView === 'agent'" />
         <SafetyScenarioWorkspace v-else-if="activeView === 'scenario'" @open-accident="selectAccident" />
         <AdvancedToolsWorkspace v-else-if="activeView === 'tools'" @imported="refreshOverview" />
@@ -289,7 +297,7 @@ onUnmounted(() => {
             :loading="overview.loadingOverview"
             :error="overview.error"
             @select-accident="selectAccident"
-            @retry="overview.loadOverview()"
+            @retry="overview.loadOverview(overview.filters, { force: true })"
           />
 
           <section class="aggregate-section" aria-labelledby="accident-type-aggregate-title">
@@ -304,7 +312,7 @@ onUnmounted(() => {
               <BubbleAggregateCanvas :bubble-data="bubbleData" @drilldown="selectType" />
               <div v-if="overview.loadingOverview" class="stage-message"><S4jLoading text="正在加载事故类型聚合…" /></div>
               <div v-else-if="overview.error" class="stage-error">
-                <strong>事故类型聚合暂不可用</strong><span>{{ overview.error }}</span><S4jButton size="sm" variant="primary" @click="overview.loadOverview()">重新加载</S4jButton>
+                <strong>事故类型聚合暂不可用</strong><span>{{ overview.error }}</span><S4jButton size="sm" variant="primary" @click="overview.loadOverview(overview.filters, { force: true })">重新加载</S4jButton>
               </div>
               <div class="overview-legend"><span>气泡大小 = 事故数量</span><i /><span>颜色 = 风险等级</span><i class="risk" /><span>最多 14 类</span></div>
             </div>
@@ -319,6 +327,7 @@ onUnmounted(() => {
     <WorkbenchResultDrawer
       :open="resultOpen"
       :bundle="analysis.bundle"
+      :preview="resultPreview"
       :loading="analysis.loading"
       @close="resultOpen = false"
       @open-graph="graphRequested = true"

@@ -9,7 +9,11 @@ function createMemoryCache() {
   return {
     get(input) { return values.get(keyOf(input)) || null },
     set(input) {
-      const entry = { result: input.result, status: input.status || 'ready' }
+      const entry = {
+        result: input.result,
+        status: input.status || 'ready',
+        updatedAt: input.updatedAt || null
+      }
       values.set(keyOf(input), entry)
       return entry
     }
@@ -124,7 +128,16 @@ describe('workbench analysis routes', () => {
     const postMatch = router.resolve('POST', postUrl.pathname)
     expect(postMatch).not.toBeNull()
     await postMatch.handler({}, {}, postUrl, postMatch.params)
-    expect(responses.at(-1)).toMatchObject({ statusCode: 202, payload: { status: 'pending', accidentId: '28' } })
+    expect(responses.at(-1)).toMatchObject({
+      statusCode: 200,
+      payload: {
+        status: 'partial',
+        bundle: expect.objectContaining({
+          accident: expect.objectContaining({ id: '28' }),
+          prediction: expect.objectContaining({ status: 'pending' })
+        })
+      }
+    })
 
     await flushJobs()
     await flushJobs()
@@ -135,7 +148,7 @@ describe('workbench analysis routes', () => {
 
     expect(responses.at(-1)).toEqual({
       statusCode: 200,
-      payload: { status: 'ready', bundle: verifiedBundle }
+      payload: { status: 'ready', revision: 'deep:ready:0', bundle: verifiedBundle }
     })
     expect(buildBaseBundle).toHaveBeenCalledOnce()
     expect(buildDeepVerifiedBundle).toHaveBeenCalledOnce()
@@ -164,5 +177,58 @@ describe('workbench analysis routes', () => {
     await match.handler({}, {}, url, match.params)
     expect(responses.at(-1)).toEqual({ statusCode: 404, payload: { message: '未找到事故记录。' } })
     expect(buildBaseBundle).not.toHaveBeenCalled()
+  })
+
+  it('omits the bundle when the client already has the same analysis revision', async () => {
+    const responses = []
+    const baseBundle = {
+      accident: { id: '28' },
+      analysis: { status: 'research' },
+      warning: { status: 'research' },
+      trace: { status: 'research' },
+      prediction: { status: 'research' },
+      occurrenceRisk: { status: 'disabled' },
+      limitations: ['基础结果。'],
+      deepVerification: { status: 'pending', source: 'python' },
+      meta: { computedAt: '2026-12-11T05:00:00.000Z' }
+    }
+    const cache = createMemoryCache()
+    cache.set({
+      cacheType: 'workbench_base_bundle',
+      scopeKey: '28',
+      datasetSignature: 'dataset:analysis',
+      algorithmVersion: 'workbench-test',
+      result: baseBundle,
+      status: 'base_ready',
+      updatedAt: '2026-12-11T05:00:00.000Z'
+    })
+    const router = new Router()
+    registerWorkbench(router, {
+      getAllAccidents: () => [{ id: 28, 事故名称: '测试事故' }],
+      getDatasetSignature: () => 'dataset:analysis',
+      sendJson: (_res, statusCode, payload) => responses.push({ statusCode, payload }),
+      readJsonBody: async () => ({}),
+      cache,
+      algorithmVersion: 'workbench-test',
+      baseJobs: createJobManager({ concurrency: 2 }),
+      deepJobs: createJobManager({ concurrency: 1 }),
+      runPythonService: vi.fn()
+    })
+
+    const firstUrl = new URL('http://localhost/api/workbench/analysis/28/status')
+    const firstMatch = router.resolve('GET', firstUrl.pathname)
+    await firstMatch.handler({}, {}, firstUrl, firstMatch.params)
+    const revision = responses.at(-1).payload.revision
+    expect(responses.at(-1).payload.bundle).toEqual(baseBundle)
+
+    const secondUrl = new URL(`http://localhost/api/workbench/analysis/28/status?revision=${encodeURIComponent(revision)}`)
+    const secondMatch = router.resolve('GET', secondUrl.pathname)
+    await secondMatch.handler({}, {}, secondUrl, secondMatch.params)
+
+    expect(responses.at(-1)).toEqual({
+      statusCode: 200,
+      payload: { status: 'pending', revision, unchanged: true }
+    })
+    expect(responses.at(-1).payload.bundle).toBeUndefined()
   })
 })

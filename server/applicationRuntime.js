@@ -79,12 +79,6 @@ const DB_PATH = process.env.S4J_DB_PATH
   : path.join(DATA_DIR, 's4j.sqlite')
 const PORT = Number(process.env.S4J_BACKEND_PORT || 3030)
 const DEFAULT_ANALYSIS_PREWARM_LIMIT = Math.max(0, Number(process.env.S4J_ANALYSIS_PREWARM_LIMIT || 50))
-// 预热时计算的溯源字段。留空 [] 表示完整溯源（trace_full:<id>:all），
-// 与前端「完整溯源」请求（GET /api/trace/full/:id，无 fields 参数）使用同一缓存键，
-// 这样预热结果才能被真实 UI 请求直接复用，达到「只跑一次、关电脑再开仍命中缓存」。
-// 注意：完整溯源含 Python BN 推理 + 反事实，首次预热会较重；可用
-// S4J_ANALYSIS_PREWARM_LIMIT=0 关闭预热、改走按需懒缓存（点开哪个算哪个，算完落盘复用）。
-const TRACE_WARM_FIELDS = []
 const BUNDLED_RUNTIME_PYTHON_CANDIDATES = [
   process.env.S4J_BUNDLED_PYTHON,
   path.join(__dirname, '..', '_runtime', 'python', 'python.exe'),
@@ -426,46 +420,6 @@ function buildScenarioInputFromBody(body = {}) {
   })
 }
 
-function buildScenarioInputFromAccident(accident = {}) {
-  return normalizeScenarioInput({
-    事故名称: accident.事故名称 || '',
-    事故类型: accident.事故类型 || '',
-    工艺设备: accident.工艺设备 || '',
-    工艺操作: accident.工艺操作 || '',
-    单元操作: accident.单元操作 || '',
-    运营阶段: accident.运营阶段 || '',
-    化工工艺: accident.化工工艺 || '',
-    事故等级: accident.事故等级 || '',
-    行业: accident.行业 || '',
-    直接原因: accident.直接原因 || '',
-    间接原因: accident.间接原因 || '',
-    经济损失: accident.经济损失 || '',
-    死亡人数: accident.死亡人数 || 0,
-    受伤人数: accident.受伤人数 || 0,
-    accimapCauses: []
-  })
-}
-
-function toTraceServiceInput(input = {}) {
-  return {
-    事故名称: input.accidentName || '',
-    事故类型: input.accidentType || '',
-    工艺设备: input.processEquip || '',
-    工艺操作: input.processOperation || '',
-    单元操作: input.unitOperation || '',
-    运营阶段: input.operationStage || '',
-    化工工艺: input.chemProcess || '',
-    事故等级: input.accidentLevel || '',
-    行业: input.industry || '',
-    直接原因: input.directCause || '',
-    间接原因: input.indirectCause || '',
-    accimapCauses: normalizeAccimapCauseList(input.accimapCauses),
-    死亡人数: Number.isFinite(Number(input.deaths)) ? Number(input.deaths) : 0,
-    受伤人数: Number.isFinite(Number(input.injuries)) ? Number(input.injuries) : 0,
-    经济损失: input.economicLoss || ''
-  }
-}
-
 function buildTraceFullCacheKey(accidentId, fields = []) {
   const normalizedFields = [...new Set((Array.isArray(fields) ? fields : []).map((item) => String(item).trim()).filter(Boolean))].sort()
   return `${ANALYSIS_CACHE_TYPES.traceFull}:${accidentId}:${normalizedFields.join(',') || 'all'}`
@@ -602,20 +556,12 @@ const {
 
 const analysisWarmup = createAnalysisWarmup({
   defaultLimit: DEFAULT_ANALYSIS_PREWARM_LIMIT,
-  traceWarmFields: TRACE_WARM_FIELDS,
-  analysisCacheTypes: ANALYSIS_CACHE_TYPES,
   getAllAccidents,
   calculateSeverityScore,
   getDatasetSignature,
-  buildTraceFullCacheKey,
-  getCachedAnalysis,
-  saveAnalysisCache,
-  buildFullTrace,
-  buildForwardPredict,
-  buildScenarioInputFromAccident,
-  buildScenarioCacheKey,
-  toTraceServiceInput,
-  runPythonService
+  algorithmVersion: WORKBENCH_ALGORITHM_VERSION,
+  buildBaseBundle,
+  cache: workbenchCache
 })
 const { scheduleAnalysisWarmup } = analysisWarmup
 
