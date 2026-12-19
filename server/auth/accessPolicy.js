@@ -62,7 +62,7 @@ const RULES = [
   ['GET', /^\/api\/validation\/summary$/, 'validation.read'],
 
   ['GET', /^\/api\/gnn\/export$/, 'model.manage'],
-  ['GET', /^\/api\/gnn\/dependencies$/, 'system.manage'],
+  ['GET', /^\/api\/gnn\/dependencies$/, 'model.manage'],
   ['GET', /^\/api\/gnn\/inference\/status$/, 'model.manage'],
   ['POST', /^\/api\/gnn\/(train|infer)$/, 'model.manage'],
   ['GET', /^\/api\/gnn\/(runs|train\/[^/]+)$/, 'model.manage'],

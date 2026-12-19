@@ -154,7 +154,7 @@ if (qualifiedModel && typeof options.runBnRanking === 'function') {
 ### 第四站：监测预警
 
 ```
-老张点击左侧导航「监测与特气 → 监测预警」
+老张点击左侧导航「分析 → 监测预警」
   → MonitoringWarningPanel.vue 挂载
   → workbenchTelemetry.loadCapabilities()
       → GET /api/workbench/telemetry/capabilities

@@ -28,6 +28,7 @@ const navigationGroups = computed(() => [
       account.hasPermission('agent.use') && { key: 'agent', label: 'Agent 副驾', icon: 'smart_toy' },
       { key: 'search', label: '事故检索', icon: 'analytics' },
       { key: 'scenario', label: '安全场景', icon: 'route' },
+      account.hasPermission('monitor.read') && { key: 'monitoring', label: '监测预警', icon: 'sensors' },
       { key: 'tools', label: '高级工具', icon: 'dataset' }
     ].filter(Boolean)
   },

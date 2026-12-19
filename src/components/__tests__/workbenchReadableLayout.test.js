@@ -70,7 +70,7 @@ describe('workbench readable layout contract', () => {
     expect(page).toContain('<MonitoringWarningPanel')
     expect(page).not.toContain("import MonitoringWarningPanel from")
     expect(page).toContain("activeView === 'monitoring'")
-    expect(navigation).not.toContain("key: 'monitoring'")
+    expect(navigation).toContain("key: 'monitoring'")
   })
 
   it('wires the monitoring scenario selector to the telemetry store', () => {

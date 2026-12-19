@@ -24,11 +24,10 @@ describe('unified workbench navigation', () => {
   })
 
   it('uses complete human-readable navigation labels', () => {
-    const wrapper = mountWithPermissions(['agent.use'])
-    for (const label of ['工作台总览', '事故检索', '特气安全', '安全场景', '高级工具', '退出登录']) {
+    const wrapper = mountWithPermissions(['agent.use', 'monitor.read'])
+    for (const label of ['工作台总览', '事故检索', '特气安全', '安全场景', '监测预警', '高级工具', '退出登录']) {
       expect(wrapper.text()).toContain(label)
     }
-    expect(wrapper.text()).not.toContain('监测预警')
   })
 
   it('shows Agent 副驾 entry when user has agent.use permission', () => {
@@ -39,6 +38,11 @@ describe('unified workbench navigation', () => {
   it('hides Agent 副驾 entry when user lacks agent.use permission', () => {
     const wrapper = mountWithPermissions([])
     expect(wrapper.text()).not.toContain('Agent 副驾')
+  })
+
+  it('hides 监测预警 entry when user lacks monitor.read permission', () => {
+    const wrapper = mountWithPermissions(['agent.use'])
+    expect(wrapper.text()).not.toContain('监测预警')
   })
 
   it('has no legacy shell import or single-character navigation', () => {
