@@ -29,6 +29,7 @@ const bundle = {
       dataStatus: 'available',
       nodes: [{ id: 'accimap:29', label: '设备故障', evidenceRefs: ['case:28:直接原因'], sourceField: '直接原因', validationStatus: 'research' }]
     }],
+    retrieval: { status: 'research', method: 'bm25+structured' },
     similarCases: [{ id: '29', name: '安全阀失效爆炸', score: 0.82, components: { bm25: 0.7, sbert: 0, structured: 0.4 } }],
     limitations: ['未启用 BN 后验排序。']
   },
@@ -62,6 +63,7 @@ describe('WorkbenchResultDrawer', () => {
     expect(wrapper.text()).toContain('AcciMap 六层溯源链')
     expect(wrapper.text()).toContain('设备故障')
     expect(wrapper.text()).toContain('词面 0.70')
+    expect(wrapper.text()).toContain('不是已部署的 GNN 推理')
 
     await wrapper.findAll('[data-result-tab]')[3].trigger('click')
     expect(wrapper.text()).toContain('设备事故发生概率')

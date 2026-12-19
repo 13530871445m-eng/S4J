@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { createRiskPoint, deleteRiskPoint, fetchRiskPoints, updateRiskPoint } from '@/services/backendApi.js'
-import { downloadRiskControlReport } from '@/services/riskControlReport.js'
 import { calculateRiskPoint } from '@/stores/standardRiskMatrix.js'
 import { notifyError, notifySuccess } from '@/services/notify.js'
 import S4jButton from '@/components/ui/S4jButton.vue'
@@ -117,6 +116,7 @@ async function exportReport() {
   }
   exporting.value = true
   try {
+    const { downloadRiskControlReport } = await import('@/services/riskControlReport.js')
     await downloadRiskControlReport(decoratedItems.value)
     notifySuccess('风险管控清单已导出')
   } catch (cause) {

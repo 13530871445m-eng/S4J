@@ -90,6 +90,14 @@ function traceMethodText(method) {
   return displayLabel(TRACE_METHOD_LABELS, method, '未提供')
 }
 
+const retrievalMethodText = computed(() => {
+  const method = props.bundle?.trace?.retrieval?.method
+  if (method === 'bm25+sbert+structured') return '词面、语义和结构化混合检索'
+  if (method === 'bm25+structured') return '词面和结构化检索'
+  if (method === 'deferred' || method === 'pending') return '进行中的检索'
+  return '历史案例检索'
+})
+
 function formatShare(value) {
   const number = Number(value)
   return Number.isFinite(number) ? `${(number * 100).toFixed(1)}%` : '—'
@@ -293,6 +301,7 @@ watch(() => props.bundle?.accident?.id, () => { activeTab.value = 'analysis' })
 
           <h3>证据</h3>
           <p v-if="bundle.trace?.retrieval?.status === 'pending'" class="section-note">相似案例正在检索。</p>
+          <p v-else class="section-note">相似案例来自{{ retrievalMethodText }}。排序分不是发生概率，也不是已部署的 GNN 推理。</p>
           <div v-for="item in bundle.trace?.similarCases || []" :key="item.id" class="evidence-row">
             <span>案例 {{ item.id }}</span>
             <p>{{ item.name || item.accidentName || '相似案例' }}
