@@ -8,7 +8,7 @@ describe('local mode', () => {
   it('forces the listen host to loopback even when a public host is requested', () => {
     expect(loadServerConfig({ S4J_LOCAL_MODE: 'true', S4J_HOST: '0.0.0.0' }).host).toBe('127.0.0.1')
     expect(loadServerConfig({ S4J_LOCAL_MODE: 'true' }).localMode).toBe(true)
-    expect(loadServerConfig({}).host).toBeUndefined()
+    expect(loadServerConfig({}).host).toBe('127.0.0.1')
     expect(loadServerConfig({ S4J_HOST: '0.0.0.0' }).host).toBe('0.0.0.0')
   })
 

@@ -30,6 +30,7 @@ import { createSessionService } from './auth/session.js'
 import { createAuditLogger } from './auth/audit.js'
 import { createRequestSecurity } from './middleware/requestSecurity.js'
 import { isLocalMode } from './app/config.js'
+import { assertSafeDatabasePath } from './security/dataPaths.js'
 import { ensureLocalModeAdmin } from './auth/localMode.js'
 import { loginRateLimiter, recoveryRateLimiter, analysisRateLimiter } from './middleware/rateLimit.js'
 import { createPythonServices } from './runtime/pythonServices.js'
@@ -79,9 +80,9 @@ const VALIDATION_WORK_ROOT = process.env.S4J_VALIDATION_WORK_ROOT
 const VALIDATION_REPORT_ROOT = process.env.S4J_VALIDATION_REPORT_ROOT
   ? path.resolve(process.env.S4J_VALIDATION_REPORT_ROOT)
   : path.join(__dirname, 'validation', 'reports')
-const DB_PATH = process.env.S4J_DB_PATH
+const DB_PATH = assertSafeDatabasePath(process.env.S4J_DB_PATH
   ? path.resolve(process.env.S4J_DB_PATH)
-  : path.join(DATA_DIR, 's4j.sqlite')
+  : path.join(DATA_DIR, 's4j.sqlite'))
 const PORT = Number(process.env.S4J_BACKEND_PORT || 3030)
 const DEFAULT_ANALYSIS_PREWARM_LIMIT = Math.max(0, Number(process.env.S4J_ANALYSIS_PREWARM_LIMIT || 50))
 const BUNDLED_RUNTIME_PYTHON_CANDIDATES = [

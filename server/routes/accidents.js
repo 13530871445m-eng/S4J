@@ -1,4 +1,16 @@
 import { buildCurationQueue } from '../services/workbench/curationQueue.js'
+import { sanitizeRecordId } from '../security/dataPaths.js'
+
+function withAccidentId(sendJson, handler) {
+  return (req, res, url, params) => {
+    const id = sanitizeRecordId(params.id)
+    if (!id) {
+      sendJson(res, 400, { message: '事故 ID 无效。' })
+      return
+    }
+    return handler(req, res, url, { ...params, id })
+  }
+}
 
 const EDITABLE_FIELDS = [
   '时间', '年', '月', '日', '事故名称', '涉事单位', '省份', '事故类型', '化工工艺',
@@ -95,7 +107,7 @@ export default function register(router, {
     sendJson(res, 200, { ok: true })
   })
 
-  router.get('/api/accidents/:id', (req, res, url, params) => {
+  router.get('/api/accidents/:id', withAccidentId(sendJson, (req, res, url, params) => {
     const accident = typeof getAccidentById === 'function' ? getAccidentById(params.id) : null
     if (!accident) {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
@@ -107,9 +119,9 @@ export default function register(router, {
       sessions: accidentCuration?.listSessions(params.id) || [],
       fiveWhy: accidentCuration?.getFiveWhy(params.id) || { steps: [] }
     })
-  })
+  }))
 
-  router.put('/api/accidents/:id', async (req, res, url, params) => {
+  router.put('/api/accidents/:id', withAccidentId(sendJson, async (req, res, url, params) => {
     if (typeof updateAccident !== 'function') {
       sendJson(res, 503, { message: '事故更新服务不可用。' })
       return
@@ -136,9 +148,9 @@ export default function register(router, {
       details: { fields: Object.keys(patch) }
     })
     sendJson(res, 200, { item })
-  })
+  }))
 
-  router.delete('/api/accidents/:id', (req, res, url, params) => {
+  router.delete('/api/accidents/:id', withAccidentId(sendJson, (req, res, url, params) => {
     if (typeof deleteAccident !== 'function') {
       sendJson(res, 503, { message: '事故删除服务不可用。' })
       return
@@ -157,17 +169,17 @@ export default function register(router, {
       details: {}
     })
     sendJson(res, 200, { ok: true })
-  })
+  }))
 
-  router.get('/api/accidents/:id/measures', (req, res, url, params) => {
+  router.get('/api/accidents/:id/measures', withAccidentId(sendJson, (req, res, url, params) => {
     if (!getAccidentById?.(params.id)) {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
       return
     }
     sendJson(res, 200, { items: accidentCuration?.listMeasures(params.id) || [] })
-  })
+  }))
 
-  router.post('/api/accidents/:id/measures', async (req, res, url, params) => {
+  router.post('/api/accidents/:id/measures', withAccidentId(sendJson, async (req, res, url, params) => {
     if (!getAccidentById?.(params.id)) {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
       return
@@ -186,9 +198,9 @@ export default function register(router, {
     } catch (error) {
       sendJson(res, 400, { message: error.message || '整改措施保存失败。' })
     }
-  })
+  }))
 
-  router.put('/api/accidents/:id/measures/:measureId', async (req, res, url, params) => {
+  router.put('/api/accidents/:id/measures/:measureId', withAccidentId(sendJson, async (req, res, url, params) => {
     if (!getAccidentById?.(params.id)) {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
       return
@@ -207,17 +219,17 @@ export default function register(router, {
     } catch (error) {
       sendJson(res, 400, { message: error.message || '整改措施保存失败。' })
     }
-  })
+  }))
 
-  router.get('/api/accidents/:id/sessions', (req, res, url, params) => {
+  router.get('/api/accidents/:id/sessions', withAccidentId(sendJson, (req, res, url, params) => {
     if (!getAccidentById?.(params.id)) {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
       return
     }
     sendJson(res, 200, { items: accidentCuration?.listSessions(params.id) || [] })
-  })
+  }))
 
-  router.post('/api/accidents/:id/sessions', async (req, res, url, params) => {
+  router.post('/api/accidents/:id/sessions', withAccidentId(sendJson, async (req, res, url, params) => {
     if (!getAccidentById?.(params.id)) {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
       return
@@ -235,17 +247,17 @@ export default function register(router, {
       details: { accidentId: params.id, method: item.method }
     })
     sendJson(res, 200, { item })
-  })
+  }))
 
-  router.get('/api/accidents/:id/five-why', (req, res, url, params) => {
+  router.get('/api/accidents/:id/five-why', withAccidentId(sendJson, (req, res, url, params) => {
     if (!getAccidentById?.(params.id)) {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
       return
     }
     sendJson(res, 200, accidentCuration?.getFiveWhy(params.id) || { steps: [] })
-  })
+  }))
 
-  router.put('/api/accidents/:id/five-why', async (req, res, url, params) => {
+  router.put('/api/accidents/:id/five-why', withAccidentId(sendJson, async (req, res, url, params) => {
     if (!getAccidentById?.(params.id)) {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
       return
@@ -260,9 +272,9 @@ export default function register(router, {
       details: { steps: item.steps.length }
     })
     sendJson(res, 200, item)
-  })
+  }))
 
-  router.post('/api/accidents/:id/investigation-report', async (req, res, url, params) => {
+  router.post('/api/accidents/:id/investigation-report', withAccidentId(sendJson, async (req, res, url, params) => {
     const accident = getAccidentById?.(params.id)
     if (!accident) {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
@@ -313,5 +325,5 @@ export default function register(router, {
       details: { format }
     })
     sendAttachment(res, `S4J_事故调查分析报告_${params.id}.${format}`, buffer)
-  })
+  }))
 }
