@@ -122,6 +122,9 @@ export async function createWorkbenchReportDocx(bundle) {
 
   children.push(heading('设备事故发生概率'))
   children.push(paragraph(`状态：${text(bundle.occurrenceRisk.status)}；缺失条件：${(bundle.occurrenceRisk.missing || []).map(text).join('、') || '无'}`))
+  if (bundle.occurrenceRisk.probability != null) {
+    children.push(paragraph(`研究估计：${text(bundle.occurrenceRisk.probability)}；方法：${text(bundle.occurrenceRisk.method) || 'poisson-exposure-rate'}。该值尚未完成概率校准。`))
+  }
 
   children.push(heading('模型与来源'))
   for (const model of (bundle.meta?.modelRecords || [])) {

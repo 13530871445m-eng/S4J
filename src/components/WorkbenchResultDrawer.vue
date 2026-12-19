@@ -329,6 +329,11 @@ watch(() => props.bundle?.accident?.id, () => { activeTab.value = 'analysis' })
           <div class="disabled-card">
             <strong>{{ statusText(bundle.occurrenceRisk?.status) }}</strong>
             <span v-if="bundle.occurrenceRisk?.missing?.length">缺少：{{ bundle.occurrenceRisk.missing.map((item) => MISSING_TEXT[item] || item).join('、') }}</span>
+            <template v-else-if="bundle.occurrenceRisk?.probability != null">
+              <span>研究估计：{{ formatShare(bundle.occurrenceRisk.probability) }}</span>
+              <span v-if="bundle.occurrenceRisk.probabilityInterval">区间：{{ intervalText(bundle.occurrenceRisk.probabilityInterval) }}</span>
+              <span>方法：泊松暴露率，尚未完成概率校准。</span>
+            </template>
             <span v-else>当前数据未达到发生概率估计门槛。</span>
           </div>
         </section>

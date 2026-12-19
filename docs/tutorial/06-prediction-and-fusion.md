@@ -119,7 +119,7 @@ export function calculateEmpiricalConsequencePriority({
 - `severityScore`：历史后果严重度（0-100）；
 - `sampleCount`：样本数。
 
-**为什么叫 `descriptive-priority-score`？** 因为它只回答“先分析哪一类”，不回答“设备明年会不会出事”。后者需要正常运行样本、暴露时长和时间窗数据，当前 [`server/services/workbench/occurrenceRiskEngine.js`](../../server/services/workbench/occurrenceRiskEngine.js) 在数据不足时会直接返回 `disabled`，而不是编造一个概率。
+**为什么叫 `descriptive-priority-score`？** 因为它只回答“先分析哪一类”，不回答“设备明年会不会出事”。后者需要正常运行样本、暴露时长和时间窗数据。[`server/services/workbench/occurrenceRiskEngine.js`](../../server/services/workbench/occurrenceRiskEngine.js) 在数据不足时返回 `disabled` 且不给出概率；只有这些输入齐备时，才计算未校准的泊松暴露率估计。
 
 ---
 

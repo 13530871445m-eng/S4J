@@ -92,12 +92,49 @@ describe('workbench consequence prediction and occurrence gate', () => {
   it('keeps equipment occurrence risk disabled without exposure data', () => {
     expect(evaluateOccurrenceRisk({ accidentCases: accidents })).toMatchObject({
       status: 'disabled',
+      probability: null,
       missing: expect.arrayContaining([
         'normal-operation-samples',
         'exposure-duration',
         'prediction-window'
       ])
     })
+  })
+
+  it('estimates a Poisson occurrence probability only from explicit exposure inputs', () => {
+    const result = evaluateOccurrenceRisk({
+      accidentCases: accidents,
+      normalOperationSamples: [{ at: '2026-01-01T00:00:00Z' }, { at: '2026-01-02T00:00:00Z' }],
+      exposureDuration: 1000,
+      timeUnit: 'hour',
+      timestampedConditions: [{ at: '2026-01-01T01:00:00Z', pressure: 1.2 }],
+      alarmHistory: [],
+      maintenanceHistory: [],
+      nearMissEvents: [{ at: '2026-01-01T08:00:00Z' }, { at: '2026-01-03T08:00:00Z' }],
+      predictionWindow: '100h'
+    })
+    expect(result.status).toBe('research')
+    expect(result.method).toBe('poisson-exposure-rate')
+    expect(result.eventCount).toBe(2)
+    expect(result.probability).toBeCloseTo(1 - Math.exp(-0.2), 5)
+    expect(result.probabilityInterval.lower).toBeGreaterThanOrEqual(0)
+    expect(result.probabilityInterval.upper).toBeGreaterThan(result.probability)
+    expect(JSON.stringify(result)).not.toMatch(/accidentCases/)
+  })
+
+  it('does not invent a probability when the prediction window cannot be parsed', () => {
+    const result = evaluateOccurrenceRisk({
+      normalOperationSamples: [{ at: '2026-01-01T00:00:00Z' }],
+      exposureDuration: 100,
+      timestampedConditions: [{ at: '2026-01-01T01:00:00Z' }],
+      alarmHistory: [],
+      maintenanceHistory: [],
+      nearMissEvents: [],
+      predictionWindow: 'soon'
+    })
+    expect(result.status).toBe('disabled')
+    expect(result.probability).toBeNull()
+    expect(result.missing).toContain('prediction-window')
   })
 
   it('reports insufficient validation data instead of fixed match rates', async () => {

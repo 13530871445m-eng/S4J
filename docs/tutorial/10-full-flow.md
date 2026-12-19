@@ -144,11 +144,12 @@ if (qualifiedModel && typeof options.runBnRanking === 'function') {
     - typicalCases（典型相似案例）
   → 下方单独展示 occurrenceRisk：
     - status = 'disabled' 时，列出缺少的数据项
+    - 仅当正常运行样本、暴露时长、工况、报警、检维修、未遂事件和时间窗都齐备时，才给出泊松暴露率研究估计
 ```
 
 后果预测不是 API 581，也不输出"设备未来事故概率"。它做的是：检索相似案例 → 按事故类型分组 → 统计经验占比和 Wilson 区间。代码在 [`server/services/workbench/consequencePredictionEngine.js`](../../server/services/workbench/consequencePredictionEngine.js)。
 
-`occurrenceRiskEngine.js` 则需要正常运行时数据、暴露量和统计窗口；数据不满足时直接返回 `disabled`，而不是用默认值硬算。
+`occurrenceRiskEngine.js` 需要正常运行时数据、暴露量和统计窗口。数据不满足时直接返回 `disabled` 且 `probability = null`。数据齐备时，才用观察期内事件计数和暴露时长计算泊松过程概率，并标明这是未校准的研究估计。历史事故案例库不会被拿来充当分母。
 
 ### 第四站：监测预警
 
@@ -224,7 +225,7 @@ if (qualifiedModel && typeof options.runBnRanking === 'function') {
 | 监测预警 | `MonitoringWarningPanel` → `workbenchTelemetry` | `GET /api/workbench/telemetry/snapshot` → `simulationProvider` + `warningEngine` | 无 | 测点卡片 / 预警事件 |
 | 确认预警 | `MonitoringWarningPanel` → `acknowledge` | `POST /api/workbench/warnings/:id/ack` | 无 | 事件状态更新 |
 | 后果预测 | `WorkbenchResultDrawer`（prediction） | `consequencePredictionEngine.js` | 可选（SBERT 检索） | 经验占比 / Wilson 区间 / 典型案例 |
-| 发生可能性 | `WorkbenchResultDrawer`（prediction 页） | `occurrenceRiskEngine.js` | 无 | `disabled` + 缺失项 |
+| 发生可能性 | `WorkbenchResultDrawer`（prediction 页） | `occurrenceRiskEngine.js` | 无 | 缺数据时 `disabled`；齐备时给出未校准泊松估计 |
 | 导出报告 | `WorkbenchPage.exportReport` | `POST /api/workbench/report/docx` → `reportExport.js` | 无 | `.docx` 文件 |
 | 调查报告 | `AccidentCurationPanel` | `POST /api/accidents/:id/investigation-report` → `investigationReport.js` | 无 | `.docx` 或 `.pdf` |
 | 风险趋势 | 无界面入口 | `POST /api/trend/forecast` | `trend_service.py` | 暂无渲染位置 |

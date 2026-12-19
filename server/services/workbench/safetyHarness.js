@@ -198,7 +198,7 @@ export async function runSafetyHarness(input = {}) {
     exitCode: failed.length > 0 ? 1 : 0,
     limitations: [
       'not-evaluable 表示这项还不能打准确度分，不表示算法合格。',
-      '发生概率模型在缺少正常运行和暴露数据时保持关闭。',
+      '发生概率模型在缺少正常运行和暴露数据时保持关闭，不会用历史事故案例编造概率。',
       '后果经验占比描述相似历史案例，不代表设备未来事故发生概率。'
     ]
   }
