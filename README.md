@@ -1,6 +1,6 @@
 # S4J 层链化工事故系统安全分析平台
 
-S4J 2.1.0 是 Vue 3 + Vite + Pinia、自研 S4j 界面组件、Node.js 原生 HTTP + SQLite、Python 算法运行时组成的安全分析工作台。界面已去掉 Quasar。事故档案支持单条查看、修订、整改措施、5-Why、分析会话和六段式调查报告（DOCX）。未完成冻结验证的指标显示“未验证”。`/api/gnn/similar` 当前是 AcciMap 原因重叠检索，不是已部署的 GNN 推理。
+S4J 2.1.0 是 Vue 3 + Vite + Pinia、自研 S4j 界面组件、Node.js 原生 HTTP + SQLite、Python 算法运行时组成的安全分析工作台。界面已去掉 Quasar。事故档案支持单条查看、修订、整改措施、5-Why、分析会话和六段式调查报告（DOCX / PDF）。未完成冻结验证的指标显示“未验证”。`/api/gnn/similar` 当前是 AcciMap 原因重叠检索，不是已部署的 GNN 推理。
 
 根目录可生成可离线运行的 **S4J 运行工作台包**。
 

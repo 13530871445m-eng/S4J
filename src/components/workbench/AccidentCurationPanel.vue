@@ -144,19 +144,19 @@ async function addSession() {
   }
 }
 
-async function exportInvestigation() {
+async function exportInvestigation(format = 'docx') {
   if (!props.canExport) return
   try {
-    const blob = await downloadInvestigationReport(props.accidentId)
+    const blob = await downloadInvestigationReport(props.accidentId, format)
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `S4J_事故调查分析报告_${props.accidentId}.docx`
+    anchor.download = `S4J_事故调查分析报告_${props.accidentId}.${format}`
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
     URL.revokeObjectURL(url)
-    notifySuccess('调查报告已开始下载')
+    notifySuccess(format === 'pdf' ? '调查报告 PDF 已开始下载' : '调查报告 DOCX 已开始下载')
   } catch (cause) {
     notifyError(cause?.message || '调查报告导出失败')
   }
@@ -239,7 +239,8 @@ watch(() => [props.open, props.accidentId], ([open]) => {
         </section>
       </div>
       <footer>
-        <S4jButton v-if="canExport" size="sm" @click="exportInvestigation">导出调查报告</S4jButton>
+        <S4jButton v-if="canExport" size="sm" @click="exportInvestigation('docx')">导出 DOCX</S4jButton>
+        <S4jButton v-if="canExport" size="sm" @click="exportInvestigation('pdf')">导出 PDF</S4jButton>
         <S4jButton v-if="canEdit" size="sm" variant="primary" :disabled="saving" @click="saveArchive">{{ saving ? '保存中…' : '保存档案' }}</S4jButton>
       </footer>
     </section>

@@ -41,6 +41,7 @@
     "docx": "^9.6.1",
     "element-china-area-data-new2": "^10.2.1",
     "jszip": "^3.10.1",
+    "pdfkit": "^0.21.0",
     "pinia": "^2.1.7",
     "pinia-plugin-persistedstate": "^3.2.1",
     "to-regex-range": "^5.0.1",

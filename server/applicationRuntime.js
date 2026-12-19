@@ -58,7 +58,7 @@ import { initializeSpecialGasValidationSchema } from './domains/specialGas/valid
 import { initializeSpecialGasReportsSchema } from './domains/specialGas/reports/schema.js'
 import { initializeAccidentCurationSchema } from './services/workbench/accidentCurationSchema.js'
 import { createAccidentCurationRepository } from './services/workbench/accidentCurationRepository.js'
-import { createInvestigationReportDocx } from './services/workbench/investigationReport.js'
+import { createInvestigationReport, createInvestigationReportDocx, createInvestigationReportPdf } from './services/workbench/investigationReport.js'
 import { createSpecialGasReviewService } from './domains/specialGas/validation/reviewService.js'
 import { createSpecialGasValidationRunner } from './domains/specialGas/validation/runValidation.js'
 
@@ -285,10 +285,18 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload))
 }
 
+function attachmentContentType(filename) {
+  const lower = String(filename || '').toLowerCase()
+  if (lower.endsWith('.pdf')) return 'application/pdf'
+  if (lower.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  return 'application/octet-stream'
+}
+
 function sendAttachment(res, filename, buffer) {
+  const safeName = String(filename || 'download.bin')
   res.writeHead(200, {
-    'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'Content-Disposition': `attachment; filename="safety-scenario-analysis-report.docx"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    'Content-Type': attachmentContentType(safeName),
+    'Content-Disposition': `attachment; filename="${safeName.replace(/[^\x20-\x7E]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
     ...corsHeaders()
   })
   res.end(buffer)
@@ -612,7 +620,9 @@ const apiRouter = buildApiRouter({
   updateAccident,
   deleteAccident,
   accidentCuration,
+  createInvestigationReport,
   createInvestigationReportDocx,
+  createInvestigationReportPdf,
   getAllRiskPoints,
   getDatasetSignature,
   getCaseLibrarySignature: getDatasetSignature,

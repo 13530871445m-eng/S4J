@@ -75,7 +75,7 @@ export function registerWriteTools(registry, deps) {
   registry.register({
     name: 'report_generate',
     version: '1.0.0',
-    description: '为指定事故生成六段式调查分析报告（DOCX）。PDF 尚未启用。需人工确认。',
+    description: '为指定事故生成六段式调查分析报告，支持 DOCX 或 PDF。需人工确认。',
     inputSchema: {
       type: 'object',
       properties: {

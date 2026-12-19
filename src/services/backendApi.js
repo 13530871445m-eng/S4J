@@ -59,11 +59,11 @@ export async function saveAccidentFiveWhy(id, steps) {
   })
 }
 
-export async function downloadInvestigationReport(id) {
+export async function downloadInvestigationReport(id, format = 'docx') {
   const { apiBlob } = await import('./apiClient.js')
   return apiBlob(`/accidents/${encodeURIComponent(id)}/investigation-report`, {
     method: 'POST',
-    body: JSON.stringify({})
+    body: JSON.stringify({ format })
   })
 }
 

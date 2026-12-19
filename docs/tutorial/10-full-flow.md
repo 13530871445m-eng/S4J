@@ -226,6 +226,7 @@ if (qualifiedModel && typeof options.runBnRanking === 'function') {
 | 后果预测 | `WorkbenchResultDrawer`（prediction） | `consequencePredictionEngine.js` | 可选（SBERT 检索） | 经验占比 / Wilson 区间 / 典型案例 |
 | 发生可能性 | `WorkbenchResultDrawer`（prediction 页） | `occurrenceRiskEngine.js` | 无 | `disabled` + 缺失项 |
 | 导出报告 | `WorkbenchPage.exportReport` | `POST /api/workbench/report/docx` → `reportExport.js` | 无 | `.docx` 文件 |
+| 调查报告 | `AccidentCurationPanel` | `POST /api/accidents/:id/investigation-report` → `investigationReport.js` | 无 | `.docx` 或 `.pdf` |
 | 风险趋势 | 无界面入口 | `POST /api/trend/forecast` | `trend_service.py` | 暂无渲染位置 |
 | GNN 训练 | `AdvancedToolsWorkspace` → `GnnTrainingPanel` | `POST /api/gnn/train` → `applicationRuntime.startGnnTraining` | `gnn_train_bridge.py` | GNN 管理面板 |
 | AI 配置 | `AiSettingsPanel` → `aiSettings` | `GET/PUT /api/ai/config` | 无（外部 LLM） | 配置保存结果 |

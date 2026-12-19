@@ -49,7 +49,9 @@ export default function register(router, {
   clearWorkspaceData,
   scheduleAnalysisWarmup,
   accidentCuration,
+  createInvestigationReport,
   createInvestigationReportDocx,
+  createInvestigationReportPdf,
   audit
 }) {
   router.get('/api/accidents', (req, res, url) => {
@@ -266,23 +268,50 @@ export default function register(router, {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
       return
     }
-    if (typeof createInvestigationReportDocx !== 'function' || typeof sendAttachment !== 'function') {
+    if (typeof sendAttachment !== 'function') {
       sendJson(res, 503, { message: '调查报告导出服务不可用。' })
       return
     }
-    const buffer = await createInvestigationReportDocx({
+    const body = await readJsonBody(req)
+    const format = String(body?.format || url.searchParams.get('format') || 'docx').trim().toLowerCase()
+    if (format !== 'docx' && format !== 'pdf') {
+      sendJson(res, 400, { message: '调查报告仅支持 docx 或 pdf。' })
+      return
+    }
+    const payload = {
       accident,
       measures: accidentCuration?.listMeasures(params.id) || [],
       fiveWhy: accidentCuration?.getFiveWhy(params.id) || { steps: [] },
       sessions: accidentCuration?.listSessions(params.id) || []
-    })
+    }
+    let buffer
+    try {
+      if (typeof createInvestigationReport === 'function') {
+        buffer = await createInvestigationReport(payload, format)
+      } else if (format === 'pdf') {
+        if (typeof createInvestigationReportPdf !== 'function') {
+          sendJson(res, 503, { message: '调查报告 PDF 导出服务不可用。' })
+          return
+        }
+        buffer = await createInvestigationReportPdf(payload)
+      } else {
+        if (typeof createInvestigationReportDocx !== 'function') {
+          sendJson(res, 503, { message: '调查报告导出服务不可用。' })
+          return
+        }
+        buffer = await createInvestigationReportDocx(payload)
+      }
+    } catch (error) {
+      sendJson(res, 503, { message: error.message || '调查报告导出失败。' })
+      return
+    }
     writeAudit(audit, req, {
       action: 'accident.report.investigation',
       targetType: 'accident',
       targetId: params.id,
       outcome: 'success',
-      details: {}
+      details: { format }
     })
-    sendAttachment(res, `S4J_事故调查分析报告_${params.id}.docx`, buffer)
+    sendAttachment(res, `S4J_事故调查分析报告_${params.id}.${format}`, buffer)
   })
 }

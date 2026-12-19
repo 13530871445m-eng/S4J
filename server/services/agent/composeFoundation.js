@@ -192,16 +192,13 @@ export function composeAgentFoundation({
     },
     // Phase 4 受控写操作依赖（仅由 Write 工具在人工确认后调用）
     generateReport: async ({ accidentId, accident, format }, _ctx) => {
-      if (format === 'pdf') {
-        throw new Error('当前仅支持 DOCX 调查报告，PDF 导出尚未启用。')
-      }
-      const { createInvestigationReportDocx } = await import('../workbench/investigationReport.js')
-      return createInvestigationReportDocx({
+      const { createInvestigationReport } = await import('../workbench/investigationReport.js')
+      return createInvestigationReport({
         accident,
         measures: accidentCuration?.listMeasures(accidentId) || [],
         fiveWhy: accidentCuration?.getFiveWhy(accidentId) || { steps: [] },
         sessions: accidentCuration?.listSessions(accidentId) || []
-      })
+      }, format)
     },
     dispatchWorkbench: async ({ action, target, payload }, _ctx) => {
       if (action === 'save_accident') {

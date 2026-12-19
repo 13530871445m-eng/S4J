@@ -4,7 +4,7 @@ import registerAccidents from '../routes/accidents.js'
 import { DatabaseSync } from 'node:sqlite'
 import { initializeAccidentCurationSchema } from '../services/workbench/accidentCurationSchema.js'
 import { createAccidentCurationRepository } from '../services/workbench/accidentCurationRepository.js'
-import { createInvestigationReportDocx } from '../services/workbench/investigationReport.js'
+import { createInvestigationReport, createInvestigationReportDocx, createInvestigationReportPdf } from '../services/workbench/investigationReport.js'
 
 function createHarness() {
   const accidents = new Map([
@@ -33,7 +33,9 @@ function createHarness() {
     deleteAccident: (id) => accidents.delete(String(id)),
     saveAccidents: () => ({ changed: true }),
     accidentCuration,
+    createInvestigationReport,
     createInvestigationReportDocx,
+    createInvestigationReportPdf,
     audit: { write: (entry) => audits.push(entry) }
   })
   return { router, responses, attachments, audits, accidents, accidentCuration, db }
@@ -79,6 +81,16 @@ describe('accident curation routes', () => {
     expect(attachments).toHaveLength(1)
     expect(attachments[0].filename).toContain('S4J_事故调查分析报告_28.docx')
     expect(attachments[0].buffer.byteLength).toBeGreaterThan(1000)
+    db.close()
+  })
+
+  it('exports an investigation report as a pdf attachment', async () => {
+    const { router, attachments, audits, db } = createHarness()
+    await invoke(router, 'POST', '/api/accidents/28/investigation-report', { format: 'pdf' })
+    expect(attachments).toHaveLength(1)
+    expect(attachments[0].filename).toContain('S4J_事故调查分析报告_28.pdf')
+    expect(attachments[0].buffer.subarray(0, 4).toString()).toBe('%PDF')
+    expect(audits.some((entry) => entry.action === 'accident.report.investigation' && entry.details.format === 'pdf')).toBe(true)
     db.close()
   })
 })
