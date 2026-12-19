@@ -84,7 +84,7 @@ function imported(count) { emit('imported', count); closeTool() }
       </header>
       <article v-if="activeTool === 'system'" class="system-boundary">
         <h2>第一阶段运行边界</h2>
-        <p>当前使用明确标识的仿真遥测；真实 MQTT、HTTP、数据库和文件回放接口已预留，尚未连接现场设备。</p>
+        <p>当前默认使用明确标识的仿真遥测。OPC UA、Modbus、MQTT 适配器已实现，但只有配置了现场端点后才会连接；未配置时保持断开，不会把仿真值写成现场观测。</p>
       </article>
       <component
         :is="activeComponent"

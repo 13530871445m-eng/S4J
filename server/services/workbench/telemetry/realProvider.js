@@ -15,7 +15,10 @@ export function createRealTelemetryProvider(options = {}) {
           providerId,
           available: false,
           sourceType: TELEMETRY_SOURCE_TYPE.REAL,
-          transports: ['mqtt', 'http', 'database', 'file-replay']
+          configured: false,
+          connected: false,
+          transports: ['mqtt', 'modbus', 'opcua'],
+          limitations: ['未配置 S4J_TELEMETRY_TRANSPORT 与 S4J_TELEMETRY_ENDPOINT，真实适配器保持断开。']
         }
       }
       const capabilities = typeof adapter.getCapabilities === 'function'

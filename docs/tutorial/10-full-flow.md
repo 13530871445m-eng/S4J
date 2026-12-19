@@ -162,6 +162,7 @@ if (qualifiedModel && typeof options.runBnRanking === 'function') {
   → refreshSnapshot({ sourceType: 'simulation', scenarioId: 'normal', tick: 0 })
       → GET /api/workbench/telemetry/snapshot?...
       → simulationProvider 生成三个测点的固定种子数据
+      → 真实 OPC UA / Modbus / MQTT 仅在配置端点后连接，默认保持断开
       → warningEngine 评估阈值事件/数据质量事件
       → 返回 { snapshot, warnings, transitions, limitations }
 

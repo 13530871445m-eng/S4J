@@ -16,6 +16,7 @@ import { getWorkbenchTrustRuntime } from '../services/workbench/trustRuntime.js'
 import { hasPermission } from '../auth/permissions.js'
 import { createRealTelemetryProvider } from '../services/workbench/telemetry/realProvider.js'
 import { createSimulationProvider } from '../services/workbench/telemetry/simulationProvider.js'
+import { createConfiguredTelemetryAdapter } from '../services/workbench/telemetry/adapters/configuredAdapter.js'
 import { evaluateWarningEvents } from '../services/workbench/warningEngine.js'
 import {
   acknowledgeWarning,
@@ -73,7 +74,9 @@ export default function registerWorkbench(router, ctx) {
 
   const providers = {
     simulation: telemetryProviders.simulation || telemetryProvider || createSimulationProvider(),
-    real: telemetryProviders.real || createRealTelemetryProvider(),
+    real: telemetryProviders.real || createRealTelemetryProvider({
+      adapter: telemetryProviders.realAdapter || createConfiguredTelemetryAdapter()
+    }),
     replay: telemetryProviders.replay || null
   }
   const memorySnapshots = []

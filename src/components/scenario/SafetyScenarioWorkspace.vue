@@ -78,7 +78,7 @@
             </button>
             <button type="button" :disabled="!selectedScenario" @click="resetWarning">重置演练</button>
           </div>
-          <p class="simulation-notice">当前为可复现仿真数据，未连接现场设备；真实 MQTT、HTTP、数据库和文件回放接口仅作预留。</p>
+          <p class="simulation-notice">当前为可复现仿真数据。OPC UA、Modbus、MQTT 适配器仅在配置现场端点后连接，未配置时保持断开。</p>
         </template>
 
         <template v-else>
