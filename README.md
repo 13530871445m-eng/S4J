@@ -45,7 +45,7 @@ npm run dev
 npm.cmd run auth:create-admin
 ```
 
-支持的运行环境变量：`S4J_DB_PATH`、`S4J_PYTHON_PATH`、`S4J_BACKEND_PORT`、`VITE_BACKEND_URL`、`OPENAI_API_KEY`、`OPENAI_MODEL`、`S4J_MASTER_KEY`。复制 `.env.example` 后只在本机填写，不要把 `.env` 或密钥提交到仓库。
+支持的运行环境变量：`S4J_DB_PATH`、`S4J_PYTHON_PATH`、`S4J_BACKEND_PORT`、`S4J_HOST`、`S4J_LOCAL_MODE`、`VITE_BACKEND_URL`、`OPENAI_API_KEY`、`OPENAI_MODEL`、`S4J_MASTER_KEY`、`S4J_TELEMETRY_TRANSPORT`、`S4J_TELEMETRY_ENDPOINT`。后端默认只绑定 `127.0.0.1`。`S4J_DB_PATH` 不能指向事故快照、`.env` 或 `public/data/`。现场遥测只有同时配置传输协议和端点后才会连接。复制 `.env.example` 后只在本机填写，不要把 `.env` 或密钥提交到仓库。写库验证请把 `S4J_DB_PATH` 指到独立测试库。
 
 ## 数据边界
 

@@ -392,12 +392,10 @@ const penetrationProbability = normalizedThreatProbability == null
 
 当前工作台没有早期版本的 `EarlyWarningPanel` “monitor”页签。Bow-tie 评估结果的落地方式变为：
 
-- **单点即时预览**：`RiskPointEditor.vue` 右侧预览面板，随表单实时刷新（注意：该组件当前没有被任何视图 import，属于“已实现但未挂载入口”）；
+- **工作台入口**：高级工具 →「风险点与 Bow-tie」挂载 `RiskPointWorkbenchPanel.vue`，列表按 `calculateRiskPoint()` 显示残余风险；
 - **风险点持久化**：`/api/risk-points` 提供 GET / POST / PUT / DELETE；
-- **批量报告**：`src/services/riskControlReport.js` 的 `generateRiskControlReport()` 仍可按残余风险颜色分组生成 Word 表格；
-- **统一分析视图**：风险点与事故的关联分析可作为扩展接入 `WorkbenchResultDrawer`，当前主流程未内置独立清单页签。
-
-如果后续要恢复“全厂风险管控清单”，推荐的数据流是：`fetchRiskPoints()` → 对每条风险点调用 `calculateRiskPoint()` → 按 `residualRiskValue` 降序 → `downloadRiskControlReport()`。
+- **批量报告**：面板上的「导出管控清单」调用 `downloadRiskControlReport()`，按残余风险颜色分组生成 Word 表格；
+- **统一分析视图**：风险点与事故的关联分析仍可作为扩展接入 `WorkbenchResultDrawer`。早期 `RiskPointEditor.vue` 保留在代码库中，当前工作台入口是风险点面板。
 
 ---
 

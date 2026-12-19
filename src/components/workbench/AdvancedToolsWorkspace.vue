@@ -5,7 +5,6 @@ import { useAccount } from '@/stores/account'
 const emit = defineEmits(['imported', 'open-accident'])
 const DataImportPanel = defineAsyncComponent(() => import('./DataImportPanel.vue'))
 const AiSettingsPanel = defineAsyncComponent(() => import('@/components/AiSettingsPanel.vue'))
-// 默认工具列表不展示 GNN。组件保留，避免删掉尚未迁出的训练面板。
 const GnnTrainingPanel = defineAsyncComponent(() => import('@/components/GnnTrainingPanel.vue'))
 const AlgorithmValidationPanel = defineAsyncComponent(() => import('@/components/AlgorithmValidationPanel.vue'))
 const ValidationReviewWorkspace = defineAsyncComponent(() => import('@/components/validation/ValidationReviewWorkspace.vue'))
@@ -26,7 +25,8 @@ const toolGroups = computed(() => [
       account.hasPermission('data.import') && { key: 'risk-points', title: '风险点与 Bow-tie', description: '维护风险点、威胁和预防屏障。', status: '管控清单' },
       account.hasPermission('validation.annotate') && { key: 'validation-review', title: '验证复核', description: '对照事故原文和两轮盲标结果，保存不可修改的人工裁决。', status: '人工裁决' },
       account.hasPermission('validation.annotate') && { key: 'special-gas-validation', title: '特气专业复核', description: '复核特气双轮盲标结果，不显示未复核的算法答案。', status: '盲标对照' },
-      account.hasPermission('validation.read') && { key: 'validation', title: '算法与来源', description: '查看模型版本、发布状态和可核验来源。', status: '只读核验' }
+      account.hasPermission('validation.read') && { key: 'validation', title: '算法与来源', description: '查看模型版本、发布状态和可核验来源。', status: '只读核验' },
+      account.hasPermission('model.manage') && { key: 'gnn', title: 'GNN 管理', description: '查看训练依赖和在线推理是否可用。没有本机模型时，相似检索保持原因重叠。', status: '研究状态' }
     ].filter(Boolean)
   },
   {

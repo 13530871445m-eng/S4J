@@ -13,7 +13,7 @@
 3. 判断这类事故可能造成什么后果，并检查监测页面有没有异常；
 4. 复核几个风险点的 Bow-tie 左侧评估，看看预防屏障够不够牢。
 
-需要先说明：**第 4 件事在当前界面里没有独立入口**。`RiskPointEditor.vue` 和报告生成模块都在代码库里，但没有挂到主导航上。老张这一站会用"组件能力"的方式验证，而不是假装界面上有一个"风险管控清单"页面。
+第 4 件事走高级工具里的「风险点与 Bow-tie」。该入口维护风险点、威胁和预防屏障，并按 Bow-tie 左侧模型计算残余风险，可导出管控清单。早期的 `RiskPointEditor.vue` 仍保留在代码库中，当前工作台使用的是 `RiskPointWorkbenchPanel.vue`。
 
 ---
 
@@ -178,19 +178,18 @@ if (qualifiedModel && typeof options.runBnRanking === 'function') {
 
 老张注意到面板上有一行字："当前为固定种子仿真数据，不代表现场观测或实时设备状态。" 他知道这是演示链路，不会把它当成真实工厂读数。
 
-### 第五站：Bow-tie 风险点 —— 当前是"可运行的能力"，不是"现成的页面"
+### 第五站：Bow-tie 风险点
 
 ```
-老张想复核风险点，但主导航里没有"风险管控清单"
-  → 代码库中仍保留：
-    - RiskPointEditor.vue（表单 + Bow-tie 左侧实时预览）
-    - /api/risk-points（GET/POST/PUT/DELETE）
-    - riskControlReport.js（按残余风险颜色分组生成 Word）
-  → 但 RiskPointEditor.vue 当前没有被任何视图 import
-  → 因此正确说法是："能力已实现，尚未挂载入口"
+老张点击左侧导航「分析 → 高级工具 → 风险点与 Bow-tie」
+  → RiskPointWorkbenchPanel.vue 挂载
+  → fetchRiskPoints() 读取 /api/risk-points
+  → 对每条记录调用 calculateRiskPoint()，列出残余风险等级和数值
+  → 可新增、编辑、删除风险点
+  → 导出管控清单走 downloadRiskControlReport()
 ```
 
-如果要把这条链路接回来，最小改动是：在一个新的风险点页面里挂载 `RiskPointEditor`，列表数据走 `fetchRiskPoints()`，对每条记录调用 `calculateRiskPoint()` / `calculateBowtieLeftModel()`，导出走 `downloadRiskControlReport()`。本章不把这条"待接入"链路写成用户已经能点到的功能。
+这里的残余风险来自 Bow-tie 左侧模型，不是事故发生概率。没有威胁或屏障时，界面按模型回退规则计算，不会编造一条威胁链。
 
 ### 第六站：AI 配置 —— 可选增强
 
@@ -229,11 +228,11 @@ if (qualifiedModel && typeof options.runBnRanking === 'function') {
 | 发生可能性 | `WorkbenchResultDrawer`（prediction 页） | `occurrenceRiskEngine.js` | 无 | 缺数据时 `disabled`；齐备时给出未校准泊松估计 |
 | 导出报告 | `WorkbenchPage.exportReport` | `POST /api/workbench/report/docx` → `reportExport.js` | 无 | `.docx` 文件 |
 | 调查报告 | `AccidentCurationPanel` | `POST /api/accidents/:id/investigation-report` → `investigationReport.js` | 无 | `.docx` 或 `.pdf` |
-| 风险趋势 | 无界面入口 | `POST /api/trend/forecast` | `trend_service.py` | 暂无渲染位置 |
-| GNN 训练 | `AdvancedToolsWorkspace` → `GnnTrainingPanel` | `POST /api/gnn/train` → `applicationRuntime.startGnnTraining` | `gnn_train_bridge.py` | GNN 管理面板 |
+| 风险趋势 | `RiskCockpitPanel` 年度趋势区 | `POST /api/trend/forecast` | `trend_service.py` | 未来 3 年事故起数外推 |
+| GNN 训练 | `AdvancedToolsWorkspace` → `GnnTrainingPanel` | `POST /api/gnn/train` → `applicationRuntime.startGnnTraining` | `gnn_train_bridge.py` | GNN 管理面板；无本机模型时标明未部署 |
 | AI 配置 | `AiSettingsPanel` → `aiSettings` | `GET/PUT /api/ai/config` | 无（外部 LLM） | 配置保存结果 |
-| 风险点编辑 | `RiskPointEditor.vue`（未挂载） | `/api/risk-points` | 无 | 组件预览 |
-| 风险控制报告 | `riskControlReport.js`（未挂载） | 无 | 无 | `.docx` 文件 |
+| 风险点编辑 | `AdvancedToolsWorkspace` → `RiskPointWorkbenchPanel` | `/api/risk-points` | 无 | 残余风险列表 / 编辑表单 |
+| 风险控制报告 | `RiskPointWorkbenchPanel` → `downloadRiskControlReport` | 无 | 无 | `.docx` 文件 |
 
 ---
 
@@ -283,12 +282,10 @@ async function exportReport() {
 1. **本地降级包不能导出**。`bundle.meta.source === 'local-fallback'` 时函数直接返回，避免把降级结果做成正式报告。
 2. **报告绑定数据签名和算法版本**。请求里带 `datasetSignature` 和 `algorithmVersion`，避免"用旧数据生成的报告配新结论"。
 
-### 风险控制报告与竞赛评分（模块存在，但未接入）
+### 风险控制报告与竞赛评分
 
-- [`src/services/riskControlReport.js`](../../src/services/riskControlReport.js) 的 `generateRiskControlReport()` / `downloadRiskControlReport()` 能按残余风险颜色分组生成 Word 表格，但当前没有组件调用。
-- [`src/services/demoWorkflow.js`](../../src/services/demoWorkflow.js) 提供 `buildRiskDimensions`、`rankAccidentsByRisk`、`buildIntegratedRiskAssessment` 等离线分析函数，目前只有单元测试在调用，没有接入界面。
-
-这两块可以看作"已经写好的工具箱"，而不是"用户已经能点到的功能"。如果要在答辩或演示中展示，需要先接入一个页面或脚本入口，并说明它们是离线/研究用途。
+- [`src/services/riskControlReport.js`](../../src/services/riskControlReport.js) 的 `generateRiskControlReport()` / `downloadRiskControlReport()` 已接到「风险点与 Bow-tie」面板，按残余风险颜色分组生成 Word 表格。
+- [`src/services/demoWorkflow.js`](../../src/services/demoWorkflow.js) 提供 `buildRiskDimensions`、`rankAccidentsByRisk`、`buildIntegratedRiskAssessment` 等离线分析函数，目前只有单元测试在调用，没有接入界面。演示工作流仍是离线/研究用途。
 
 ---
 
@@ -301,7 +298,7 @@ async function exportReport() {
 - **前端（Vue + S4j 组件）** 是大堂——导航、气泡图、事故列表、结果抽屉，负责把"菜"端到你面前。
 - **Node 后端** 是传菜员兼账房——接单、调度分析任务、缓存结果、校验权限、登记证据，手里的小账本（SQLite）记着事故档案、模型版本和操作审计。
 - **Python 算法引擎** 是后厨团队——pgmpy 做精确概率，SBERT 做语义检索，statsmodels 做趋势，PyG 做图训练。它们不在时，餐厅仍能开张，只是菜单会变短。
-- **监测 Provider** 是门口的仪表——当前摆的是"仿真仪表"，读数可复现但不代表现场；真实仪表接口已经预留。
+- **监测 Provider** 是门口的仪表——当前摆的是"仿真仪表"，读数可复现但不代表现场。OPC UA / Modbus / MQTT 客户端已经实现，未配置端点时保持断开。
 - **LLM** 是外聘的文案顾问——能帮你把结论写得更顺，但不参与核心计算，请不到也不影响开饭。
 
 **你不需要懂每一行代码。** 你只需要知道：点开一起事故，系统会先给出基础分析包，再异步做深度校验；溯源的排序分不是事故概率；后果预测是历史经验分布；监测页面当前是仿真数据；AI 是可选增强。

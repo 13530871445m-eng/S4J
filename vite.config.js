@@ -12,7 +12,7 @@ export default defineConfig({
       // .venv_runtime 是 Python 虚拟环境（约 4.7 万个文件），chokidar 递归扫描会占满
       // libuv 线程池，导致 dev server 接受连接却迟迟不返回 index.html。
       // _runtime 下是运行日志，被监听会因日志追加触发无意义的整页刷新。
-      ignored: ['**/.venv_runtime/**', '**/_runtime/**', '**/.opencode/**']
+      ignored: ['**/.venv_runtime/**', '**/_runtime/**', '**/.opencode/**', '**/server/assets/**', '**/*.otf', '**/*.ttf']
     },
     proxy: {
       '/api': {
