@@ -77,7 +77,7 @@ function pct(value) {
 }
 .trust-header h3 {
   margin: 0;
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
   font-weight: 700;
   color: var(--s4j-text-primary);
 }
@@ -85,7 +85,7 @@ function pct(value) {
   padding: 2px 10px;
   border: 1px solid;
   border-radius: 999px;
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   font-weight: 600;
 }
 .level-low {
@@ -120,7 +120,7 @@ function pct(value) {
   justify-content: space-between;
   padding: 4px 0;
   border-bottom: 1px solid var(--s4j-border);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
 }
 .trust-row:last-child {
   border-bottom: none;
@@ -137,9 +137,9 @@ function pct(value) {
   margin: 0;
   padding: 6px 10px;
   border: 1px solid color-mix(in srgb, var(--risk-medium) 40%, transparent);
-  border-radius: 6px;
+  border-radius: var(--s4j-radius-control);
   background: color-mix(in srgb, var(--risk-medium) 10%, transparent);
   color: var(--risk-medium);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
 }
 </style>

@@ -1,9 +1,21 @@
 // @vitest-environment happy-dom
 
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import RiskCockpitPanel from '../RiskCockpitPanel.vue'
+
+vi.mock('@/services/backendApi.js', () => ({
+  fetchTrendForecast: vi.fn(async () => ({
+    status: 'ok',
+    trend_method: 'holt_winters',
+    projections: [
+      { year: '2025', count: 118 },
+      { year: '2026', count: 121 },
+      { year: '2027', count: 119 }
+    ]
+  }))
+}))
 
 const summaryFixture = {
   sampleCount: 516,
@@ -93,5 +105,36 @@ describe('RiskCockpitPanel', () => {
 
     await wrapper.get('[data-accident-id="1"]').trigger('click')
     expect(wrapper.emitted('select-accident').at(-1)).toEqual(['1'])
+  })
+
+  it('describes a selected year with the filters the header actually has', async () => {
+    const wrapper = mount(RiskCockpitPanel, {
+      props: { summary: summaryFixture, groups: [], loading: false, error: null }
+    })
+    await wrapper.get('.trend-bar').trigger('click')
+    expect(wrapper.text()).toContain('已选中 2024 年 · 120 起事故')
+    expect(wrapper.text()).toContain('设备关键词和风险等级')
+    expect(wrapper.text()).not.toContain('时间筛选')
+  })
+
+  it('extrapolates yearly counts without calling the result an occurrence probability', async () => {
+    const wrapper = mount(RiskCockpitPanel, {
+      props: {
+        summary: {
+          ...summaryFixture,
+          yearlyTrend: [
+            { year: 2023, count: 110, averageRiskScore: 60 },
+            { year: 2024, count: 120, averageRiskScore: 66 }
+          ]
+        },
+        groups: [],
+        loading: false,
+        error: null
+      }
+    })
+    await wrapper.get('.trend-forecast button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('历史计数外推，不是发生概率')
+    expect(wrapper.text()).toContain('2025 年 118 起')
   })
 })

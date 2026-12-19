@@ -300,7 +300,7 @@ function formatProbability(value) {
 
 .dag-header h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--s4j-text-lg);
   color: var(--s4j-text-primary);
 }
 
@@ -309,7 +309,7 @@ function formatProbability(value) {
   align-items: center;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   font-weight: 600;
   letter-spacing: 0.3px;
   line-height: 1.4;
@@ -408,7 +408,7 @@ function formatProbability(value) {
 
 .node-detail h4 {
   margin: 0 0 var(--s4j-space-2);
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
   color: var(--s4j-text-primary);
   word-break: break-all;
 }

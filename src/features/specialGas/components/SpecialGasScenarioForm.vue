@@ -39,9 +39,9 @@ function numberInput(path) { return (event) => update(path, Number(event.target.
 <style scoped>
 .special-gas-form { display: grid; gap: 12px; }
 .field { display: grid; gap: 5px; }
-label { color: var(--s4j-text-secondary); font-size: 14px; }
-input,select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--s4j-border); border-radius: 8px; color: var(--s4j-text-primary); background: var(--s4j-surface-overlay); font-size: 16px; }
+label { color: var(--s4j-text-secondary); font-size:var(--s4j-text-md); }
+input,select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); color: var(--s4j-text-primary); background: var(--s4j-surface-overlay); font-size: 16px; }
 .unit-input { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; }
-.unit-input span { color: var(--s4j-accent-soft); font-size: 13px; white-space: nowrap; }
+.unit-input span { color: var(--s4j-accent-soft); font-size:var(--s4j-text-base); white-space: nowrap; }
 </style>
 

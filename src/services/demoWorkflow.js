@@ -331,25 +331,31 @@ export function buildAccimapConfidenceSummary(accident, options = {}) {
   }
 }
 
+function finiteMetric(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
 export function buildPerformanceSummary(metrics = {}) {
-  const accimapAccuracy = metrics.accimap?.accuracy ?? metrics.accimapAccuracy ?? 0.912
-  const highConfidenceRate = metrics.accimap?.highConfidenceRate ?? metrics.highConfidenceRate ?? 0.87
-  const counterfactualError = metrics.counterfactual?.leaveOneOutAverageError
-    ?? metrics.counterfactualError
-    ?? 0.08
+  const accimapAccuracy = finiteMetric(metrics.accimap?.accuracy ?? metrics.accimapAccuracy)
+  const highConfidenceRate = finiteMetric(metrics.accimap?.highConfidenceRate ?? metrics.highConfidenceRate)
+  const counterfactualError = finiteMetric(
+    metrics.counterfactual?.leaveOneOutAverageError ?? metrics.counterfactualError
+  )
 
   return {
     accimapAccuracy,
     highConfidenceRate,
     counterfactualError,
-    accimapAccuracyText: percentText(accimapAccuracy),
-    highConfidenceText: percentText(highConfidenceRate),
-    counterfactualErrorText: `±${percentText(counterfactualError)}`
+    verified: accimapAccuracy != null && highConfidenceRate != null && counterfactualError != null,
+    accimapAccuracyText: accimapAccuracy == null ? '未验证' : percentText(accimapAccuracy),
+    highConfidenceText: highConfidenceRate == null ? '未验证' : percentText(highConfidenceRate),
+    counterfactualErrorText: counterfactualError == null ? '未验证' : `±${percentText(counterfactualError)}`
   }
 }
 
 export function buildSystemSummary(options = {}) {
-  const dataCount = Number.isFinite(Number(options.dataCount)) ? Number(options.dataCount) : 40
+  const dataCount = Number.isFinite(Number(options.dataCount)) ? Number(options.dataCount) : 0
   const backboneLimit = Number.isFinite(Number(options.backboneLimit)) ? Number(options.backboneLimit) : 30
   const validation = buildPerformanceSummary(options.metrics || options.validationSummary || {})
 
@@ -362,7 +368,7 @@ export function buildSystemSummary(options = {}) {
     demoSteps: [
       {
         title: '① 层链构建',
-        description: '导入事故数据，自动映射到 AcciMap 六层致因结构并标注置信度'
+        description: '导入事故数据，按已标注的 AcciMap 编码归入六层致因结构'
       },
       {
         title: '② 层链推理',
@@ -380,11 +386,11 @@ export function buildSystemSummary(options = {}) {
     innovationPoints: [
       {
         title: '层链化系统致因建',
-        description: '将事故记录自动映射到 AcciMap 六层结构，覆盖政府政策、监管、企业管理、技术运营、事故进展和设备环境'
+        description: '读取预标注的 AcciMap 编码，覆盖政府政策、监管、企业管理、技术运营、事故进展和设备环境'
       },
       {
         title: '概率推理与图学习融合',
-        description: '融合 BN 后验、GNN 相似检索和风险画像共同识别关键事故节点，提升排序和溯源的可解释性'
+        description: '在合格模型可用时使用 BN 后验，否则使用 AcciMap 统计关联和混合相似检索识别关键节点'
       },
       {
         title: '反事实干预闭环',
@@ -395,7 +401,7 @@ export function buildSystemSummary(options = {}) {
       {
         label: 'AcciMap映射准确率',
         value: validation.accimapAccuracyText,
-        description: '衡量自动映射原因层级与验证样本的一致程度'
+        description: '仅在完成冻结验证后展示；未验证时显示“未验证”'
       },
       {
         label: '高置信原因占比',

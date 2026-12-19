@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { useDialogA11y } from '@/composables/useDialogA11y.js'
 
 const props = defineProps({
   confirmation: { type: Object, required: true }
@@ -8,6 +9,15 @@ const props = defineProps({
 const emit = defineEmits(['accept', 'reject'])
 
 const decided = ref(false)
+const dialogRef = ref(null)
+const dialogOpen = ref(true)
+
+useDialogA11y({
+  openRef: dialogOpen,
+  containerRef: dialogRef,
+  onClose: () => reject(),
+  initialFocusSelector: '[data-testid="confirm-reject"]'
+})
 
 const isExpired = computed(() => {
   if (!props.confirmation?.expiresAt) return false
@@ -54,6 +64,7 @@ function reject() {
 
 <template>
   <div
+    ref="dialogRef"
     class="agent-confirmation-dialog"
     role="alertdialog"
     aria-labelledby="confirmation-title"
@@ -115,7 +126,7 @@ function reject() {
   gap: 12px;
   padding: 16px;
   border: 1px solid color-mix(in srgb, var(--risk-medium) 40%, transparent);
-  border-radius: 12px;
+  border-radius: var(--s4j-radius-panel);
   background: color-mix(in srgb, var(--s4j-surface) 90%, transparent);
 }
 .confirmation-header {
@@ -126,7 +137,7 @@ function reject() {
 }
 .confirmation-header h2 {
   margin: 0;
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
   font-weight: 700;
   color: var(--s4j-text-primary);
 }
@@ -134,7 +145,7 @@ function reject() {
   padding: 2px 10px;
   border: 1px solid color-mix(in srgb, var(--risk-extreme) 50%, transparent);
   border-radius: 999px;
-  font-size: 11px;
+  font-size:var(--s4j-text-xs);
   color: var(--risk-high);
   background: color-mix(in srgb, var(--risk-extreme) 12%, transparent);
 }
@@ -145,7 +156,7 @@ function reject() {
 }
 .confirmation-impact {
   margin: 0;
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
   color: var(--s4j-text-primary);
   line-height: 1.5;
 }
@@ -158,7 +169,7 @@ function reject() {
 .meta-row {
   display: flex;
   gap: 8px;
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
 }
 .meta-row dt {
   flex: 0 0 70px;
@@ -174,19 +185,19 @@ function reject() {
   margin: 0;
   padding: 6px 10px;
   border: 1px solid color-mix(in srgb, var(--s4j-accent) 30%, transparent);
-  border-radius: 6px;
+  border-radius: var(--s4j-radius-control);
   background: var(--s4j-accent-bg);
   color: var(--s4j-accent-soft);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
 }
 .confirmation-expired {
   margin: 0;
   padding: 6px 10px;
   border: 1px solid color-mix(in srgb, var(--risk-extreme) 30%, transparent);
-  border-radius: 6px;
+  border-radius: var(--s4j-radius-control);
   background: color-mix(in srgb, var(--risk-extreme) 8%, transparent);
   color: var(--risk-high);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
 }
 .confirmation-actions {
   display: flex;
@@ -194,13 +205,13 @@ function reject() {
   gap: 8px;
 }
 .reject-btn {
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 16px;
   border: 1px solid var(--s4j-border);
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   background: transparent;
   color: var(--s4j-text-secondary);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   cursor: pointer;
 }
 .reject-btn:hover:not(:disabled),
@@ -210,13 +221,13 @@ function reject() {
   outline: none;
 }
 .accept-btn {
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 18px;
   border: 1px solid color-mix(in srgb, var(--s4j-accent) 40%, transparent);
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   background: color-mix(in srgb, var(--s4j-accent) 18%, transparent);
   color: var(--s4j-accent-soft);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   font-weight: 600;
   cursor: pointer;
 }

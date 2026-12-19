@@ -4,6 +4,7 @@ import { useAccount } from '@/stores/account'
 import { useTheme } from '@/composables/useTheme'
 import LoginPage from './components/login_Page.vue'
 import ChangePasswordPanel from './components/auth/ChangePasswordPanel.vue'
+import S4jToastHost from './components/ui/S4jToastHost.vue'
 
 // 阶段 0：应用级初始化主题（同步 <html data-theme>，后续 Header 开关共用同一真源）
 useTheme()
@@ -32,6 +33,7 @@ onUnmounted(() => {
 })
 </script>
 <template>
+  <S4jToastHost />
   <main class="app-shell">
     <UiGalleryPage v-if="showGallery" />
     <section v-else-if="!bootstrapped" class="session-boot" role="status" aria-live="polite">
@@ -71,7 +73,7 @@ onUnmounted(() => {
 .session-boot p {
   margin: 0;
   color: var(--s4j-text-secondary);
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
 }
 
 .session-boot__spinner {

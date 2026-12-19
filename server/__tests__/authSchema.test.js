@@ -31,9 +31,9 @@ describe('authentication schema', () => {
     ]))
     expect(db.prepare('SELECT id FROM roles ORDER BY id').all().map((row) => row.id))
       .toEqual(['admin', 'analyst', 'reviewer', 'viewer'])
-    expect(db.prepare('SELECT permission_key FROM permissions ORDER BY permission_key').all()).toHaveLength(17)
-    expect(db.prepare('SELECT COUNT(*) count FROM role_permissions WHERE role_id = ?').get('admin').count).toBe(17)
-    expect(db.prepare('SELECT COUNT(*) count FROM role_permissions WHERE role_id = ?').get('analyst').count).toBe(9)
+    expect(db.prepare('SELECT permission_key FROM permissions ORDER BY permission_key').all()).toHaveLength(19)
+    expect(db.prepare('SELECT COUNT(*) count FROM role_permissions WHERE role_id = ?').get('admin').count).toBe(19)
+    expect(db.prepare('SELECT COUNT(*) count FROM role_permissions WHERE role_id = ?').get('analyst').count).toBe(11)
     expect(db.prepare('SELECT COUNT(*) count FROM role_permissions WHERE role_id = ?').get('reviewer').count).toBe(8)
     expect(db.prepare('SELECT COUNT(*) count FROM role_permissions WHERE role_id = ?').get('viewer').count).toBe(3)
     expect(db.prepare('SELECT version, name, applied_at FROM schema_migrations').all()).toEqual([

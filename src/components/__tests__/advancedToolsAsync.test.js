@@ -9,6 +9,8 @@ describe('advanced tools async boundary', () => {
       expect(source).toContain(`import('${name.startsWith('Data') ? './' : '@/components/'}${name}')`)
     }
     expect(source).not.toMatch(/^import .*?(visData|xlsx|GnnTrainingPanel|AiSettingsPanel)/m)
+    expect(source).toContain("import('./AccidentCurationQueuePanel.vue')")
+    expect(source).toContain("import('./RiskPointWorkbenchPanel.vue')")
   })
 
   it('keeps the default workbench page free of heavyweight tool imports', () => {

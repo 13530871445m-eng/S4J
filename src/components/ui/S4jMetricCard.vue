@@ -25,8 +25,8 @@ defineProps({
 .s4j-metric-card span,
 .s4j-metric-card small { display: block; }
 /* 数值列：JetBrains Mono + tabular-nums */
-.s4j-metric-card strong { font-family: var(--s4j-font-mono); font-size: 24px; font-weight: var(--s4j-font-weight-bold); color: var(--s4j-text-primary); font-variant-numeric: tabular-nums; }
-.s4j-metric-card span { margin-top: 4px; color: var(--s4j-text-soft); font-size: 13px; }
-.s4j-metric-card small { margin-top: 5px; color: var(--s4j-text-muted); font-size: 11px; }
+.s4j-metric-card strong { font-family: var(--s4j-font-mono); font-size:var(--s4j-text-3xl); font-weight: var(--s4j-font-weight-bold); color: var(--s4j-text-primary); font-variant-numeric: tabular-nums; }
+.s4j-metric-card span { margin-top: 4px; color: var(--s4j-text-soft); font-size:var(--s4j-text-base); }
+.s4j-metric-card small { margin-top: 5px; color: var(--s4j-text-muted); font-size:var(--s4j-text-xs); }
 .s4j-metric-card.accent strong { color: var(--s4j-accent); }
 </style>

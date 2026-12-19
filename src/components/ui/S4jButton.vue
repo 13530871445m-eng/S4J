@@ -20,8 +20,8 @@ defineEmits(['click'])
 </template>
 
 <style scoped>
-.s4j-button { min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:0 14px; border:1px solid var(--s4j-border); border-radius:var(--s4j-radius-control); background:var(--s4j-surface-overlay-strong); color:var(--s4j-text-primary); font-size:14px; font-weight:var(--s4j-font-weight-medium); cursor:pointer; transition:background var(--s4j-duration-fast) var(--s4j-ease-expo), border-color var(--s4j-duration-fast) var(--s4j-ease-expo), transform var(--s4j-duration-fast) var(--s4j-ease-expo); }
-.s4j-button--sm { min-height:36px; padding:0 10px; font-size:13px; }
+.s4j-button { min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:0 14px; border:1px solid var(--s4j-border); border-radius:var(--s4j-radius-control); background:var(--s4j-surface-overlay-strong); color:var(--s4j-text-primary); font-size:var(--s4j-text-md); font-weight:var(--s4j-font-weight-medium); cursor:pointer; transition:background var(--s4j-duration-fast) var(--s4j-ease-expo), border-color var(--s4j-duration-fast) var(--s4j-ease-expo), transform var(--s4j-duration-fast) var(--s4j-ease-expo); }
+.s4j-button--sm { min-height:40px; padding:0 10px; font-size:var(--s4j-text-base); }
 .s4j-button:hover:not(:disabled) { border-color:var(--s4j-border-hover); transform:translateY(-1px); }
 .s4j-button:active:not(:disabled) { transform:translateY(0); }
 .s4j-button:focus-visible { outline:none; box-shadow:var(--s4j-focus-ring); }

@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { resolveThemeColors, onThemeChange } from '@/composables/useThemeColors'
 
 const props = defineProps({
@@ -12,6 +12,15 @@ const containerRef = ref(null)
 const selectedNode = ref(null)
 const loading = ref(false)
 const error = ref('')
+const nodeFilter = ref('all')
+const nodeQuery = ref('')
+const nodeFilters = [
+  { value: 'all', label: '全部' },
+  { value: 'event', label: '事件' },
+  { value: 'direct-cause', label: '直接原因' },
+  { value: 'condition', label: '系统条件' },
+  { value: 'consequence', label: '后果' }
+]
 
 let network = null
 let generation = 0
@@ -32,12 +41,22 @@ function destroyNetwork() {
 }
 
 function graphData() {
-  const limitedNodes = (Array.isArray(props.graph?.nodes) ? props.graph.nodes : []).slice(0, 25)
+  const sourceNodes = Array.isArray(props.graph?.nodes) ? props.graph.nodes : []
+  const sourceEdges = Array.isArray(props.graph?.edges) ? props.graph.edges : []
+  const filteredNodes = nodeFilter.value === 'all'
+    ? sourceNodes
+    : sourceNodes.filter((node) => node.type === nodeFilter.value)
+  const limitedNodes = filteredNodes.slice(0, 25)
   const nodeIds = new Set(limitedNodes.map((node) => String(node.id)))
-  const limitedEdges = (Array.isArray(props.graph?.edges) ? props.graph.edges : [])
+  const limitedEdges = sourceEdges
     .filter((edge) => nodeIds.has(String(edge.from)) && nodeIds.has(String(edge.to)))
     .slice(0, 40)
-  return { limitedNodes, limitedEdges }
+  return {
+    limitedNodes,
+    limitedEdges,
+    totalNodes: Number(props.graph?.sourceNodeCount || sourceNodes.length),
+    totalEdges: Number(props.graph?.sourceEdgeCount || sourceEdges.length)
+  }
 }
 
 function graphSignature({ limitedNodes, limitedEdges } = graphData()) {
@@ -94,7 +113,7 @@ async function createNetwork() {
         : node.type === 'direct-cause'
           ? { background: themeColors.riskHigh, border: themeColors.riskMedium }
           : node.type === 'consequence'
-            ? { background: '#7c3aed', border: '#c4b5fd' }
+            ? { background: themeColors.nodeConsequence, border: themeColors.nodeConsequenceBorder }
             : { background: themeColors.accent, border: themeColors.accentHover },
       font: { color: themeColors.textPrimary, face: 'Microsoft YaHei', size: 13 }
     })))
@@ -137,6 +156,31 @@ async function createNetwork() {
   }
 }
 
+const visibleGraph = computed(() => graphData())
+const graphSummary = computed(() => `单事故因果图，当前显示 ${visibleGraph.value.limitedNodes.length} 个节点、${visibleGraph.value.limitedEdges.length} 条边`)
+const truncated = computed(() => visibleGraph.value.totalNodes > 25 || visibleGraph.value.totalEdges > 40)
+
+function fitView() {
+  network?.fit?.({ animation: false })
+}
+
+function focusNode(node) {
+  if (!node || !network) {
+    selectedNode.value = node || null
+    return
+  }
+  selectedNode.value = node
+  network.selectNodes?.([node.id])
+  network.focus?.(node.id, { animation: false, scale: 1 })
+}
+
+function locateNode() {
+  const term = nodeQuery.value.trim()
+  if (!term) return
+  const match = visibleGraph.value.limitedNodes.find((node) => String(node.label || '').includes(term) || String(node.id) === term)
+  if (match) focusNode(match)
+}
+
 watch(
   [() => props.active, () => graphSignature()],
   () => {
@@ -161,7 +205,21 @@ onUnmounted(destroyNetwork)
 
 <template>
   <div class="causal-graph-shell">
-    <div ref="containerRef" class="causal-graph-canvas" />
+    <div class="graph-toolbar">
+      <button type="button" @click="fitView">适配视口</button>
+      <label>节点类型
+        <select v-model="nodeFilter" aria-label="按节点类型筛选">
+          <option v-for="option in nodeFilters" :key="option.value" :value="option.value">{{ option.label }}</option>
+        </select>
+      </label>
+      <label>节点搜索
+        <input v-model="nodeQuery" type="search" aria-label="节点搜索定位" placeholder="输入节点名称" @keydown.enter.prevent="locateNode" />
+      </label>
+      <button type="button" @click="locateNode">定位</button>
+    </div>
+    <p v-if="truncated" class="graph-truncation" role="status">已按相关性截取前 {{ Math.min(25, visibleGraph.totalNodes) }}/{{ visibleGraph.totalNodes }} 个节点、{{ Math.min(40, visibleGraph.totalEdges) }}/{{ visibleGraph.totalEdges }} 条边</p>
+    <div class="causal-graph-stage">
+    <div ref="containerRef" class="causal-graph-canvas" role="img" :aria-label="graphSummary" />
     <div v-if="loading" class="graph-state">正在按需加载图谱引擎…</div>
     <div v-else-if="error" class="graph-state error">{{ error }}</div>
     <div class="graph-legend" aria-label="因果图图例">
@@ -181,9 +239,18 @@ onUnmounted(destroyNetwork)
         <div><dt>算法版本</dt><dd>{{ selectedNode.algorithmVersion || '—' }}</dd></div>
       </dl>
     </aside>
+    </div>
+    <details class="graph-node-list">
+      <summary>节点文本清单</summary>
+      <ul>
+        <li v-for="node in visibleGraph.limitedNodes" :key="node.id">
+          <button type="button" @click="focusNode(node)">{{ node.label || node.id }}</button>
+        </li>
+      </ul>
+    </details>
   </div>
 </template>
 
 <style scoped>
-.causal-graph-shell { position:relative; width:100%; height:100%; min-height:360px; overflow:hidden; border-radius:12px; background:radial-gradient(circle at 50% 45%,var(--s4j-accent-bg),transparent 46%),var(--s4j-bg); }.causal-graph-canvas { width:100%; height:100%; min-height:360px; }.graph-state { position:absolute; inset:0; display:grid; place-items:center; color:var(--s4j-text-soft); background:color-mix(in srgb, var(--s4j-bg) 60%, transparent); }.graph-state.error { color:var(--risk-high); }.graph-legend { position:absolute; top:12px; left:12px; display:flex; flex-wrap:wrap; gap:8px 12px; max-width:calc(100% - 24px); padding:8px 10px; border:1px solid var(--s4j-border-strong); border-radius:8px; background:color-mix(in srgb, var(--s4j-surface) 92%, transparent); color:var(--s4j-text-primary); font-size:13px; }.graph-legend span { display:flex; align-items:center; gap:5px; }.graph-legend i { width:10px; height:10px; border-radius:50%; background:var(--s4j-accent); }.graph-legend i.event { background:var(--risk-extreme); }.graph-legend i.direct { background:var(--risk-high); }.graph-legend i.consequence { border-radius:2px; background:#7c3aed; }.node-evidence { position:absolute; right:12px; bottom:12px; width:min(360px,calc(100% - 24px)); max-height:calc(100% - 76px); overflow:auto; padding:14px; border:1px solid var(--s4j-border-strong); border-radius:12px; background:color-mix(in srgb, var(--s4j-surface) 96%, transparent); color:var(--s4j-text-primary); box-shadow:var(--s4j-shadow-panel); }.node-evidence strong { display:block; margin-bottom:10px; font-size:14px; }.node-evidence dl { margin:0; }.node-evidence dl>div { display:grid; grid-template-columns:88px 1fr; gap:8px; margin-top:7px; font-size:13px; line-height:1.5; }.node-evidence dt { color:var(--s4j-text-soft); }.node-evidence dd { margin:0; overflow-wrap:anywhere; }
+.causal-graph-shell { position:relative; width:100%; height:100%; min-height:360px; overflow:hidden; border-radius:var(--s4j-radius-panel); background:radial-gradient(circle at 50% 45%,var(--s4j-accent-bg),transparent 46%),var(--s4j-bg); }.causal-graph-canvas { width:100%; height:100%; min-height:360px; }.graph-state { position:absolute; inset:0; display:grid; place-items:center; color:var(--s4j-text-soft); background:color-mix(in srgb, var(--s4j-bg) 60%, transparent); }.graph-state.error { color:var(--risk-high); }.graph-legend { position:absolute; top:12px; left:12px; display:flex; flex-wrap:wrap; gap:8px 12px; max-width:calc(100% - 24px); padding:8px 10px; border:1px solid var(--s4j-border-strong); border-radius:var(--s4j-radius-control); background:color-mix(in srgb, var(--s4j-surface) 92%, transparent); color:var(--s4j-text-primary); font-size:13px; }.graph-legend span { display:flex; align-items:center; gap:5px; }.graph-legend i { width:10px; height:10px; border-radius:50%; background:var(--s4j-accent); }.graph-legend i.event { background:var(--risk-extreme); }.graph-legend i.direct { background:var(--risk-high); }.graph-legend i.consequence { border-radius:2px; background:var(--s4j-node-consequence); }.graph-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px; }.graph-toolbar button,.graph-toolbar select,.graph-toolbar input { min-height:40px; border:1px solid var(--s4j-border); border-radius:var(--s4j-radius-control); background:var(--s4j-surface-overlay-strong); color:var(--s4j-text-primary); }.graph-toolbar label { display:flex; align-items:center; gap:6px; color:var(--s4j-text-secondary); font-size:13px; }.graph-truncation { margin:0 0 8px; color:var(--s4j-text-secondary); font-size:13px; }.graph-node-list { margin-top:8px; color:var(--s4j-text-primary); font-size:13px; }.graph-node-list ul { display:grid; gap:4px; margin:8px 0 0; padding:0; list-style:none; }.graph-node-list button { min-height:40px; width:100%; padding:0 10px; border:1px solid var(--s4j-border); border-radius:var(--s4j-radius-control); background:transparent; color:inherit; text-align:left; cursor:pointer; }.causal-graph-shell { overflow:auto; display:flex; flex-direction:column; }.causal-graph-stage { position:relative; flex:1; min-height:280px; }.node-evidence { position:absolute; right:12px; bottom:12px; width:min(360px,calc(100% - 24px)); max-height:calc(100% - 76px); overflow:auto; padding:14px; border:1px solid var(--s4j-border-strong); border-radius:var(--s4j-radius-panel); background:color-mix(in srgb, var(--s4j-surface) 96%, transparent); color:var(--s4j-text-primary); box-shadow:var(--s4j-shadow-panel); }.node-evidence strong { display:block; margin-bottom:10px; font-size:var(--s4j-text-md); }.node-evidence dl { margin:0; }.node-evidence dl>div { display:grid; grid-template-columns:88px 1fr; gap:8px; margin-top:7px; font-size:13px; line-height:1.5; }.node-evidence dt { color:var(--s4j-text-soft); }.node-evidence dd { margin:0; overflow-wrap:anywhere; }
 </style>

@@ -13,8 +13,11 @@ import S4jEmptyState from '@/components/ui/S4jEmptyState.vue'
 import S4jFormField from '@/components/ui/S4jFormField.vue'
 import S4jDataTable from '@/components/ui/S4jDataTable.vue'
 import S4jDrawer from '@/components/ui/S4jDrawer.vue'
+import S4jConfirmDialog from '@/components/ui/S4jConfirmDialog.vue'
+import { notifySuccess } from '@/services/notify.js'
 
 const drawerOpen = ref(false)
+const confirmOpen = ref(false)
 const loadingButton = ref(false)
 
 function simulateLoading() {
@@ -55,7 +58,7 @@ const COLOR_REFERENCE = [
   ['--s4j-text-soft', '#d6d3cc', '#44423c'],
   ['--s4j-accent', '#e06638', '#c4532a'],
   ['--s4j-accent-hover', '#eb7a4e', '#a8431d'],
-  ['--s4j-accent-soft', '#f4b393', '#e8a885'],
+  ['--s4j-accent-soft', '#f4b393', '#9a3e1a'],
   ['--s4j-accent-contrast', '#1c1b1a', '#ffffff'],
   ['--risk-low', '#639922', '#55851c'],
   ['--risk-medium', '#ef9f27', '#d88a15'],
@@ -170,6 +173,24 @@ watch(theme, () => requestAnimationFrame(readTokenValues))
     </section>
 
     <section class="gallery-section">
+      <h2>S4jToast / S4jConfirmDialog</h2>
+      <div class="row">
+        <S4jButton variant="primary" @click="notifySuccess('报告已开始下载')">显示成功提示</S4jButton>
+        <S4jButton variant="danger" @click="confirmOpen = true">打开确认框</S4jButton>
+      </div>
+      <S4jConfirmDialog
+        :open="confirmOpen"
+        title="删除示例配置"
+        message="将删除配置「主接口」。此操作只用于组件演示。"
+        confirm-text="删除"
+        cancel-text="取消"
+        danger
+        @confirm="confirmOpen = false"
+        @cancel="confirmOpen = false"
+      />
+    </section>
+
+    <section class="gallery-section">
       <h2>S4jStatus</h2>
       <div class="row">
         <S4jStatus tone="success" label="正常" />
@@ -262,11 +283,11 @@ watch(theme, () => requestAnimationFrame(readTokenValues))
 <style scoped>
 .ui-gallery { min-height: 100vh; padding: 28px; color: var(--s4j-text-primary); background: var(--s4j-bg); }
 .ui-gallery__header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 24px; }
-.ui-gallery__header h1 { margin: 4px 0 0; font-size: 24px; }
-.eyebrow { color: var(--s4j-accent-soft); font-size: 12px; letter-spacing: .08em; }
-.back-link { color: var(--s4j-accent-soft); font-size: 14px; text-decoration: none; }
+.ui-gallery__header h1 { margin: 4px 0 0; font-size:var(--s4j-text-3xl); }
+.eyebrow { color: var(--s4j-accent-soft); font-size:var(--s4j-text-sm); letter-spacing: .08em; }
+.back-link { color: var(--s4j-accent-soft); font-size:var(--s4j-text-md); text-decoration: none; }
 .gallery-section { margin-bottom: 26px; padding: 18px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-md); background: var(--s4j-surface-overlay); }
-.gallery-section h2 { margin: 0 0 14px; font-size: 16px; }
+.gallery-section h2 { margin: 0 0 14px; font-size:var(--s4j-text-lg); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .metric-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .panel-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
@@ -275,28 +296,28 @@ watch(theme, () => requestAnimationFrame(readTokenValues))
 .demo-input { min-height: 40px; width: 100%; padding: 0 11px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-sm); background: var(--s4j-surface-overlay-strong); color: var(--s4j-text-primary); }
 .header-actions { display: flex; align-items: center; gap: 14px; }
 .token-group { margin-bottom: 16px; }
-.token-group h3, .gallery-section h3 { margin: 14px 0 8px; font-size: 14px; color: var(--s4j-text-secondary); }
+.token-group h3, .gallery-section h3 { margin: 14px 0 8px; font-size:var(--s4j-text-md); color: var(--s4j-text-secondary); }
 .swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .swatch { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: var(--s4j-surface); }
-.swatch__chip { grid-row: 1 / 3; width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--s4j-border-hover); }
+.swatch__chip { grid-row: 1 / 3; width: 34px; height: 34px; border-radius: var(--s4j-radius-control); border: 1px solid var(--s4j-border-hover); }
 .swatch__chip--inline { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
-.swatch code { font-family: var(--s4j-font-mono); font-size: 11px; color: var(--s4j-text-soft); }
-.swatch small { font-family: var(--s4j-font-mono); font-size: 11px; color: var(--s4j-text-muted); }
-.ref-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.swatch code { font-family: var(--s4j-font-mono); font-size:var(--s4j-text-xs); color: var(--s4j-text-soft); }
+.swatch small { font-family: var(--s4j-font-mono); font-size:var(--s4j-text-xs); color: var(--s4j-text-muted); }
+.ref-table { width: 100%; border-collapse: collapse; font-size:var(--s4j-text-sm); }
 .ref-table th, .ref-table td { padding: 6px 10px; border: 1px solid var(--s4j-border); text-align: left; font-family: var(--s4j-font-mono); }
-.ref-table th { color: var(--s4j-text-secondary); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.ref-table th { color: var(--s4j-text-secondary); text-transform: uppercase; letter-spacing: .08em; font-size:var(--s4j-text-xs); }
 .specimen-stack { display: grid; gap: 8px; margin-bottom: 16px; }
 .font-specimen { display: flex; align-items: baseline; gap: 14px; padding: 6px 10px; border-bottom: 1px solid var(--s4j-border); }
-.font-specimen code { min-width: 130px; font-family: var(--s4j-font-mono); font-size: 11px; color: var(--s4j-text-muted); }
+.font-specimen code { min-width: 130px; font-family: var(--s4j-font-mono); font-size:var(--s4j-text-xs); color: var(--s4j-text-muted); }
 .font-specimen small { color: var(--s4j-text-muted); }
 .specimen-row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 16px; }
 .radius-specimen, .shadow-specimen { display: grid; place-content: center; gap: 4px; min-width: 120px; min-height: 72px; padding: 10px; border: 1px solid var(--s4j-border); background: var(--s4j-surface); text-align: center; }
-.radius-specimen code, .shadow-specimen code { font-family: var(--s4j-font-mono); font-size: 11px; }
+.radius-specimen code, .shadow-specimen code { font-family: var(--s4j-font-mono); font-size:var(--s4j-text-xs); }
 .spacing-row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 16px; }
 .spacing-specimen { display: grid; gap: 4px; justify-items: start; }
 .spacing-bar { height: 14px; background: var(--s4j-accent); border-radius: 2px; }
-.spacing-specimen code { font-family: var(--s4j-font-mono); font-size: 11px; color: var(--s4j-text-muted); }
+.spacing-specimen code { font-family: var(--s4j-font-mono); font-size:var(--s4j-text-xs); color: var(--s4j-text-muted); }
 .mono-demo { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: var(--s4j-surface-muted); }
-.instrument-label { font-family: var(--s4j-font-mono); font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--s4j-instrument-label); padding: 3px 8px; border: 1px solid var(--s4j-border); border-radius: 4px; }
-.mono-nums { font-family: var(--s4j-font-mono); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--s4j-text-soft); }
+.instrument-label { font-family: var(--s4j-font-mono); font-size:var(--s4j-text-xs); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--s4j-instrument-label); padding: 3px 8px; border: 1px solid var(--s4j-border); border-radius: 4px; }
+.mono-nums { font-family: var(--s4j-font-mono); font-variant-numeric: tabular-nums; font-size:var(--s4j-text-base); color: var(--s4j-text-soft); }
 </style>

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Notify } from 'quasar'
 import { useGnnAdminStore } from '@/stores/gnnAdmin.js'
+import { notifyCaught, notifyError, notifySuccess, notifyWarning } from '@/services/notify.js'
 
 const props = defineProps({
   modelValue: {
@@ -49,7 +49,7 @@ async function refreshData() {
   try {
     await store.load()
   } catch (error) {
-    Notify.create({ type: 'negative', message: error.message || '刷新 GNN 状态失败' })
+    notifyError(error.message || '刷新 GNN 状态失败')
   }
 }
 
@@ -57,9 +57,9 @@ async function loadRunDetail(runId) {
   if (!runId) return
   try {
     await store.loadRun(runId)
-    Notify.create({ type: 'positive', message: `已刷新任务 ${runId} 详情` })
+    notifySuccess(`已刷新任务 ${runId} 详情`)
   } catch (error) {
-    Notify.create({ type: 'negative', message: error.message || '获取任务详情失败' })
+    notifyError(error.message || '获取任务详情失败')
   }
 }
 
@@ -71,13 +71,11 @@ async function startTraining() {
       syntheticCount: Number(syntheticCount.value || 0)
     })
 
-    Notify.create({
-      type: result?.status === 'blocked' ? 'warning' : 'positive',
-      message: result?.message || '训练请求已提交'
-    })
+    if (result?.status === 'blocked') notifyWarning(result?.message || '训练请求已阻塞')
+    else notifySuccess(result?.message || '训练请求已提交')
 
   } catch (error) {
-    Notify.create({ type: 'negative', message: error.message || '启动 GNN 训练失败' })
+    notifyError(error.message || '启动 GNN 训练失败')
   } finally {
     starting.value = false
   }
@@ -86,7 +84,7 @@ async function startTraining() {
 function startPolling() {
   stopPolling()
   pollTimer = setInterval(() => {
-    store.loadRuns().catch(() => {})
+    store.loadRuns().catch((error) => notifyCaught(error, '刷新训练任务失败', { dedupeMs: 15000, key: 'gnn-load-runs' }))
   }, 5000)
 }
 
@@ -248,7 +246,7 @@ onBeforeUnmount(() => {
   border: none;
   background: transparent;
   color: inherit;
-  font-size: 24px;
+  font-size:var(--s4j-text-3xl);
   cursor: pointer;
 }
 
@@ -275,7 +273,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   font-weight: 600;
   color: var(--s4j-surface-elevated);
 }
@@ -284,7 +282,7 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 42px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   border: 1px solid var(--s4j-text-soft);
   background: var(--s4j-white);
   color: var(--s4j-surface-elevated);
@@ -296,7 +294,7 @@ onBeforeUnmount(() => {
 
 .section-title {
   margin-bottom: 10px;
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
   font-weight: 700;
   color: var(--s4j-surface-muted);
 }
@@ -304,7 +302,7 @@ onBeforeUnmount(() => {
 .status-card,
 .run-card {
   padding: 14px;
-  border-radius: 14px;
+  border-radius: var(--s4j-radius-panel);
   border: 1px solid var(--s4j-text-soft);
   background: var(--s4j-text-primary);
 }
@@ -333,7 +331,7 @@ onBeforeUnmount(() => {
 .run-badge {
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   font-weight: 700;
 }
 
@@ -355,7 +353,7 @@ onBeforeUnmount(() => {
 
 .run-line,
 .status-line {
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   line-height: 1.6;
   color: var(--s4j-text-secondary);
 }
@@ -374,7 +372,7 @@ onBeforeUnmount(() => {
   color: var(--risk-medium);
   background: var(--risk-medium);
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--s4j-radius-control);
   margin-top: 4px;
 }
 
@@ -386,7 +384,7 @@ onBeforeUnmount(() => {
 .primary-btn {
   min-height: 40px;
   padding: 0 16px;
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   border: 1px solid transparent;
   font-weight: 600;
   cursor: pointer;

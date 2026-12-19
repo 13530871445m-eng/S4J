@@ -81,4 +81,15 @@ describe('S4J UI foundation', () => {
     }
     expect(offenders).toEqual([])
   })
+
+  it('keeps Quasar and its stylesheet out of the application entry', () => {
+    const main = readFileSync(path.join(root, 'src/main.js'), 'utf8')
+    const vite = readFileSync(path.join(root, 'vite.config.js'), 'utf8')
+    const pkg = readFileSync(path.join(root, 'package.json'), 'utf8')
+    expect(main).not.toMatch(/quasar/)
+    expect(vite).not.toMatch(/quasar/)
+    expect(pkg).not.toMatch(/"quasar"|"@quasar\/extras"|"@quasar\/vite-plugin"/)
+    expect(readFileSync(path.join(root, 'src/components/ui/S4jButton.vue'), 'utf8')).toContain('min-height:44px')
+    expect(readFileSync(path.join(root, 'src/components/ui/S4jButton.vue'), 'utf8')).toContain('min-height:40px')
+  })
 })

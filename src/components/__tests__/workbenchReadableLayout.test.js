@@ -66,8 +66,9 @@ describe('workbench readable layout contract', () => {
   it('provides a dedicated monitoring and warning workspace', () => {
     const page = readFileSync('src/views/WorkbenchPage.vue', 'utf8')
     const navigation = readFileSync('src/components/workbench/WorkbenchNavigation.vue', 'utf8')
-    expect(page).toContain("import MonitoringWarningPanel from '@/components/workbench/MonitoringWarningPanel.vue'")
+    expect(page).toContain("import('@/components/workbench/MonitoringWarningPanel.vue')")
     expect(page).toContain('<MonitoringWarningPanel')
+    expect(page).not.toContain("import MonitoringWarningPanel from")
     expect(page).toContain("activeView === 'monitoring'")
     expect(navigation).not.toContain("key: 'monitoring'")
   })

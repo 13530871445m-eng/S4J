@@ -39,7 +39,7 @@ defineProps({
 }
 .timeline-header h3 {
   margin: 0;
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
   font-weight: 700;
   color: var(--s4j-text-primary);
 }
@@ -47,7 +47,7 @@ defineProps({
   padding: 2px 10px;
   border: 1px solid var(--s4j-border);
   border-radius: 999px;
-  font-size: 11px;
+  font-size:var(--s4j-text-xs);
   color: var(--s4j-accent-soft);
 }
 .timeline-list {
@@ -63,8 +63,8 @@ defineProps({
   padding: 16px;
   text-align: center;
   color: var(--s4j-text-secondary);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   border: 1px dashed var(--s4j-border);
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
 }
 </style>

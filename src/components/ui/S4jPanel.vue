@@ -34,10 +34,10 @@ defineProps({
 .s4j-panel--bare { border: 0; border-radius: 0; background: transparent; }
 .s4j-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 14px; border-bottom: 1px solid var(--s4j-border); box-shadow: inset 0 1px 0 var(--s4j-highlight-line); }
 /* 仪表编号标签（§1.4）：等宽大写 11px 字距 0.08em */
-.s4j-panel__instrument-code { flex: 0 0 auto; padding: 2px 7px; border: 1px solid var(--s4j-border); border-radius: 4px; font-family: var(--s4j-font-mono); font-size: 11px; font-weight: var(--s4j-font-weight-medium); letter-spacing: 0.08em; text-transform: uppercase; color: var(--s4j-instrument-label); }
+.s4j-panel__instrument-code { flex: 0 0 auto; padding: 2px 7px; border: 1px solid var(--s4j-border); border-radius: 4px; font-family: var(--s4j-font-mono); font-size:var(--s4j-text-xs); font-weight: var(--s4j-font-weight-medium); letter-spacing: 0.08em; text-transform: uppercase; color: var(--s4j-instrument-label); }
 .s4j-panel__title { display: grid; gap: 3px; min-width: 0; }
-.s4j-panel__eyebrow { color: var(--s4j-accent-soft); font-size: 11px; letter-spacing: 0.04em; }
-.s4j-panel__title strong { font-size: 14px; color: var(--s4j-text-primary); }
+.s4j-panel__eyebrow { color: var(--s4j-accent-soft); font-size:var(--s4j-text-xs); letter-spacing: 0.04em; }
+.s4j-panel__title strong { font-size:var(--s4j-text-md); color: var(--s4j-text-primary); }
 .s4j-panel__tools { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
 .s4j-panel__body { flex: 1; min-height: 0; padding: 14px; }
 .s4j-panel__footer { padding: 11px 14px; border-top: 1px solid var(--s4j-border); background: var(--s4j-surface-overlay); }

@@ -64,7 +64,7 @@ const expiresLabel = computed(() => {
 .agent-artifact-card {
   padding: 10px 12px;
   border: 1px solid var(--s4j-border);
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   background: color-mix(in srgb, var(--s4j-surface) 60%, transparent);
 }
 .artifact-header {
@@ -75,12 +75,12 @@ const expiresLabel = computed(() => {
   margin-bottom: 6px;
 }
 .artifact-kind {
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   font-weight: 600;
   color: var(--s4j-text-primary);
 }
 .artifact-mime {
-  font-size: 11px;
+  font-size:var(--s4j-text-xs);
   color: var(--s4j-text-secondary);
   font-family: var(--s4j-font-mono);
 }
@@ -93,7 +93,7 @@ const expiresLabel = computed(() => {
 .meta-row {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
 }
 .meta-row dt {
   color: var(--s4j-text-secondary);
@@ -111,10 +111,10 @@ const expiresLabel = computed(() => {
   display: inline-block;
   padding: 4px 12px;
   border: 1px solid color-mix(in srgb, var(--s4j-accent) 40%, transparent);
-  border-radius: 6px;
+  border-radius: var(--s4j-radius-control);
   background: var(--s4j-accent-bg);
   color: var(--s4j-accent-soft);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   text-decoration: none;
   cursor: pointer;
 }

@@ -1,4 +1,4 @@
-import { Notify } from 'quasar'
+import { notifyWarning } from '@/services/notify.js'
 import { useAccount } from '@/stores/account'
 
 export function usePermission() {
@@ -8,10 +8,7 @@ export function usePermission() {
     if (account.hasPermission(permissionKey)) {
       return true
     }
-    Notify.create({
-      type: 'warning',
-      message: `当前角色（${account.roleLabel}）无"${featureName}"权限`
-    })
+    notifyWarning(`当前角色（${account.roleLabel}）无"${featureName}"权限`)
     return false
   }
 

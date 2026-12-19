@@ -9,7 +9,7 @@
 想象你走进一家名叫 **S4J** 的餐厅。这家餐厅有点特别——它不是给你做菜的，而是帮你**分析化工事故**的。
 
 - **你（用户）**：坐在大堂里，看着菜单（网页），点点按钮，上传一份事故 Excel 表格，然后等着看分析结果。
-- **大堂服务员（前端）**：穿着 Vue 3 的制服，用 Quasar 装饰的大堂，负责把后厨做好的“菜”（分析结果）漂亮地摆盘端到你面前。大堂里还有很多可视化组件，比如 `vis-network` 负责画图谱，就像服务员在墙上挂了一幅巨大的关系网地图。
+- **大堂服务员（前端）**：穿着 Vue 3 的制服，用自研 S4j 组件装饰的大堂，负责把后厨做好的“菜”（分析结果）漂亮地摆盘端到你面前。大堂里还有很多可视化组件，比如 `vis-network` 负责画图谱，就像服务员在墙上挂了一幅巨大的关系网地图。
 - **传菜员（后端）**：一个叫 Node.js 的小伙子，站在大堂和后厨之间。他不亲自炒菜，但负责接单、把订单递给后厨、再把炒好的菜端出来。他手里还拿着一本小账本（SQLite 数据库），记录着所有事故的档案。
 - **大厨团队（Python 算法引擎）**：藏在后厨的一群数学天才。他们各自擅长不同的菜系：
   - 贝叶斯网络大厨（`bn_service.py`）：擅长根据症状推断病因；
@@ -49,7 +49,7 @@
 |------|------|-------------|
 | **Vue 3** | 前端框架，管理页面和组件 | 餐厅的装修蓝图，决定哪里放桌子、哪里放吧台 |
 | **Vite** | 构建工具和开发服务器 | 快递小哥，把后厨的食材快速送到大堂 |
-| **Quasar** | UI 组件库（按钮、表格、弹窗） | 餐厅的桌椅、餐具、灯光装饰 |
+| **S4j 组件** | 自研按钮、表格、弹窗和设计令牌 | 餐厅的桌椅、餐具、灯光装饰 |
 | **vis-network** | 关系图谱可视化引擎 | 墙上那幅巨大的社交网络地图 |
 | **Pinia** | 状态管理，存当前选中事故、筛选条件等 | 服务员手里的小本本，记录你现在点了什么菜、有什么特殊要求 |
 | **原生 fetch** | 向前端发 HTTP 请求 | 服务员用对讲机喊后厨 |
@@ -59,12 +59,12 @@
 ```javascript
 // src/main.js（节选）
 import { createApp } from 'vue'
-import { Quasar, Notify } from 'quasar'
 import { createPinia } from 'pinia'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import './styles/design-tokens.css'
 import './styles/z-index.css'
-import quasarLang from 'quasar/lang/zh-CN'
+import './styles/dark-theme.css'
+import './styles/light-theme.css'
 import App from './App.vue'
 import { resetMode } from '@shared/config/algorithmConfig.js'
 
@@ -73,10 +73,6 @@ const myApp = createApp(App)
 
 pinia.use(piniaPluginPersistedstate)   // 让部分状态可以持久化到 localStorage
 myApp.use(pinia)
-myApp.use(Quasar, {
-  plugins: { Notify },
-  lang: quasarLang
-})
 
 resetMode()          // 读取本地算法模式配置
 myApp.mount('#app')  // 正式开门营业！
@@ -85,9 +81,8 @@ myApp.mount('#app')  // 正式开门营业！
 逐行解释一下：
 1. `createApp(App)`：创建 Vue 应用实例，相当于把餐厅蓝图展开。
 2. `use(pinia)` + `piniaPluginPersistedstate`：注册状态管理，并允许指定 store 持久化（比如登录态、导航折叠状态）。
-3. `use(Quasar)`：注册 UI 组件库；`lang: quasarLang` 让内置文案显示中文。
-4. `import './styles/design-tokens.css'`：先加载设计令牌，再加载 Quasar 样式和主题补丁，保证配色统一。
-5. `mount('#app')`：把 Vue 应用挂载到 HTML 的 `<div id="app"></div>` 上，页面才真正显示出来。
+3. `import './styles/design-tokens.css'`：先加载设计令牌和主题样式，保证配色统一。
+4. `mount('#app')`：把 Vue 应用挂载到 HTML 的 `<div id="app"></div>` 上，页面才真正显示出来。
 
 ### 后端传菜员的技术装备
 

@@ -2,7 +2,6 @@
 
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { quasar, transformAssetUrls } from '@quasar/vite-plugin'
 import path from 'path'
 
 
@@ -23,15 +22,7 @@ export default defineConfig({
     }
   },
   plugins: [
-    vue({
-      template: { transformAssetUrls }
-    }),
-
-    // @quasar/plugin-vite options list:
-    // https://github.com/quasarframework/quasar/blob/dev/vite-plugin/index.d.ts
-    quasar({
-      sassVariables: 'src/quasar-variables.sass'
-    })
+    vue()
   ],
   css: {
     preprocessorOptions: {
@@ -53,9 +44,6 @@ export default defineConfig({
       output: {
         // 注意：项目未安装 vue-router，切勿加入 manualChunks，否则 Rollup 会报
         // "Could not resolve module vue-router" 使 build 失败。
-        // 注意：不配置 'quasar-vendor'。@quasar/vite-plugin 会把 quasar 导入
-        // 转换为按组件 tree-shaking，'quasar' 包不会作为整体模块进入依赖图，
-        // 配置 'quasar-vendor': ['quasar','@quasar/extras'] 会生成空 chunk 警告。
         // vis-network、xlsx 已通过 dynamic import() 懒加载为独立 async chunk。
         manualChunks: {
           'vue-vendor': ['vue', 'pinia']

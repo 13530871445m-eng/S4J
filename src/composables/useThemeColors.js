@@ -33,7 +33,9 @@ export function resolveThemeColors() {
     nodeBg: readToken('--s4j-surface-elevated', '#353331'),
     nodeBorder: readToken('--s4j-border-hover', 'rgba(245,244,241,0.20)'),
     edge: readToken('--s4j-text-muted', '#8a8781'),
-    label: readToken('--s4j-instrument-label', '#b8b5af')
+    label: readToken('--s4j-instrument-label', '#b8b5af'),
+    nodeConsequence: readToken('--s4j-node-consequence', '#7c3aed'),
+    nodeConsequenceBorder: readToken('--s4j-node-consequence-border', '#c4b5fd')
   }
 }
 

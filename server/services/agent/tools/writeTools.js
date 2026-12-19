@@ -75,7 +75,7 @@ export function registerWriteTools(registry, deps) {
   registry.register({
     name: 'report_generate',
     version: '1.0.0',
-    description: '为指定事故生成六段式分析报告（DOCX）。需人工确认。',
+    description: '为指定事故生成六段式调查分析报告（DOCX）。PDF 尚未启用。需人工确认。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -123,7 +123,7 @@ export function registerWriteTools(registry, deps) {
   registry.register({
     name: 'special_gas_action',
     version: '1.0.0',
-    description: '对特殊气体场景执行受控操作（隔离/放空/紧急切断）。高影响，需人工确认。',
+    description: '记录特殊气体应急建议（隔离/放空/紧急切断），不连接现场控制系统。高影响，需人工确认。',
     inputSchema: {
       type: 'object',
       properties: {

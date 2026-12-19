@@ -189,15 +189,21 @@ function percentText(value) {
   return `${(Number(value) * 100).toFixed(1)}%`
 }
 
+function finiteMetric(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
 function buildPerformanceSummary(metrics = {}) {
-  const accimapAccuracy = metrics.accimap?.accuracy ?? metrics.accimapAccuracy ?? 0.912
-  const highConfidenceRate = metrics.accimap?.highConfidenceRate ?? metrics.highConfidenceRate ?? 0.87
-  const counterfactualError = metrics.counterfactual?.leaveOneOutAverageError ?? metrics.counterfactualError ?? 0.08
+  const accimapAccuracy = finiteMetric(metrics.accimap?.accuracy ?? metrics.accimapAccuracy)
+  const highConfidenceRate = finiteMetric(metrics.accimap?.highConfidenceRate ?? metrics.highConfidenceRate)
+  const counterfactualError = finiteMetric(metrics.counterfactual?.leaveOneOutAverageError ?? metrics.counterfactualError)
   return {
     accimapAccuracy, highConfidenceRate, counterfactualError,
-    accimapAccuracyText: percentText(accimapAccuracy),
-    highConfidenceText: percentText(highConfidenceRate),
-    counterfactualErrorText: `±${percentText(counterfactualError)}`
+    verified: accimapAccuracy != null && highConfidenceRate != null && counterfactualError != null,
+    accimapAccuracyText: accimapAccuracy == null ? '未验证' : percentText(accimapAccuracy),
+    highConfidenceText: highConfidenceRate == null ? '未验证' : percentText(highConfidenceRate),
+    counterfactualErrorText: counterfactualError == null ? '未验证' : `±${percentText(counterfactualError)}`
   }
 }
 

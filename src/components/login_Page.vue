@@ -151,7 +151,7 @@ async function handleLogin() {
   top: 16px;
   right: 16px;
   z-index: 2;
-  min-height: 36px;
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -160,7 +160,7 @@ async function handleLogin() {
   padding: 0 12px;
   background: var(--s4j-surface-overlay-strong);
   color: var(--s4j-text-secondary);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   cursor: pointer;
   white-space: nowrap;
   transition: color var(--s4j-duration-fast) var(--s4j-ease-expo), border-color var(--s4j-duration-fast) var(--s4j-ease-expo);
@@ -190,24 +190,24 @@ async function handleLogin() {
 .gauge-ticks { fill: none; stroke: var(--s4j-accent); stroke-width: 4; stroke-dasharray: 1.5px 11px; opacity: 0.85; }
 .gauge-needle { stroke: var(--s4j-accent); stroke-width: 2.5; stroke-linecap: round; }
 .gauge-pivot { fill: var(--s4j-accent); }
-.brand-wordmark { font-family: var(--s4j-font-mono); font-size: 11px; font-weight: var(--s4j-font-weight-bold); letter-spacing: 0.18em; color: var(--s4j-instrument-label); }
+.brand-wordmark { font-family: var(--s4j-font-mono); font-size:var(--s4j-text-xs); font-weight: var(--s4j-font-weight-bold); letter-spacing: 0.18em; color: var(--s4j-instrument-label); }
 .login-brand h1 { margin: 0; color: var(--s4j-text-primary); font-size: clamp(20px, 4vw, 25px); font-weight: var(--s4j-font-weight-heavy); letter-spacing: -0.01em; line-height: 1.3; }
-.login-brand p { margin: 4px 0 0; color: var(--s4j-text-secondary); font-size: 14px; }
-.login-desc { margin: 18px 0 24px; color: var(--s4j-text-soft); font-size: 14px; line-height: var(--s4j-leading-relaxed); }
+.login-brand p { margin: 4px 0 0; color: var(--s4j-text-secondary); font-size:var(--s4j-text-md); }
+.login-desc { margin: 18px 0 24px; color: var(--s4j-text-soft); font-size:var(--s4j-text-md); line-height: var(--s4j-leading-relaxed); }
 
 .login-form { display: grid; gap: 18px; }
 /* 登录输入：48px 高触控目标（覆盖 S4jFormField 命名空间的默认 40px） */
-.login-form .login-control { min-height: 48px; font-size: 16px; }
+.login-form .login-control { min-height: 48px; font-size:var(--s4j-text-lg); }
 .login-control:disabled { cursor: wait; opacity: 0.76; }
 
-.login-status,.login-error { margin: 0; padding: 12px 14px; border-radius: var(--s4j-radius-card); font-size: 13px; line-height: 1.6; }
+.login-status,.login-error { margin: 0; padding: 12px 14px; border-radius: var(--s4j-radius-card); font-size:var(--s4j-text-base); line-height: 1.6; }
 .login-status { border: 1px solid var(--s4j-border); color: var(--s4j-text-secondary); background: var(--s4j-surface-overlay); }
 .login-error { border: 1px solid color-mix(in srgb, var(--s4j-danger) 50%, transparent); color: var(--risk-high); background: color-mix(in srgb, var(--s4j-danger) 10%, transparent); }
 .login-actions { display: grid; grid-template-columns: 1.45fr 1fr; gap: 10px; }
 
-.login-help { display: grid; gap: 6px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--s4j-border-strong); color: var(--s4j-text-secondary); font-size: 13px; line-height: 1.55; }
+.login-help { display: grid; gap: 6px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--s4j-border-strong); color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); line-height: 1.55; }
 .login-help strong { color: var(--s4j-text-primary); }
-.login-help code { overflow-wrap: anywhere; padding: 8px 10px; border-radius: var(--s4j-radius-control); border: 1px solid var(--s4j-border); color: var(--s4j-accent-soft); background: var(--s4j-surface-muted); font-family: var(--s4j-font-mono); font-size: 12px; }
+.login-help code { overflow-wrap: anywhere; padding: 8px 10px; border-radius: var(--s4j-radius-control); border: 1px solid var(--s4j-border); color: var(--s4j-accent-soft); background: var(--s4j-surface-muted); font-family: var(--s4j-font-mono); font-size:var(--s4j-text-sm); }
 
 .forgot-link {
   margin-top: 16px;
@@ -216,14 +216,14 @@ async function handleLogin() {
   border: 0;
   color: var(--s4j-text-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
   text-decoration: underline;
   cursor: pointer;
 }
 .forgot-link:hover { color: var(--s4j-accent); }
 .forgot-link:focus-visible { outline: none; box-shadow: var(--s4j-focus-ring); border-radius: var(--s4j-radius-control); }
 
-@media (max-width: 520px) {
+@media (max-width: 720px) {
   .login-shell { padding: 12px; }
   .login-card { max-height: calc(100dvh - 24px); }
   .login-actions { grid-template-columns: 1fr; }

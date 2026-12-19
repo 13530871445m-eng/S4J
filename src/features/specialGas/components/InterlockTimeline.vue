@@ -11,6 +11,6 @@ defineProps({ events: { type: Array, default: () => [] } })
 </template>
 
 <style scoped>
-.interlock-timeline { display: grid; gap: 10px; } h3 { margin: 0; font-size: 16px; } ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; } li { display: grid; grid-template-columns: minmax(120px,1fr) 80px minmax(90px,auto); gap: 10px; padding: 10px; border-left: 3px solid var(--s4j-accent-soft); background: var(--s4j-surface-overlay); font-size: 14px; } li span,li em { color: var(--s4j-text-secondary); font-size: 13px; font-style: normal; } .empty { color: var(--s4j-text-secondary); font-size: 14px; }
+.interlock-timeline { display: grid; gap: 10px; } h3 { margin: 0; font-size:var(--s4j-text-lg); } ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; } li { display: grid; grid-template-columns: minmax(120px,1fr) 80px minmax(90px,auto); gap: 10px; padding: 10px; border-left: 3px solid var(--s4j-accent-soft); background: var(--s4j-surface-overlay); font-size:var(--s4j-text-md); } li span,li em { color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); font-style: normal; } .empty { color: var(--s4j-text-secondary); font-size:var(--s4j-text-md); }
 </style>
 

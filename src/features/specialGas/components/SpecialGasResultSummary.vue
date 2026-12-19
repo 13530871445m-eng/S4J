@@ -20,5 +20,5 @@ function statusText(value) { return displayLabel(STATUS_LABELS, value, '未说�
 </template>
 
 <style scoped>
-.result-summary { display: grid; gap: 12px; } h2 { margin: 0; font-size: 18px; } .metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 10px; } .metrics div { display: grid; gap: 5px; padding: 12px; border: 1px solid var(--s4j-border); border-radius: 8px; background: var(--s4j-surface-overlay); } .metrics span { color: var(--s4j-text-secondary); font-size: 13px; } .metrics strong { font-size: 16px; } .status,.boundary { margin: 0; font-size: 14px; } .boundary { color: var(--risk-medium); }
+.result-summary { display: grid; gap: 12px; } h2 { margin: 0; font-size: var(--s4j-text-lg); } .metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 10px; } .metrics div { display: grid; gap: 5px; padding: 12px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: var(--s4j-surface-overlay); } .metrics span { color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); } .metrics strong { font-size:var(--s4j-text-lg); } .status,.boundary { margin: 0; font-size:var(--s4j-text-md); } .boundary { color: var(--risk-medium); }
 </style>

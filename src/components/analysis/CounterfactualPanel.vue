@@ -196,11 +196,11 @@ function probWidth(value) {
 }
 .eyebrow {
   color: var(--s4j-accent-soft);
-  font-size: 11px;
+  font-size:var(--s4j-text-xs);
 }
 .panel-header h3 {
   margin: 3px 0 0;
-  font-size: 16px;
+  font-size:var(--s4j-text-lg);
 }
 .method-tag {
   flex: 0 0 auto;
@@ -209,7 +209,7 @@ function probWidth(value) {
   border-radius: 999px;
   color: var(--s4j-accent-soft);
   background: var(--s4j-accent-bg);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   white-space: nowrap;
 }
 
@@ -227,7 +227,7 @@ function probWidth(value) {
 }
 .control-label {
   color: var(--s4j-text-secondary);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
 }
 .control select,
 .control input {
@@ -281,7 +281,7 @@ function probWidth(value) {
   border-radius: var(--s4j-radius-sm);
   background: color-mix(in srgb, var(--risk-extreme) 12%, transparent);
   color: var(--risk-high);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
 }
 
 .result {
@@ -297,7 +297,7 @@ function probWidth(value) {
 .source-badge {
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   font-weight: 600;
   border: 1px solid transparent;
   white-space: nowrap;
@@ -319,7 +319,7 @@ function probWidth(value) {
 }
 .method-line {
   color: var(--s4j-text-secondary);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
 }
 
 .warning {
@@ -328,7 +328,7 @@ function probWidth(value) {
   border-radius: var(--s4j-radius-sm);
   background: color-mix(in srgb, var(--risk-high) 12%, transparent);
   color: var(--risk-medium);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
 }
 
 .metrics {
@@ -346,11 +346,11 @@ function probWidth(value) {
 }
 .metric-label {
   color: var(--s4j-text-secondary);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
 }
 .metric-value {
   color: var(--s4j-text-primary);
-  font-size: 20px;
+  font-size:var(--s4j-text-2xl);
   font-variant-numeric: tabular-nums;
 }
 .metric-value.positive {
@@ -379,7 +379,7 @@ function probWidth(value) {
   padding-top: var(--s4j-space-2);
   border-top: 1px dashed var(--s4j-border);
   color: var(--s4j-text-muted);
-  font-size: 11px;
+  font-size:var(--s4j-text-xs);
   line-height: 1.6;
 }
 
@@ -387,7 +387,7 @@ function probWidth(value) {
   margin: 0;
   padding: var(--s4j-space-3) 0;
   color: var(--s4j-text-secondary);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   line-height: 1.6;
 }
 

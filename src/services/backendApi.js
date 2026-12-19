@@ -17,6 +17,56 @@ export async function importAccidents(items, sourceName = 'manual-import') {
   })
 }
 
+export async function fetchAccidentDetail(id) {
+  return request(`/accidents/${encodeURIComponent(id)}`)
+}
+
+export async function updateAccident(id, patch) {
+  return request(`/accidents/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(patch)
+  })
+}
+
+export async function deleteAccident(id) {
+  return request(`/accidents/${encodeURIComponent(id)}`, {
+    method: 'DELETE'
+  })
+}
+
+export async function fetchCurationQueue() {
+  return request('/accidents/curation-queue')
+}
+
+export async function saveAccidentMeasure(id, payload) {
+  return request(`/accidents/${encodeURIComponent(id)}/measures`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  })
+}
+
+export async function saveAccidentSession(id, payload) {
+  return request(`/accidents/${encodeURIComponent(id)}/sessions`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  })
+}
+
+export async function saveAccidentFiveWhy(id, steps) {
+  return request(`/accidents/${encodeURIComponent(id)}/five-why`, {
+    method: 'PUT',
+    body: JSON.stringify({ steps })
+  })
+}
+
+export async function downloadInvestigationReport(id) {
+  const { apiBlob } = await import('./apiClient.js')
+  return apiBlob(`/accidents/${encodeURIComponent(id)}/investigation-report`, {
+    method: 'POST',
+    body: JSON.stringify({})
+  })
+}
+
 export async function parseAccidentReport(payload) {
   return request('/reports/parse', {
     method: 'POST',

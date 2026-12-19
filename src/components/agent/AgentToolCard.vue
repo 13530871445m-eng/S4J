@@ -44,7 +44,7 @@ const elapsedLabel = computed(() => {
   list-style: none;
   padding: 10px 12px;
   border: 1px solid var(--s4j-border);
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   background: color-mix(in srgb, var(--s4j-surface) 60%, transparent);
 }
 .tool-header {
@@ -55,7 +55,7 @@ const elapsedLabel = computed(() => {
   margin-bottom: 6px;
 }
 .tool-name {
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   font-weight: 600;
   color: var(--s4j-text-primary);
   overflow: hidden;
@@ -67,7 +67,7 @@ const elapsedLabel = computed(() => {
   padding: 1px 8px;
   border: 1px solid var(--s4j-border);
   border-radius: 999px;
-  font-size: 11px;
+  font-size:var(--s4j-text-xs);
   color: var(--s4j-accent-soft);
 }
 .tool-meta {
@@ -78,7 +78,7 @@ const elapsedLabel = computed(() => {
 .meta-row {
   display: flex;
   gap: 4px;
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
 }
 .meta-row dt {
   color: var(--s4j-text-secondary);
@@ -96,7 +96,7 @@ const elapsedLabel = computed(() => {
   gap: 2px;
 }
 .tool-limitations li {
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   color: var(--risk-medium);
   padding-left: 12px;
   position: relative;
@@ -112,9 +112,9 @@ const elapsedLabel = computed(() => {
   margin: 6px 0 0;
   padding: 4px 8px;
   border: 1px solid color-mix(in srgb, var(--risk-medium) 40%, transparent);
-  border-radius: 6px;
+  border-radius: var(--s4j-radius-control);
   background: color-mix(in srgb, var(--risk-medium) 10%, transparent);
   color: var(--risk-medium);
-  font-size: 11px;
+  font-size:var(--s4j-text-xs);
 }
 </style>

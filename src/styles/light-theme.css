@@ -2,8 +2,7 @@
    S4J 亮色主题补丁（阶段 0 新增 · 阶段 1 扩充）
    - [data-theme="light"] 专属：承载"无法纯靠 token 覆盖"的亮色细节
    - 令牌覆盖在 design-tokens.css 的 [data-theme='light'] 块完成；
-     Quasar .q-* 基础覆盖在 dark-theme.css（token 驱动，双主题通用），
-     本文件只补亮色下需要差异化处理的部分（白底输入、投影、描边加深等）
+     本文件只补亮色下需要差异化处理的部分（白底输入、对比度补偿）
    ========================================================================== */
 
 [data-theme='light'] {
@@ -17,28 +16,6 @@
   ::selection {
     background: var(--s4j-accent-bg);
     color: var(--s4j-text-primary);
-  }
-
-  /* Quasar 输入控件：亮色下白底 + 可见描边 */
-  .q-field--outlined .q-field__control {
-    background: var(--s4j-surface);
-  }
-
-  /* Quasar 浮层：亮色下靠投影抬升 */
-  .q-menu {
-    box-shadow: var(--s4j-shadow-panel);
-  }
-  .q-tooltip {
-    box-shadow: var(--s4j-shadow-card);
-  }
-
-  /* Quasar 主色实底按钮：亮色主色较深，保持对比度白字 */
-  .q-btn.bg-primary {
-    background: var(--s4j-accent);
-    color: var(--s4j-accent-contrast);
-  }
-  .q-btn.bg-primary:hover {
-    background: var(--s4j-accent-hover);
   }
 
   /* dark-panel 类在亮色下的表单细节（类名沿用，取值自动换色） */

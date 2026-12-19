@@ -3,7 +3,7 @@
     <header class="safety-scenario-workspace__header">
       <div>
         <span class="safety-scenario-workspace__eyebrow">案例证据 · 仿真遥测 · 屏障状态</span>
-        <h1 class="safety-scenario-workspace__title">安全场景研判</h1>
+        <h2 class="safety-scenario-workspace__title">安全场景研判</h2>
         <p>按任务完成事故溯源、预警演练与屏障评估，所有结论同时展示证据和适用限制。</p>
       </div>
       <div class="scenario-source-badges" aria-label="安全场景数据状态">
@@ -107,10 +107,7 @@
 
         <template v-if="store.activeMode === 'trace'">
           <CandidateChainList v-if="traceCandidates.length" :candidates="traceCandidates" @open-accident="emit('open-accident', $event)" />
-          <div v-else data-testid="scenario-empty-state" class="scenario-empty-state">
-            <strong>等待事故溯源</strong>
-            <p>选择事故类型并开始溯源后，此处将显示候选链、六层 AcciMap 证据、支持案例和适用限制。</p>
-          </div>
+          <S4jEmptyState v-else data-testid="scenario-empty-state" title="等待事故溯源" description="选择事故类型并开始溯源后，此处将显示候选链、六层 AcciMap 证据、支持案例和适用限制。" />
         </template>
 
         <template v-else-if="store.activeMode === 'warning'">
@@ -123,18 +120,12 @@
             @finished="warningRunning = false"
           />
           <WarningAssessmentResult v-if="store.warningResult" :result="store.warningResult" />
-          <div v-else data-testid="scenario-empty-state" class="scenario-empty-state">
-            <strong>等待仿真演练</strong>
-            <p>选择场景并启动后，此处将显示演练进度、传感器状态、预警结论、证据和限制。</p>
-          </div>
+          <S4jEmptyState v-else data-testid="scenario-empty-state" title="等待仿真演练" description="选择场景并启动后，此处将显示演练进度、传感器状态、预警结论、证据和限制。" />
         </template>
 
         <template v-else>
           <BarrierAssessmentResult v-if="store.barrierResult" :result="store.barrierResult" />
-          <div v-else data-testid="scenario-empty-state" class="scenario-empty-state">
-            <strong>等待屏障评估</strong>
-            <p>选择潜在事故类型并设置屏障状态后，此处将显示健康度、薄弱屏障、防护缺口和数据完整度。</p>
-          </div>
+          <S4jEmptyState v-else data-testid="scenario-empty-state" title="等待屏障评估" description="选择潜在事故类型并设置屏障状态后，此处将显示健康度、薄弱屏障、防护缺口和数据完整度。" />
         </template>
       </section>
     </section>
@@ -149,6 +140,8 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useScenarioAnalysisStore } from '@/stores/scenarioAnalysis.js'
+import { notifyCaught } from '@/services/notify.js'
+import S4jEmptyState from '@/components/ui/S4jEmptyState.vue'
 import BarrierAssessmentForm from './BarrierAssessmentForm.vue'
 import BarrierAssessmentResult from './BarrierAssessmentResult.vue'
 import CandidateChainList from './CandidateChainList.vue'
@@ -191,7 +184,7 @@ const resultStatusText = computed(() => {
 onMounted(() => {
   store.loadCatalog().then(() => {
     if (!selectedScenarioId.value) selectedScenarioId.value = store.catalog.scenarios[0]?.id || ''
-  }).catch(() => {})
+  }).catch((error) => notifyCaught(error, '安全场景目录加载失败'))
 })
 
 watch(selectedScenarioId, () => { warningRunning.value = false })
@@ -199,7 +192,7 @@ watch(selectedScenarioId, () => { warningRunning.value = false })
 function answerTraceQuestion(question, answer) {
   if (!question?.id) return
   store.answerTraceQuestion(question.id, answer)
-  store.evaluateTrace().catch(() => {})
+  store.evaluateTrace().catch((error) => notifyCaught(error, '事故溯源评估失败'))
 }
 
 function startWarning() {
@@ -226,7 +219,7 @@ function handleWarningSnapshot(snapshot) {
     operation: context.operation || '',
     potentialAccidentTypes: [...(context.potentialAccidentTypes || [])]
   }
-  store.evaluateWarning().catch(() => {})
+  store.evaluateWarning().catch((error) => notifyCaught(error, '预警评估失败', { dedupeMs: 8000, key: 'scenario-warning' }))
 }
 
 function resetWarning() {
@@ -251,25 +244,25 @@ function updateBarrierStates(states) {
 <style scoped>
 .safety-scenario-workspace { min-height: 100%; box-sizing: border-box; padding: 16px; overflow: auto; color: var(--s4j-text-primary); background: radial-gradient(circle at 88% 4%, var(--s4j-accent-bg), transparent 30%), var(--s4j-bg); }
 .safety-scenario-workspace__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 10px; }
-.safety-scenario-workspace__eyebrow,.scenario-panel-heading > span,.scenario-result-heading > div > span { color: var(--s4j-accent-hover); font-size: 13px; letter-spacing: .04em; }
-.safety-scenario-workspace__title { margin: 4px 0 5px; font-size: 28px; line-height: 1.25; font-weight: 700; }
-.safety-scenario-workspace__header p { max-width: 720px; margin: 0; color: var(--s4j-text-secondary); font-size: 14px; line-height: 1.6; }
-.scenario-source-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; max-width: 360px; }.scenario-source-badges span { padding: 6px 9px; border: 1px solid var(--s4j-border); border-radius: 999px; background: var(--s4j-surface-overlay); color: var(--s4j-text-soft); font-size: 13px; }
+.safety-scenario-workspace__eyebrow,.scenario-panel-heading > span,.scenario-result-heading > div > span { color: var(--s4j-accent-hover); font-size:var(--s4j-text-base); letter-spacing: .04em; }
+.safety-scenario-workspace__title { margin: 0 0 4px; font-size: var(--s4j-text-lg); line-height: 1.3; font-weight: 700; }
+.safety-scenario-workspace__header p { max-width: 720px; margin: 0; color: var(--s4j-text-secondary); font-size:var(--s4j-text-md); line-height: 1.6; }
+.scenario-source-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; max-width: 360px; }.scenario-source-badges span { padding: 6px 9px; border: 1px solid var(--s4j-border); border-radius: 999px; background: var(--s4j-surface-overlay); color: var(--s4j-text-soft); font-size:var(--s4j-text-base); }
 .scenario-mode-switcher { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 10px; }
-.scenario-mode { min-height: 64px; display: grid; gap: 3px; padding: 8px 14px; border: 1px solid var(--s4j-border); border-radius: 12px; background: var(--s4j-surface-overlay); color: inherit; text-align: left; cursor: pointer; }
-.scenario-mode strong { font-size: 14px; }.scenario-mode span { color: var(--s4j-text-secondary); font-size: 13px; line-height: 1.4; }.scenario-mode:hover,.scenario-mode:focus-visible { border-color: color-mix(in srgb, var(--s4j-accent) 50%, transparent); outline: none; background: var(--s4j-accent-bg); }.scenario-mode.active { border-color: color-mix(in srgb, var(--s4j-accent) 62%, transparent); background: var(--s4j-accent-bg); box-shadow: inset 3px 0 0 var(--s4j-accent-hover); }.scenario-mode.active span { color: var(--s4j-accent-soft); }
-.scenario-error { margin: 0 0 14px; padding: 10px 13px; border: 1px solid color-mix(in srgb, var(--risk-extreme) 38%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--s4j-danger) 17%, transparent); color: var(--risk-high); font-size: 14px; line-height: 1.55; }
+.scenario-mode { min-height: 64px; display: grid; gap: 3px; padding: 8px 14px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface-overlay); color: inherit; text-align: left; cursor: pointer; }
+.scenario-mode strong { font-size:var(--s4j-text-md); }.scenario-mode span { color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); line-height: 1.4; }.scenario-mode:hover,.scenario-mode:focus-visible { border-color: color-mix(in srgb, var(--s4j-accent) 50%, transparent); outline: none; background: var(--s4j-accent-bg); }.scenario-mode.active { border-color: color-mix(in srgb, var(--s4j-accent) 62%, transparent); background: var(--s4j-accent-bg); box-shadow: inset 3px 0 0 var(--s4j-accent-hover); }.scenario-mode.active span { color: var(--s4j-accent-soft); }
+.scenario-error { margin: 0 0 14px; padding: 10px 13px; border: 1px solid color-mix(in srgb, var(--risk-extreme) 38%, transparent); border-radius: var(--s4j-radius-control); background: color-mix(in srgb, var(--s4j-danger) 17%, transparent); color: var(--risk-high); font-size:var(--s4j-text-md); line-height: 1.55; }
 .scenario-cockpit { min-height: 390px; display: grid; grid-template-columns: minmax(340px, 390px) minmax(0, 1fr); gap: 16px; align-items: stretch; }
-.scenario-cockpit__task-panel,.scenario-cockpit__result-panel { min-width: 0; border: 1px solid var(--s4j-border); border-radius: 14px; background: var(--s4j-surface); box-shadow: var(--s4j-shadow-panel); }
+.scenario-cockpit__task-panel,.scenario-cockpit__result-panel { min-width: 0; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface); box-shadow: var(--s4j-shadow-panel); }
 .scenario-cockpit__task-panel { padding: 14px; }.scenario-cockpit__result-panel { min-height: 390px; overflow: auto; }
-.scenario-panel-heading,.scenario-result-heading { padding-bottom: 9px; border-bottom: 1px solid var(--s4j-border); }.scenario-panel-heading h2,.scenario-result-heading h2 { margin: 3px 0 0; font-size: 18px; line-height: 1.35; }.scenario-panel-heading p { margin: 5px 0 0; color: var(--s4j-text-secondary); font-size: 13px; line-height: 1.5; }
-.scenario-result-heading { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; background: color-mix(in srgb, var(--s4j-surface) 96%, transparent); }.scenario-result-status { flex: 0 0 auto; padding: 5px 9px; border-radius: 999px; background: var(--s4j-accent-bg); color: var(--s4j-accent-soft); font-size: 13px; }
-.scenario-field { display: grid; gap: 7px; margin-top: 15px; }.scenario-field > span { color: var(--s4j-text-secondary); font-size: 13px; }.scenario-field select { min-height: 42px; padding: 0 11px; border: 1px solid var(--s4j-border); border-radius: 8px; background: color-mix(in srgb, var(--s4j-surface) 72%, transparent); color: inherit; font-size: 14px; }
-.scenario-context-card { margin-top: 12px; padding: 12px; border: 1px solid var(--s4j-border); border-radius: 8px; background: var(--s4j-surface-overlay); }.scenario-context-card strong { font-size: 14px; }.scenario-context-card p { margin: 6px 0 10px; color: var(--s4j-text-secondary); font-size: 13px; line-height: 1.55; }.scenario-context-card dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }.scenario-context-card dl div { padding: 8px; border-radius: 8px; background: color-mix(in srgb, var(--s4j-surface) 55%, transparent); }.scenario-context-card dt { color: var(--s4j-text-secondary); font-size: 13px; }.scenario-context-card dd { margin: 3px 0 0; font-size: 13px; }
-.scenario-primary-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 13px; }.scenario-primary-actions button { min-height: 44px; padding: 0 13px; border: 1px solid var(--s4j-border); border-radius: 8px; background: var(--s4j-surface-overlay-strong); color: inherit; font-size: 14px; }.scenario-primary-actions button.primary { border-color: color-mix(in srgb, var(--s4j-accent) 55%, transparent); background: var(--s4j-accent); color: var(--s4j-white); font-weight: 700; }.scenario-primary-actions button:disabled { opacity: .42; cursor: not-allowed; }
-.simulation-notice { margin: 12px 0 0; padding: 10px; border-left: 3px solid var(--s4j-info); background: color-mix(in srgb, var(--s4j-info) 11%, transparent); color: var(--s4j-info); font-size: 13px; line-height: 1.55; }
-.scenario-empty-state { min-height: 290px; display: grid; place-content: center; gap: 8px; padding: 24px; text-align: center; }.scenario-empty-state strong { font-size: 18px; }.scenario-empty-state p { max-width: 560px; margin: 0; color: var(--s4j-text-secondary); font-size: 14px; line-height: 1.7; }
-.safety-scenario-workspace__reports { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--s4j-border); border-radius: 12px; background: var(--s4j-surface-overlay); }.safety-scenario-workspace__reports > div:first-child { display: grid; gap: 3px; }.safety-scenario-workspace__reports strong { font-size: 14px; }.safety-scenario-workspace__reports span { color: var(--s4j-text-secondary); font-size: 13px; }.scenario-report-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.scenario-panel-heading,.scenario-result-heading { padding-bottom: 9px; border-bottom: 1px solid var(--s4j-border); }.scenario-panel-heading h2,.scenario-result-heading h2 { margin: 3px 0 0; font-size: var(--s4j-text-lg); line-height: 1.35; }.scenario-panel-heading p { margin: 5px 0 0; color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); line-height: 1.5; }
+.scenario-result-heading { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; background: color-mix(in srgb, var(--s4j-surface) 96%, transparent); }.scenario-result-status { flex: 0 0 auto; padding: 5px 9px; border-radius: 999px; background: var(--s4j-accent-bg); color: var(--s4j-accent-soft); font-size:var(--s4j-text-base); }
+.scenario-field { display: grid; gap: 7px; margin-top: 15px; }.scenario-field > span { color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); }.scenario-field select { min-height: 42px; padding: 0 11px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: color-mix(in srgb, var(--s4j-surface) 72%, transparent); color: inherit; font-size:var(--s4j-text-md); }
+.scenario-context-card { margin-top: 12px; padding: 12px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: var(--s4j-surface-overlay); }.scenario-context-card strong { font-size:var(--s4j-text-md); }.scenario-context-card p { margin: 6px 0 10px; color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); line-height: 1.55; }.scenario-context-card dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }.scenario-context-card dl div { padding: 8px; border-radius: var(--s4j-radius-control); background: color-mix(in srgb, var(--s4j-surface) 55%, transparent); }.scenario-context-card dt { color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); }.scenario-context-card dd { margin: 3px 0 0; font-size:var(--s4j-text-base); }
+.scenario-primary-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 13px; }.scenario-primary-actions button { min-height: 44px; padding: 0 13px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: var(--s4j-surface-overlay-strong); color: inherit; font-size:var(--s4j-text-md); }.scenario-primary-actions button.primary { border-color: color-mix(in srgb, var(--s4j-accent) 55%, transparent); background: var(--s4j-accent); color: var(--s4j-white); font-weight: 700; }.scenario-primary-actions button:disabled { opacity: .42; cursor: not-allowed; }
+.simulation-notice { margin: 12px 0 0; padding: 10px; border-left: 3px solid var(--s4j-info); background: color-mix(in srgb, var(--s4j-info) 11%, transparent); color: var(--s4j-info); font-size:var(--s4j-text-base); line-height: 1.55; }
+.scenario-empty-state { min-height: 290px; display: grid; place-content: center; gap: 8px; padding: 24px; text-align: center; }.scenario-empty-state strong { font-size: var(--s4j-text-lg); }.scenario-empty-state p { max-width: 560px; margin: 0; color: var(--s4j-text-secondary); font-size:var(--s4j-text-md); line-height: 1.7; }
+.safety-scenario-workspace__reports { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface-overlay); }.safety-scenario-workspace__reports > div:first-child { display: grid; gap: 3px; }.safety-scenario-workspace__reports strong { font-size:var(--s4j-text-md); }.safety-scenario-workspace__reports span { color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); }.scenario-report-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 @media (max-width: 1080px) { .scenario-cockpit { grid-template-columns: 1fr; }.scenario-cockpit__result-panel { min-height: 360px; }.safety-scenario-workspace__header { flex-direction: column; }.scenario-source-badges { justify-content: flex-start; max-width: none; } }
 @media (max-width: 720px) { .safety-scenario-workspace { padding: 14px; }.scenario-mode-switcher { grid-template-columns: 1fr; }.safety-scenario-workspace__reports { align-items: stretch; flex-direction: column; }.scenario-report-actions { justify-content: flex-start; } }
 @media (prefers-reduced-motion: reduce) { *,*::before,*::after { transition: none!important; animation: none!important; scroll-behavior: auto!important; } }

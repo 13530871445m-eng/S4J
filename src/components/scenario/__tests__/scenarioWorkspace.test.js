@@ -172,7 +172,7 @@ describe('scenario workbench interactions', () => {
 
     const source = readFileSync(path.join(process.cwd(), 'src/components/scenario/SafetyScenarioWorkspace.vue'), 'utf8')
     expect(source).toContain('grid-template-columns: minmax(340px, 390px) minmax(0, 1fr)')
-    expect(source).toMatch(/\.safety-scenario-workspace__title\s*\{[^}]*font-size:\s*28px/s)
+    expect(source).toMatch(/\.safety-scenario-workspace__title\s*\{[^}]*font-size:\s*var\(--s4j-text-lg\)/s)
     expect(source).toMatch(/\.scenario-mode\s*\{[^}]*min-height:\s*64px/s)
     expect(source).not.toContain('<pre')
   })

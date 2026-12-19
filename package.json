@@ -35,18 +35,14 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@quasar/extras": "^1.16.11",
     "adm-zip": "^0.5.17",
     "ajv": "^8.17.1",
-    "boxicons": "^2.1.4",
     "date-fns": "^3.6.0",
     "docx": "^9.6.1",
-    "draggable-resizable-vue3": "^1.0.94-beta",
     "element-china-area-data-new2": "^10.2.1",
     "jszip": "^3.10.1",
     "pinia": "^2.1.7",
     "pinia-plugin-persistedstate": "^3.2.1",
-    "quasar": "^2.16.4",
     "to-regex-range": "^5.0.1",
     "vis-network": "^9.1.9",
     "vue": "^3.4.29",
@@ -54,7 +50,6 @@
   },
   "devDependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",
-    "@quasar/vite-plugin": "^1.7.0",
     "@types/node": "^20.14.9",
     "@vitejs/plugin-vue": "^5.0.5",
     "@vue/test-utils": "^2.4.6",

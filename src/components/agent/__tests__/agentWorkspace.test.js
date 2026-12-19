@@ -74,6 +74,40 @@ describe('agent workspace', () => {
     expect(wrapper.text()).toContain('你好')
   })
 
+  it('creates a session from an empty-state prompt so the composer can send', async () => {
+    agentApi.listAgentSessions.mockResolvedValueOnce([])
+    agentApi.createAgentSession.mockResolvedValueOnce({ id: 's-prompt', title: '按设备归纳高风险事故致因', status: 'active' })
+    const wrapper = mountWorkspace()
+    await vi.dynamicImportSettled()
+
+    const card = wrapper.findAll('.prompt-card').find((node) => node.text().includes('设备致因'))
+    expect(card).toBeTruthy()
+    await card.trigger('click')
+    await vi.dynamicImportSettled()
+
+    expect(agentApi.createAgentSession).toHaveBeenCalledWith({ title: '按设备归纳高风险事故致因' })
+    const textarea = wrapper.get('[data-testid="composer-input"]')
+    expect(textarea.element.disabled).toBe(false)
+    expect(textarea.element.value).toBe('按设备归纳高风险事故致因')
+  })
+
+  it('creates a session when the composer submits without an active session', async () => {
+    agentApi.listAgentSessions.mockResolvedValueOnce([])
+    agentApi.createAgentSession.mockResolvedValueOnce({ id: 's-new', title: '分析事故 28', status: 'active' })
+    agentApi.sendAgentMessage.mockResolvedValueOnce({ runId: 'r1', messageId: 'm1', eventsUrl: '/api/agent/runs/r1/events' })
+    const wrapper = mountWorkspace()
+    await vi.dynamicImportSettled()
+
+    const textarea = wrapper.get('[data-testid="composer-input"]')
+    expect(textarea.element.disabled).toBe(false)
+    await textarea.setValue('分析事故 28')
+    await textarea.trigger('keydown', { key: 'Enter' })
+    await vi.dynamicImportSettled()
+
+    expect(agentApi.createAgentSession).toHaveBeenCalledWith({ title: '分析事故 28' })
+    expect(agentApi.sendAgentMessage).toHaveBeenCalledWith('s-new', expect.objectContaining({ text: '分析事故 28' }))
+  })
+
   it('submits non-empty text via the composer', async () => {
     agentApi.listAgentSessions.mockResolvedValueOnce([])
     agentApi.createAgentSession.mockResolvedValueOnce({ id: 's1', title: '新会话', status: 'active' })

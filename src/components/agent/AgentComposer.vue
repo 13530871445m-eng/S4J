@@ -1,13 +1,18 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 const props = defineProps({
   disabled: { type: Boolean, default: false },
-  running: { type: Boolean, default: false }
+  running: { type: Boolean, default: false },
+  prefill: { type: Object, default: null }
 })
 
 const emit = defineEmits(['submit', 'cancel'])
 const text = ref('')
+
+watch(() => props.prefill, (value) => {
+  if (value?.text) text.value = value.text
+})
 
 function submit() {
   const value = text.value.trim()
@@ -74,10 +79,10 @@ function handleKeydown(event) {
   max-height: 160px;
   padding: 10px 12px;
   border: 1px solid var(--s4j-border);
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   background: color-mix(in srgb, var(--s4j-surface) 80%, transparent);
   color: var(--s4j-text-primary);
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
   line-height: 1.5;
   resize: vertical;
   font-family: inherit;
@@ -97,13 +102,13 @@ function handleKeydown(event) {
   gap: 8px;
 }
 .cancel-btn {
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 16px;
   border: 1px solid color-mix(in srgb, var(--risk-extreme) 40%, transparent);
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   background: color-mix(in srgb, var(--risk-extreme) 12%, transparent);
   color: var(--risk-high);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   cursor: pointer;
 }
 .cancel-btn:hover,
@@ -112,13 +117,13 @@ function handleKeydown(event) {
   outline: none;
 }
 .send-btn {
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 18px;
   border: 1px solid color-mix(in srgb, var(--s4j-accent) 40%, transparent);
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   background: color-mix(in srgb, var(--s4j-accent) 18%, transparent);
   color: var(--s4j-accent-soft);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   cursor: pointer;
 }
 .send-btn:hover:not(:disabled),

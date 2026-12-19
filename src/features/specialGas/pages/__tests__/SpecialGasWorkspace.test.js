@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SpecialGasWorkspace from '../SpecialGasWorkspace.vue'
 import { useSpecialGasWorkspaceStore } from '../../stores/specialGasWorkspace.js'
+import { resetToastStore, toastStore } from '@/services/toastStore.js'
 import * as api from '../../services/specialGasApi.js'
 
 vi.mock('../../services/specialGasApi.js', () => ({
@@ -20,7 +21,7 @@ vi.mock('../../services/specialGasApi.js', () => ({
 }))
 
 describe('special gas workspace page', () => {
-  beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
+  beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks(); resetToastStore() })
 
   it('shows catalog load failures instead of leaving the workspace silently empty', async () => {
     api.listMaterials.mockRejectedValueOnce(new Error('目录接口未授权'))
@@ -38,6 +39,6 @@ describe('special gas workspace page', () => {
     expect(wrapper.get('[data-report-export]').text()).toContain('导出')
     await wrapper.get('[data-report-export]').trigger('click')
     await nextTick()
-    expect(wrapper.text()).toContain('报告已导出')
+    expect(toastStore.state.items.some((item) => item.level === 'success' && item.message === '报告已导出')).toBe(true)
   })
 })

@@ -1,5 +1,9 @@
 <script setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
+import { notifyCaught, notifyError, notifySuccess } from '@/services/notify.js'
+import { useDialogA11y } from '@/composables/useDialogA11y.js'
+import { useTheme } from '@/composables/useTheme'
+import { resolveThemeColors } from '@/composables/useThemeColors.js'
 import { useAccount } from '@/stores/account'
 import { useWorkbenchOverview } from '@/stores/workbenchOverview'
 import { useWorkbenchAnalysis } from '@/stores/workbenchAnalysis'
@@ -7,25 +11,29 @@ import { useWorkbenchTelemetry } from '@/stores/workbenchTelemetry'
 import WorkbenchNavigation from '@/components/workbench/WorkbenchNavigation.vue'
 import WorkbenchHeader from '@/components/workbench/WorkbenchHeader.vue'
 import RiskCockpitPanel from '@/components/workbench/RiskCockpitPanel.vue'
-import MonitoringWarningPanel from '@/components/workbench/MonitoringWarningPanel.vue'
 import BubbleAggregateCanvas from '@/components/BubbleAggregateCanvas.vue'
 import AccidentListPanel from '@/components/AccidentListPanel.vue'
 import WorkbenchResultDrawer from '@/components/WorkbenchResultDrawer.vue'
 import SelectedAccidentCausalGraph from '@/components/SelectedAccidentCausalGraph.vue'
 import S4jLoading from '@/components/ui/S4jLoading.vue'
 import S4jButton from '@/components/ui/S4jButton.vue'
+import S4jConfirmDialog from '@/components/ui/S4jConfirmDialog.vue'
 import { downloadWorkbenchReport } from '@/services/workbenchApi.js'
 
+const MonitoringWarningPanel = defineAsyncComponent(() => import('@/components/workbench/MonitoringWarningPanel.vue'))
 const SafetyScenarioWorkspace = defineAsyncComponent(() => import('@/components/scenario/SafetyScenarioWorkspace.vue'))
 const AdvancedToolsWorkspace = defineAsyncComponent(() => import('@/components/workbench/AdvancedToolsWorkspace.vue'))
+const AccidentCurationPanel = defineAsyncComponent(() => import('@/components/workbench/AccidentCurationPanel.vue'))
 const SpecialGasWorkspace = defineAsyncComponent(() => import('@/features/specialGas/pages/SpecialGasWorkspace.vue'))
 const AgentWorkspace = defineAsyncComponent(() => import('@/components/agent/AgentWorkspace.vue'))
 
 const account = useAccount()
+const { theme } = useTheme()
 const overview = useWorkbenchOverview()
 const analysis = useWorkbenchAnalysis()
 const telemetry = useWorkbenchTelemetry()
 const activeView = ref('overview')
+const curationOpen = ref(false)
 const NAV_COLLAPSED_KEY = 's4j.workbench.navigationCollapsed'
 
 function readNavigationCollapsed() {
@@ -46,12 +54,32 @@ function syncMobileLayout(event) {
 const resultOpen = ref(false)
 const resultPreview = ref(null)
 const graphRequested = ref(false)
-const bubbleData = computed(() => overview.groups.map((group) => ({
-  type: group.accidentType || '未分类',
-  count: group.count,
-  color: group.color || '#3b82f6',
-  top3: Array.isArray(group.top3) ? group.top3 : []
-})))
+const overviewMode = ref('board')
+const graphDialogRef = ref(null)
+const exporting = ref(false)
+const logoutConfirmOpen = ref(false)
+
+function reportWorkbenchError(error, fallback) {
+  notifyCaught(error, fallback)
+}
+
+useDialogA11y({
+  openRef: graphRequested,
+  containerRef: graphDialogRef,
+  onClose: () => { graphRequested.value = false },
+  initialFocusSelector: '[aria-label="关闭因果图"]'
+})
+const bubbleData = computed(() => {
+  const activeTheme = theme.value
+  const accent = resolveThemeColors().accent
+  if (!activeTheme) return []
+  return overview.groups.map((group) => ({
+    type: group.accidentType || '未分类',
+    count: group.count,
+    color: group.color || accent,
+    top3: Array.isArray(group.top3) ? group.top3 : []
+  }))
+})
 
 function resetViewportScroll() {
   if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
@@ -75,6 +103,11 @@ async function selectType(type) {
   await overview.selectAccidentType(type)
 }
 
+async function openAccidentArchive(accidentId) {
+  await selectAccident(accidentId)
+  curationOpen.value = true
+}
+
 async function selectAccident(accidentId) {
   const row = overview.accidents.find((item) => String(item.id) === String(accidentId)) || null
   resultPreview.value = {
@@ -88,15 +121,17 @@ async function selectAccident(accidentId) {
   try {
     const fallbackAccident = overview.accidents.find((item) => String(item.id) === String(accidentId)) || null
     await analysis.analyzeAccident(accidentId, { fallbackAccident })
-  } catch {
-    // Store exposes the actionable error in the result workspace.
+  } catch (error) {
+    reportWorkbenchError(error, analysis.error || '事故分析失败')
   }
 }
 
 async function exportReport() {
+  if (exporting.value) return
   const bundle = analysis.bundle
   if (!bundle || bundle.meta?.source === 'local-fallback') return
   if (bundle.prediction?.status === 'pending' || bundle.trace?.retrieval?.status === 'pending') return
+  exporting.value = true
   try {
     const blob = await downloadWorkbenchReport({
       accidentId: bundle.accident.id,
@@ -111,9 +146,21 @@ async function exportReport() {
     anchor.click()
     anchor.remove()
     URL.revokeObjectURL(url)
+    notifySuccess('报告已开始下载')
   } catch (cause) {
-    analysis.error = cause?.message || '报告导出失败'
+    if (cause?.name === 'AbortError') return
+    const message = cause?.message || '报告导出失败'
+    analysis.error = message
+    notifyError(message)
+  } finally {
+    exporting.value = false
   }
+}
+
+async function refreshAfterCuration() {
+  const accidentId = overview.selectedAccidentId
+  await overview.loadOverview(overview.filters, { force: true })
+  if (accidentId) await analysis.analyzeAccident(accidentId)
 }
 
 async function refreshOverview() {
@@ -127,16 +174,16 @@ async function refreshOverview() {
 }
 
 async function loadMonitoring() {
-  await telemetry.loadCapabilities().catch(() => {})
-  await telemetry.selectScenario(telemetry.selectedScenarioId || 'normal').catch(() => {})
+  await telemetry.loadCapabilities().catch((error) => reportWorkbenchError(error, '监测能力加载失败'))
+  await telemetry.selectScenario(telemetry.selectedScenarioId || 'normal').catch((error) => reportWorkbenchError(error, '监测场景加载失败'))
 }
 
 async function selectMonitoringScenario(scenarioId) {
-  await telemetry.selectScenario(scenarioId).catch(() => {})
+  await telemetry.selectScenario(scenarioId).catch((error) => reportWorkbenchError(error, '监测场景切换失败'))
 }
 
 async function playMonitoringSimulation() {
-  await telemetry.playSimulation().catch(() => {})
+  await telemetry.playSimulation().catch((error) => reportWorkbenchError(error, '监测回放启动失败'))
 }
 
 function pauseMonitoringSimulation() {
@@ -144,11 +191,11 @@ function pauseMonitoringSimulation() {
 }
 
 async function advanceMonitoringSimulation() {
-  await telemetry.advanceSimulation().catch(() => {})
+  await telemetry.advanceSimulation().catch((error) => reportWorkbenchError(error, '监测回放推进失败'))
 }
 
 async function resetMonitoringSimulation() {
-  await telemetry.resetSimulation().catch(() => {})
+  await telemetry.resetSimulation().catch((error) => reportWorkbenchError(error, '监测回放重置失败'))
 }
 
 function monitoringTraceTarget(target) {
@@ -159,7 +206,7 @@ function monitoringTraceTarget(target) {
 function monitoringGraphTarget(target) {
   const accidentId = target?.accidentId || target?.caseId || target?.caseIds?.[0] || target?.supportingCaseIds?.[0]
   if (accidentId != null) {
-    selectAccident(accidentId).then(() => { graphRequested.value = true }).catch(() => {})
+    selectAccident(accidentId).then(() => { graphRequested.value = true }).catch((error) => reportWorkbenchError(error, '因果图打开失败'))
   }
 }
 
@@ -181,10 +228,10 @@ async function activateView(view) {
   resetViewportScroll()
   if (view === 'overview') {
     overview.backToOverview()
-    await overview.loadOverview().catch(() => {})
+    await overview.loadOverview().catch((error) => reportWorkbenchError(error, '工作台总览加载失败'))
   } else if (view === 'search') {
     overview.backToOverview()
-    await overview.loadAccidents().catch(() => {})
+    await overview.loadAccidents().catch((error) => reportWorkbenchError(error, '事故列表加载失败'))
   } else if (view === 'monitoring') {
     await loadMonitoring()
   }
@@ -196,7 +243,12 @@ async function applyFilters(filters = overview.filters) {
   else await overview.loadOverview({ ...overview.filters })
 }
 
-function logout() {
+function requestLogout() {
+  logoutConfirmOpen.value = true
+}
+
+function confirmLogout() {
+  logoutConfirmOpen.value = false
   overview.dispose()
   analysis.reset()
   telemetry.pauseSimulation()
@@ -214,7 +266,7 @@ onMounted(() => {
   if (!isMobileLayout.value && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1080px)').matches) {
     navCollapsed.value = true
   }
-  overview.loadOverview().catch(() => {})
+  overview.loadOverview().catch((error) => reportWorkbenchError(error, '工作台总览加载失败'))
 })
 onUnmounted(() => {
   if (mobileQuery) {
@@ -233,7 +285,7 @@ onUnmounted(() => {
       :mobile="isMobileLayout"
       @navigate="activateView"
       @toggle="toggleNavigation"
-      @logout="logout"
+      @logout="requestLogout"
     />
     <div v-if="isMobileLayout && mobileNavOpen" class="navigation-scrim" aria-hidden="true" @click="mobileNavOpen = false" />
 
@@ -251,9 +303,9 @@ onUnmounted(() => {
 
       <section class="workbench-content">
         <Transition name="s4j-fade">
-        <AgentWorkspace v-if="activeView === 'agent'" />
+        <AgentWorkspace v-if="activeView === 'agent'" @open-accident="selectAccident" />
         <SafetyScenarioWorkspace v-else-if="activeView === 'scenario'" @open-accident="selectAccident" />
-        <AdvancedToolsWorkspace v-else-if="activeView === 'tools'" @imported="refreshOverview" />
+        <AdvancedToolsWorkspace v-else-if="activeView === 'tools'" @imported="refreshOverview" @open-accident="openAccidentArchive" />
         <SpecialGasWorkspace v-else-if="activeView === 'special-gas'" />
         <MonitoringWarningPanel
           v-else-if="activeView === 'monitoring'"
@@ -291,7 +343,12 @@ onUnmounted(() => {
           @back="activateView('overview')"
         />
         <div v-else class="overview-workspace">
+          <nav class="overview-switch" aria-label="总览视图">
+            <button type="button" :aria-pressed="overviewMode === 'board'" @click="overviewMode = 'board'">态势与分布</button>
+            <button type="button" :aria-pressed="overviewMode === 'bubbles'" @click="overviewMode = 'bubbles'">全幅类型气泡</button>
+          </nav>
           <RiskCockpitPanel
+            v-show="overviewMode === 'board'"
             :summary="overview.historicalRisk"
             :groups="overview.groups"
             :loading="overview.loadingOverview"
@@ -300,7 +357,7 @@ onUnmounted(() => {
             @retry="overview.loadOverview(overview.filters, { force: true })"
           />
 
-          <section class="aggregate-section" aria-labelledby="accident-type-aggregate-title">
+          <section :class="['aggregate-section', { 'aggregate-section--full': overviewMode === 'bubbles' }]" aria-labelledby="accident-type-aggregate-title">
             <header class="aggregate-section__header">
               <div>
                 <span class="section-eyebrow">历史事故库 · 类型分布</span>
@@ -329,13 +386,24 @@ onUnmounted(() => {
       :bundle="analysis.bundle"
       :preview="resultPreview"
       :loading="analysis.loading"
+      :exporting="exporting"
       @close="resultOpen = false"
       @open-graph="graphRequested = true"
       @export="exportReport"
+      @edit-archive="curationOpen = true"
+    />
+
+    <AccidentCurationPanel
+      :open="curationOpen"
+      :accident-id="overview.selectedAccidentId || resultPreview?.id || ''"
+      :can-edit="account.hasPermission('data.edit')"
+      :can-export="account.hasPermission('report.export')"
+      @close="curationOpen = false"
+      @saved="refreshAfterCuration"
     />
 
     <div v-if="graphRequested" class="graph-placeholder" @click.self="graphRequested = false">
-      <section class="graph-dialog" role="dialog" aria-modal="true" aria-labelledby="causal-graph-title">
+      <section ref="graphDialogRef" class="graph-dialog" role="dialog" aria-modal="true" aria-labelledby="causal-graph-title">
         <header class="graph-dialog-header">
           <div><span>事故溯源证据视图</span><h2 id="causal-graph-title">单事故因果图</h2></div>
           <S4jButton size="sm" aria-label="关闭因果图" @click="graphRequested = false">关闭</S4jButton>
@@ -345,6 +413,16 @@ onUnmounted(() => {
         </div>
       </section>
     </div>
+    <S4jConfirmDialog
+      :open="logoutConfirmOpen"
+      title="退出登录"
+      message="将结束当前本机会话，并停止正在进行的分析。"
+      confirm-text="退出"
+      cancel-text="留下"
+      danger
+      @confirm="confirmLogout"
+      @cancel="logoutConfirmOpen = false"
+    />
   </div>
 </template>
 
@@ -361,12 +439,12 @@ onUnmounted(() => {
 /* 主区：超宽屏限宽居中，内容间距走 space-6/8 节奏 */
 .workbench-content { flex: 1; min-height: 0; height: calc(100vh - 72px); overflow: auto; }
 .workbench-content > * { max-width: 1680px; margin-left: auto; margin-right: auto; }
-.overview-workspace { min-height: 100%; padding: var(--s4j-space-2) 0 var(--s4j-space-8); }.aggregate-section { margin: var(--s4j-space-3) var(--s4j-space-6) 0; overflow: hidden; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: color-mix(in srgb, var(--s4j-surface) 72%, transparent); box-shadow: inset 0 1px 0 var(--s4j-highlight-line); }.aggregate-section__header { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; padding:16px 18px 10px; }.aggregate-section__header h2 { margin:4px 0 0; font-size:18px; font-weight:var(--s4j-font-weight-bold); letter-spacing:-0.01em; }.aggregate-section__header>span { color:var(--s4j-text-secondary); font-size:12px; }.section-eyebrow { color:var(--s4j-accent); font-family:var(--s4j-font-mono); font-size:11px; letter-spacing:.08em; }.aggregate-stage { position: relative; height: 520px; min-height: 420px; overflow: hidden; }
+.overview-workspace { min-height: 100%; padding: var(--s4j-space-2) 0 var(--s4j-space-8); }.overview-switch { display: flex; gap: 8px; margin: 8px var(--s4j-space-6) 0; }.overview-switch button { min-height: 40px; padding: 0 12px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: var(--s4j-surface-overlay); color: var(--s4j-text-secondary); cursor: pointer; }.overview-switch button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--s4j-accent) 55%, transparent); color: var(--s4j-accent-soft); background: var(--s4j-accent-bg); }.aggregate-section { margin: var(--s4j-space-3) var(--s4j-space-6) 0; overflow: hidden; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: color-mix(in srgb, var(--s4j-surface) 72%, transparent); box-shadow: inset 0 1px 0 var(--s4j-highlight-line); }.aggregate-section__header { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; padding:16px 18px 10px; }.aggregate-section__header h2 { margin:4px 0 0; font-size:var(--s4j-text-lg); font-weight:var(--s4j-font-weight-bold); letter-spacing:-0.01em; }.aggregate-section__header>span { color:var(--s4j-text-secondary); font-size:var(--s4j-text-sm); }.section-eyebrow { color:var(--s4j-accent); font-family:var(--s4j-font-mono); font-size:var(--s4j-text-xs); letter-spacing:.08em; }.aggregate-stage { position: relative; height: 320px; min-height: 260px; overflow: hidden; }.aggregate-section--full .aggregate-stage { height: calc(100vh - 210px); min-height: 420px; }
 .stage-message,.stage-error { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; text-align: center; background: color-mix(in srgb, var(--s4j-bg) 76%, transparent); }.stage-error span { color: var(--s4j-text-secondary); }.stage-error :deep(.s4j-button) { justify-self: center; margin-top: 8px; }
-.overview-legend { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 14px; border: 1px solid var(--s4j-border); border-radius: 999px; background: color-mix(in srgb, var(--s4j-surface) 90%, transparent); color: var(--s4j-text-soft); font-size: 13px; }.overview-legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--s4j-accent); }.overview-legend i.risk { background: var(--risk-extreme); }
-.analysis-error { position: fixed; left: 252px; bottom: 18px; z-index: var(--z-index-notification); max-width: 480px; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--s4j-danger) 35%, transparent); border-radius: var(--s4j-radius-control); background: color-mix(in srgb, var(--s4j-danger) 22%, var(--s4j-surface)); color: var(--risk-high); font-size: 14px; transition: left var(--s4j-duration-normal) var(--s4j-ease-expo); }
+.overview-legend { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 14px; border: 1px solid var(--s4j-border); border-radius: 999px; background: color-mix(in srgb, var(--s4j-surface) 90%, transparent); color: var(--s4j-text-soft); font-size:var(--s4j-text-base); }.overview-legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--s4j-accent); }.overview-legend i.risk { background: var(--risk-extreme); }
+.analysis-error { position: fixed; left: 252px; bottom: 18px; z-index: var(--z-index-notification); max-width: 480px; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--s4j-danger) 35%, transparent); border-radius: var(--s4j-radius-control); background: color-mix(in srgb, var(--s4j-danger) 22%, var(--s4j-surface)); color: var(--risk-high); font-size:var(--s4j-text-md); transition: left var(--s4j-duration-normal) var(--s4j-ease-expo); }
 /* v1.2（U6）：导航折叠时 left 联动，避免错误提示漂浮在内容区外 */
 .navigation-collapsed .analysis-error { left: 84px; }
-.graph-placeholder { position: fixed; inset: 0; z-index: var(--z-index-modal); display: grid; place-items: center; padding: 24px; background: var(--s4j-scrim); }.graph-dialog { width: min(1120px,90vw); height: min(720px,86vh); display:flex; flex-direction:column; overflow:hidden; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface); box-shadow:var(--s4j-shadow-panel); }.graph-dialog-header { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:68px; padding:10px 16px; border-bottom:1px solid var(--s4j-border); }.graph-dialog-header span { color:var(--s4j-accent); font-family:var(--s4j-font-mono); font-size:12px; letter-spacing:.08em; }.graph-dialog-header h2 { margin:2px 0 0; font-size:18px; font-weight:var(--s4j-font-weight-bold); }.graph-dialog-body { flex:1; min-height:0; padding:14px; }
+.graph-placeholder { position: fixed; inset: 0; z-index: var(--z-index-modal); display: grid; place-items: center; padding: 24px; background: var(--s4j-scrim); }.graph-dialog { width: min(1120px,90vw); height: min(720px,86vh); display:flex; flex-direction:column; overflow:hidden; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface); box-shadow:var(--s4j-shadow-panel); }.graph-dialog-header { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:68px; padding:10px 16px; border-bottom:1px solid var(--s4j-border); }.graph-dialog-header span { color:var(--s4j-accent); font-family:var(--s4j-font-mono); font-size:var(--s4j-text-sm); letter-spacing:.08em; }.graph-dialog-header h2 { margin:2px 0 0; font-size:var(--s4j-text-lg); font-weight:var(--s4j-font-weight-bold); }.graph-dialog-body { flex:1; min-height:0; padding:14px; }
 @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior: auto!important; transition: none!important; animation: none!important; } }
 </style>

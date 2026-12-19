@@ -15,11 +15,6 @@ const EXEMPT_LITERALS = {
   'AccidentListPanel.vue': {
     literals: ['#8f2424', '#a13c1a', '#9c6410', '#3f6614'],
     reason: '亮色主题 AA 对比度补偿（仅 [data-theme=light] 作用域）'
-  },
-  // 因果图"后果"节点语义紫（画布数据色，不属品牌/风险色域）
-  'SelectedAccidentCausalGraph.vue': {
-    literals: ['#7c3aed'],
-    reason: '后果节点语义紫（画布节点配色）'
   }
 }
 

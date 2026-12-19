@@ -20,8 +20,8 @@ function createHarness() {
 describe('authentication repositories', () => {
   it('loads the fixed server-side permission matrix', () => {
     const { db } = createHarness()
-    expect(loadRolePermissions(db, 'admin')).toHaveLength(17)
-    expect(loadRolePermissions(db, 'analyst')).toEqual(expect.arrayContaining(['analysis.run', 'data.import']))
+    expect(loadRolePermissions(db, 'admin')).toHaveLength(19)
+    expect(loadRolePermissions(db, 'analyst')).toEqual(expect.arrayContaining(['analysis.run', 'data.import', 'data.edit']))
     expect(loadRolePermissions(db, 'viewer')).toEqual(['monitor.read', 'validation.read', 'workbench.read'])
     expect(hasPermission({ permissions: loadRolePermissions(db, 'admin') }, 'users.manage')).toBe(true)
     expect(hasPermission({ permissions: loadRolePermissions(db, 'viewer') }, 'analysis.run')).toBe(false)

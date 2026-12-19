@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 
 const props = defineProps({
-  claims: { type: Array, default: () => [] }
+  claims: { type: Array, default: () => [] },
+  highlightedRef: { type: String, default: '' }
 })
 
 const emit = defineEmits(['select'])
@@ -36,7 +37,7 @@ function selectRef(ref) {
           <li v-for="(ref, refIdx) in claim.evidenceRefs" :key="refIdx">
             <button
               type="button"
-              class="citation-ref"
+              :class="['citation-ref', { highlighted: highlightedRef === ref }]"
               :data-testid="`citation-ref-${allRefs.indexOf(ref)}`"
               @click="selectRef(ref)"
             >{{ ref }}</button>
@@ -57,7 +58,7 @@ function selectRef(ref) {
 }
 .citation-header h3 {
   margin: 0;
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
   font-weight: 700;
   color: var(--s4j-text-primary);
 }
@@ -72,12 +73,12 @@ function selectRef(ref) {
 .claim-item {
   padding: 8px 10px;
   border: 1px solid var(--s4j-border);
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   background: color-mix(in srgb, var(--s4j-surface) 50%, transparent);
 }
 .claim-text {
   margin: 0 0 4px;
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   color: var(--s4j-text-primary);
   word-break: break-word;
 }
@@ -93,10 +94,10 @@ function selectRef(ref) {
   text-align: left;
   padding: 3px 8px;
   border: 1px solid color-mix(in srgb, var(--s4j-accent) 30%, transparent);
-  border-radius: 6px;
+  border-radius: var(--s4j-radius-control);
   background: var(--s4j-accent-bg);
   color: var(--s4j-accent-soft);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   cursor: pointer;
   word-break: break-all;
 }
@@ -105,13 +106,14 @@ function selectRef(ref) {
   background: color-mix(in srgb, var(--s4j-accent) 18%, transparent);
   outline: none;
 }
+.citation-ref.highlighted { border-color: var(--s4j-accent); box-shadow: var(--s4j-focus-ring); }
 .citation-empty {
   margin: 0;
   padding: 12px;
   text-align: center;
   color: var(--s4j-text-secondary);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   border: 1px dashed var(--s4j-border);
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
 }
 </style>

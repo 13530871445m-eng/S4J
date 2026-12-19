@@ -32,7 +32,7 @@ defineProps({
 
 <style scoped>
 .s4j-skeleton { display: grid; gap: 10px; }
-.s4j-skeleton__line { height: 13px; border-radius: 6px; background: var(--s4j-surface-overlay-strong); animation: s4j-skeleton-pulse 1.6s var(--s4j-ease-expo) infinite; }
+.s4j-skeleton__line { height: 13px; border-radius: var(--s4j-radius-control); background: var(--s4j-surface-overlay-strong); animation: s4j-skeleton-pulse 1.6s var(--s4j-ease-expo) infinite; }
 .s4j-skeleton__line--title { height: 18px; width: 38%; }
 .s4j-skeleton__line--head { height: 16px; width: 100%; }
 .s4j-skeleton__line--row { height: 14px; width: 100%; }

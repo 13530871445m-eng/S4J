@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import S4jEmptyState from '@/components/ui/S4jEmptyState.vue'
 
 const props = defineProps({
   bubbleData: {
@@ -317,6 +318,12 @@ watch(() => props.bubbleData, () => {
 
 <template>
   <div ref="containerRef" class="bubble-container">
+    <S4jEmptyState
+      v-if="!bubbleData.length"
+      class="bubble-empty"
+      title="暂无事故类型数据"
+      description="调整顶部筛选条件或刷新历史库后重试。"
+    />
     <canvas ref="canvasRef" class="bubble-canvas" aria-hidden="true" />
     <nav class="bubble-access-list" aria-label="事故类型列表">
       <button
@@ -354,6 +361,7 @@ watch(() => props.bubbleData, () => {
 </template>
 
 <style scoped>
+.bubble-empty { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: color-mix(in srgb, var(--s4j-bg) 82%, transparent); }
 .bubble-container {
   position: relative;
   width: 100%;
@@ -382,24 +390,24 @@ watch(() => props.bubbleData, () => {
   background: color-mix(in srgb, var(--s4j-surface-muted) 88%, transparent);
   backdrop-filter: blur(12px);
 }
-.bubble-access-list button { min-height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid transparent; border-radius: var(--s4j-radius-control); padding: 0 10px; color: var(--s4j-text-primary); background: var(--s4j-surface-overlay); cursor: pointer; font-size: 13px; text-align: left; transition: border-color var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo); }.bubble-access-list button:hover,.bubble-access-list button:focus-visible { border-color: color-mix(in srgb, var(--s4j-accent) 45%, transparent); background: var(--s4j-accent-bg); outline: none; box-shadow: var(--s4j-focus-ring); }.bubble-access-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.bubble-access-list button strong { flex: 0 0 auto; color: var(--s4j-accent); font-family: var(--s4j-font-mono); font-variant-numeric: tabular-nums; font-size: 13px; }
+.bubble-access-list button { min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid transparent; border-radius: var(--s4j-radius-control); padding: 0 10px; color: var(--s4j-text-primary); background: var(--s4j-surface-overlay); cursor: pointer; font-size:var(--s4j-text-base); text-align: left; transition: border-color var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo); }.bubble-access-list button:hover,.bubble-access-list button:focus-visible { border-color: color-mix(in srgb, var(--s4j-accent) 45%, transparent); background: var(--s4j-accent-bg); outline: none; box-shadow: var(--s4j-focus-ring); }.bubble-access-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.bubble-access-list button strong { flex: 0 0 auto; color: var(--s4j-accent); font-family: var(--s4j-font-mono); font-variant-numeric: tabular-nums; font-size:var(--s4j-text-base); }
 .bubble-tooltip {
   position: fixed;
   z-index: var(--z-index-content-overlay);
   min-width: 220px;
   max-width: 300px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   background: var(--s4j-surface-elevated);
   border: 1px solid var(--s4j-border);
   color: var(--s4j-text-primary);
   box-shadow: var(--s4j-shadow-panel);
   pointer-events: none;
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
 }
 .tt-title {
   font-weight: 700;
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
 }
 .tt-sep {
   height: 1px;
@@ -409,7 +417,7 @@ watch(() => props.bubbleData, () => {
 .tt-sub {
   color: var(--s4j-text-secondary);
   margin-bottom: 6px;
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
 }
 .tt-item {
   display: flex;
@@ -425,7 +433,7 @@ watch(() => props.bubbleData, () => {
   justify-content: center;
   border-radius: 50%;
   background: var(--s4j-surface-overlay-strong);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -446,7 +454,7 @@ watch(() => props.bubbleData, () => {
   padding-top: 8px;
   border-top: 1px solid var(--s4j-border);
   color: var(--s4j-text-muted);
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   text-align: center;
 }
 </style>

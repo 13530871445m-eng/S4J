@@ -14,7 +14,7 @@ defineProps({
 </template>
 
 <style scoped>
-.s4j-loading { display: inline-flex; align-items: center; gap: 9px; padding: 8px 2px; color: var(--s4j-text-secondary); font-size: 13px; }
+.s4j-loading { display: inline-flex; align-items: center; gap: 9px; padding: 8px 2px; color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); }
 .s4j-loading.block { display: flex; justify-content: center; padding: 26px 12px; }
 .s4j-loading__spinner { flex: 0 0 auto; width: 15px; height: 15px; border: 2px solid var(--s4j-accent); border-right-color: transparent; border-radius: 50%; animation: s4j-loading-spin 0.8s linear infinite; }
 .s4j-loading__text { line-height: 1.4; }

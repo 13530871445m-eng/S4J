@@ -108,12 +108,12 @@ const navigationGroups = computed(() => [
 .gauge-ring { fill: none; stroke: var(--s4j-border-strong); stroke-width: 1.5; }
 .gauge-ticks { fill: none; stroke: var(--s4j-accent); stroke-width: 3; stroke-dasharray: 1px 7.2px; opacity: .9; }
 .gauge-needle { stroke: var(--s4j-accent); stroke-width: 2; stroke-linecap: round; }
-.brand-copy { min-width: 90px; color: var(--s4j-text-primary); font-size: 14px; font-weight: var(--s4j-font-weight-bold); letter-spacing: .02em; white-space: nowrap; }
+.brand-copy { min-width: 90px; color: var(--s4j-text-primary); font-size:var(--s4j-text-md); font-weight: var(--s4j-font-weight-bold); letter-spacing: .02em; white-space: nowrap; }
 .navigation-items,.navigation-footer { display: grid; gap: 6px; }
-.navigation-group-label { padding: 2px 11px 0; color: var(--s4j-text-muted); font-size: 11px; font-family: var(--s4j-font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.navigation-group-label { padding: 2px 11px 0; color: var(--s4j-text-muted); font-size:var(--s4j-text-xs); font-family: var(--s4j-font-mono); letter-spacing: .08em; text-transform: uppercase; }
 .navigation-divider { height: 1px; margin: 2px 8px; background: var(--s4j-border); }
 .navigation-footer { margin-top: auto; }
-button { position: relative; min-height: 44px; display: flex; align-items: center; gap: 11px; width: 100%; border: 1px solid transparent; border-radius: var(--s4j-radius-control); padding: 0 11px; color: var(--s4j-text-soft); background: transparent; cursor: pointer; text-align: left; font-size: 14px; transition: color var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo), border-color var(--s4j-duration-fast) var(--s4j-ease-expo); }
+button { position: relative; min-height: 44px; display: flex; align-items: center; gap: 11px; width: 100%; border: 1px solid transparent; border-radius: var(--s4j-radius-control); padding: 0 11px; color: var(--s4j-text-soft); background: transparent; cursor: pointer; text-align: left; font-size:var(--s4j-text-md); transition: color var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo), border-color var(--s4j-duration-fast) var(--s4j-ease-expo); }
 button :deep(svg) { flex: 0 0 20px; width: 20px; height: 20px; color: inherit; }
 button:hover { color: var(--s4j-text-primary); background: var(--s4j-surface-overlay); }
 button:focus-visible { outline: none; color: var(--s4j-text-primary); box-shadow: var(--s4j-focus-ring); }

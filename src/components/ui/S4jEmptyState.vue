@@ -19,8 +19,8 @@ defineEmits(['action'])
 
 <style scoped>
 .s4j-empty-state { display: grid; justify-items: center; gap: 7px; padding: 26px 18px; text-align: center; }
-.s4j-empty-state__icon { font-size: 24px; line-height: 1; color: var(--s4j-text-muted); opacity: .8; }
-.s4j-empty-state strong { color: var(--s4j-text-primary); font-size: 14px; font-weight: var(--s4j-font-weight-bold); }
-.s4j-empty-state p { max-width: 460px; margin: 0; color: var(--s4j-text-secondary); font-size: 13px; line-height: var(--s4j-leading-relaxed); }
+.s4j-empty-state__icon { font-size:var(--s4j-text-3xl); line-height: 1; color: var(--s4j-text-muted); opacity: .8; }
+.s4j-empty-state strong { color: var(--s4j-text-primary); font-size:var(--s4j-text-md); font-weight: var(--s4j-font-weight-bold); }
+.s4j-empty-state p { max-width: 460px; margin: 0; color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); line-height: var(--s4j-leading-relaxed); }
 .s4j-empty-state__action { margin-top: 6px; }
 </style>

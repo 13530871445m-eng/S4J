@@ -111,10 +111,12 @@ export function buildCausalGraph(accident = {}, options = {}) {
     edges.push({ id: `edge:condition:${index}`, from: `condition:${accidentId}:${index + 1}`, to: target, label: '促成' })
   })
 
+  const boundedEdges = edges
+    .filter((edge) => nodes.some((node) => node.id === edge.from) && nodes.some((node) => node.id === edge.to))
   return {
     nodes: nodes.slice(0, 25),
-    edges: edges
-      .filter((edge) => nodes.some((node) => node.id === edge.from) && nodes.some((node) => node.id === edge.to))
-      .slice(0, 40)
+    edges: boundedEdges.slice(0, 40),
+    sourceNodeCount: nodes.length,
+    sourceEdgeCount: boundedEdges.length
   }
 }

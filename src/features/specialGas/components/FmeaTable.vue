@@ -18,4 +18,4 @@ defineEmits(['open-evidence'])
     </tbody>
   </S4jDataTable>
 </template>
-<style scoped>small { display:block; color:var(--s4j-text-secondary); font-size:13px; } button { min-height:44px; padding:0 10px; border:1px solid var(--s4j-border); border-radius:var(--s4j-radius-control); color:var(--s4j-accent); background:transparent; cursor:pointer; transition:border-color var(--s4j-duration-fast) var(--s4j-ease-expo); } button:hover { border-color:var(--s4j-border-hover); }</style>
+<style scoped>small { display:block; color:var(--s4j-text-secondary); font-size:var(--s4j-text-base); } button { min-height:44px; padding:0 10px; border:1px solid var(--s4j-border); border-radius:var(--s4j-radius-control); color:var(--s4j-accent); background:transparent; cursor:pointer; transition:border-color var(--s4j-duration-fast) var(--s4j-ease-expo); } button:hover { border-color:var(--s4j-border-hover); }</style>

@@ -44,7 +44,7 @@ export function registerGnnAgentTools(registry, deps) {
   registry.register({
     name: 'gnn_similar',
     version: '1.0.0',
-    description: '基于图神经网络（GNN）检索与指定事故相似的历史案例。服务端解析事故，LLM 只需传入 accidentId。',
+    description: '检索与指定事故相似的历史案例。当前实现是混合检索或 AcciMap 原因重叠，GNN 推理尚未部署。服务端解析事故，LLM 只需传入 accidentId。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -107,16 +107,16 @@ export function registerGnnAgentTools(registry, deps) {
         )
 
         const limitations = [
-          'GNN 相似检索为研究级模型输出，排名分数仅供探索性参考，不等于因果相似性。',
+          '当前相似检索不是已部署的 GNN 推理，排名分数仅供探索性参考，不等于因果相似性。',
           ...(Array.isArray(result.limitations) ? result.limitations : [])
         ]
         if (fallback) {
-          limitations.push('GNN 模型不可用，已降级为 BM25/结构化特征检索，结果不反映图结构相似性。')
+          limitations.push('已使用混合检索或结构化特征检索，结果不反映图神经网络相似性。')
         }
 
         const modelStatus = {
           ...GNN_MODEL_STATUS,
-          method: result.method || 'gnn-embedding',
+          method: result.method || 'hybrid-retrieval',
           modelId: result.modelId || GNN_MODEL_STATUS.modelId
         }
 

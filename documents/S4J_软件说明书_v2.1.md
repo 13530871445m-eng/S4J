@@ -65,7 +65,7 @@
 | 层级 | 技术 | 版本 |
 |------|------|------|
 | 前端框架 | Vue 3 + Vite | ^3.4 / ^5.3 |
-| UI 组件 | Quasar + Element Plus | ^2.16 / ^2.7 |
+| UI 组件 | 自研 S4j 组件 + 设计令牌 | 随仓库维护 |
 | 状态管理 | Pinia + persistedstate | ^2.1 / ^3.2 |
 | 图可视化 | vis-network | ^9.1 |
 | 后端框架 | Node.js 原生 HTTP | ≥22.0 |
@@ -502,7 +502,7 @@ npm run test             # 运行测试
 
 ## 十、版权声明
 
-本软件（S4J 层链化工事故系统安全分析平台 V2.1.0）为原创开发作品。所采用的第三方开源组件（Vue 3、Quasar、Pinia、vis-network、pgmpy、PyTorch Geometric 等）均遵循其各自的开源许可协议。
+本软件（S4J 层链化工事故系统安全分析平台 V2.1.0）为原创开发作品。所采用的第三方开源组件（Vue 3、Pinia、vis-network、pgmpy、PyTorch Geometric 等）均遵循其各自的开源许可协议。
 
 本软件适用于：
 - 第 12 届全国高校安全科学与工程大学生实践与创新作品大赛（安全软件与仿真模拟赛道）

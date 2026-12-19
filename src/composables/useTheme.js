@@ -32,9 +32,9 @@ function detectTheme() {
 
 function applyTheme(next, { persist = true } = {}) {
   if (!THEMES.includes(next)) return
+  if (isBrowser()) document.documentElement.dataset.theme = next
   theme.value = next
   if (!isBrowser()) return
-  document.documentElement.dataset.theme = next
   if (persist) {
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, next)

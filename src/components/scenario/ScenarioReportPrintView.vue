@@ -11,5 +11,5 @@ function printReport() {
 </script>
 
 <style scoped>
-button { min-height: 40px; padding: 0 13px; border: 1px solid var(--s4j-border); border-radius: 8px; background: var(--s4j-surface-overlay); color: var(--s4j-text-primary); font-size: 13px; cursor: pointer; }button:hover:not(:disabled),button:focus-visible:not(:disabled) { border-color: color-mix(in srgb, var(--s4j-accent) 50%, transparent); outline: none; }button:disabled { color: var(--s4j-text-muted); cursor: not-allowed; opacity: .62; }
+button { min-height: 40px; padding: 0 13px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: var(--s4j-surface-overlay); color: var(--s4j-text-primary); font-size:var(--s4j-text-base); cursor: pointer; }button:hover:not(:disabled),button:focus-visible:not(:disabled) { border-color: color-mix(in srgb, var(--s4j-accent) 50%, transparent); outline: none; }button:disabled { color: var(--s4j-text-muted); cursor: not-allowed; opacity: .62; }
 </style>

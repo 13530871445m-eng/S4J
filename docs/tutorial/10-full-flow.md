@@ -24,7 +24,7 @@
 ```
 老张打开浏览器，访问 http://localhost:5173
   → Vite 开发服务器返回 Vue 应用
-  → src/main.js 创建应用、注册 Pinia/Router/Quasar，挂载到 #app
+  → src/main.js 创建应用、注册 Pinia，挂载到 #app
   → 路由进入 src/views/WorkbenchPage.vue
   → 后端 Node.js 已在 3030 端口启动（scripts/dev-all.js 同时拉起前后端）
   → 工作台加载 WorkbenchNavigation、WorkbenchHeader、RiskCockpitPanel 等组件
@@ -295,7 +295,7 @@ async function exportReport() {
 
 > **S4J 是一家餐厅。**
 
-- **前端（Vue + Quasar）** 是大堂——导航、气泡图、事故列表、结果抽屉，负责把"菜"端到你面前。
+- **前端（Vue + S4j 组件）** 是大堂——导航、气泡图、事故列表、结果抽屉，负责把"菜"端到你面前。
 - **Node 后端** 是传菜员兼账房——接单、调度分析任务、缓存结果、校验权限、登记证据，手里的小账本（SQLite）记着事故档案、模型版本和操作审计。
 - **Python 算法引擎** 是后厨团队——pgmpy 做精确概率，SBERT 做语义检索，statsmodels 做趋势，PyG 做图训练。它们不在时，餐厅仍能开张，只是菜单会变短。
 - **监测 Provider** 是门口的仪表——当前摆的是"仿真仪表"，读数可复现但不代表现场；真实仪表接口已经预留。

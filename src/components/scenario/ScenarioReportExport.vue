@@ -14,5 +14,5 @@ function download() {
 </script>
 
 <style scoped>
-button { min-height: 40px; padding: 0 13px; border: 1px solid color-mix(in srgb, var(--s4j-accent) 48%, transparent); border-radius: 8px; background: var(--s4j-accent-bg); color: var(--s4j-accent-soft); font-size: 13px; cursor: pointer; }button:hover:not(:disabled),button:focus-visible:not(:disabled) { border-color: var(--s4j-accent-hover); outline: none; background: color-mix(in srgb, var(--s4j-accent) 18%, transparent); }button:disabled { border-color: var(--s4j-border); background: color-mix(in srgb, var(--s4j-text-muted) 20%, transparent); color: var(--s4j-text-muted); cursor: not-allowed; }
+button { min-height: 40px; padding: 0 13px; border: 1px solid color-mix(in srgb, var(--s4j-accent) 48%, transparent); border-radius: var(--s4j-radius-control); background: var(--s4j-accent-bg); color: var(--s4j-accent-soft); font-size:var(--s4j-text-base); cursor: pointer; }button:hover:not(:disabled),button:focus-visible:not(:disabled) { border-color: var(--s4j-accent-hover); outline: none; background: color-mix(in srgb, var(--s4j-accent) 18%, transparent); }button:disabled { border-color: var(--s4j-border); background: color-mix(in srgb, var(--s4j-text-muted) 20%, transparent); color: var(--s4j-text-muted); cursor: not-allowed; }
 </style>

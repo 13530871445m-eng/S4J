@@ -172,6 +172,42 @@ function saveAiConfig(config) {
   return getAiConfig(false)
 }
 
+function getAccidentById(accidentId) {
+  return getAccidentByExternalId(accidentId)
+}
+
+function updateAccident(accidentId, patch = {}) {
+  const current = getAccidentByExternalId(accidentId)
+  if (!current) return null
+  const next = {
+    ...current,
+    ...patch,
+    id: current.id ?? accidentId
+  }
+  const importedAt = new Date().toISOString()
+  db.prepare(`
+    INSERT INTO accidents (external_id, source_name, payload, imported_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(external_id) DO UPDATE SET
+      payload = excluded.payload,
+      imported_at = excluded.imported_at
+  `).run(String(accidentId), 'manual-edit', JSON.stringify(next), importedAt)
+  invalidateAccidentCache()
+  clearAnalysisCache()
+  invalidateAnalysisState()
+  return next
+}
+
+function deleteAccident(accidentId) {
+  const current = getAccidentByExternalId(accidentId)
+  if (!current) return false
+  db.prepare('DELETE FROM accidents WHERE external_id = ?').run(String(accidentId))
+  invalidateAccidentCache()
+  clearAnalysisCache()
+  invalidateAnalysisState()
+  return true
+}
+
 function saveAccidents(accidents, sourceName = 'manual-import') {
   const importedAt = new Date().toISOString()
   let totalChanges = 0
@@ -257,6 +293,9 @@ function logAiRun(kind, requestPayload, responsePayload) {
     saveAnalysisCache,
     clearAnalysisCache,
     getAllAccidents,
+    getAccidentById,
+    updateAccident,
+    deleteAccident,
     resolveAccidentReference,
     getAllRiskPoints,
     getLecConfig,

@@ -53,6 +53,9 @@ export default function register(router, { sendJson, readJsonBody, resolveAccide
     sendJson(res, 200, {
       queryCaseId: accident.id ?? null,
       queryCaseName: accident.事故名称 || '',
+      method: 'accimap-cause-overlap',
+      status: 'research',
+      limitations: ['当前相似检索基于 AcciMap 原因重叠，不是已部署的 GNN 推理。'],
       topMatches: findSimilarAccimapCases({ accident, allAccidents: accidents, limit: Number(body.limit) > 0 ? Number(body.limit) : 5 })
     })
   })

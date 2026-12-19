@@ -1,5 +1,7 @@
 <script setup>
 import S4jLoading from '@/components/ui/S4jLoading.vue'
+import S4jEmptyState from '@/components/ui/S4jEmptyState.vue'
+import S4jSkeleton from '@/components/ui/S4jSkeleton.vue'
 
 defineProps({
   accidentType: { type: String, default: '' },
@@ -22,7 +24,9 @@ function select(id) { emit('select', String(id)) }
       <span class="list-count">已显示 {{ items.length }} / {{ total }}</span>
     </header>
 
-    <div class="table-scroll">
+    <S4jSkeleton v-if="loading && !items.length" type="table" :rows="5" />
+    <S4jEmptyState v-else-if="!items.length" title="当前筛选条件下没有事故记录。" description="调整顶部筛选条件或返回总览后重试。" />
+    <div v-else class="table-scroll">
       <table>
         <colgroup>
           <col class="col-name" /><col class="col-time" /><col class="col-risk" /><col class="col-casualty" /><col class="col-equipment" />
@@ -46,7 +50,6 @@ function select(id) { emit('select', String(id)) }
             <td>{{ item.deaths || 0 }} / {{ item.injuries || 0 }}</td>
             <td><span class="equipment-text" :title="item.equipment">{{ item.equipment || '—' }}</span></td>
           </tr>
-          <tr v-if="!loading && items.length === 0"><td colspan="5" class="empty-cell">当前筛选条件下没有事故记录。</td></tr>
         </tbody>
       </table>
     </div>
@@ -57,17 +60,17 @@ function select(id) { emit('select', String(id)) }
 
 <style scoped>
 .accident-list-panel { height: 100%; display: flex; flex-direction: column; min-width: 0; padding: 14px 18px 0; color: var(--s4j-text-primary); background: var(--s4j-bg); }
-.list-header { min-height: 54px; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 16px; margin-bottom: 10px; }.list-header h2,.list-header p { margin: 0; }.list-header h2 { font-size: 18px; font-weight: var(--s4j-font-weight-bold); letter-spacing: -0.01em; }.list-header p { margin-top: 3px; color: var(--s4j-text-secondary); font-size: 13px; line-height: 1.45; }
-.back-button,.load-more { min-height: 40px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); padding: 0 13px; color: var(--s4j-text-primary); background: var(--s4j-surface-overlay-strong); cursor: pointer; font-size: 14px; transition: border-color var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo); }.back-button:hover,.load-more:hover { border-color: var(--s4j-border-hover); }.back-button:focus-visible,.load-more:focus-visible { outline: none; box-shadow: var(--s4j-focus-ring); }.list-count { color: var(--s4j-text-secondary); font-family: var(--s4j-font-mono); font-variant-numeric: tabular-nums; font-size: 13px; }
+.list-header { min-height: 54px; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 16px; margin-bottom: 10px; }.list-header h2,.list-header p { margin: 0; }.list-header h2 { font-size: var(--s4j-text-lg); font-weight: var(--s4j-font-weight-bold); letter-spacing: -0.01em; }.list-header p { margin-top: 3px; color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); line-height: 1.45; }
+.back-button,.load-more { min-height: 40px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); padding: 0 13px; color: var(--s4j-text-primary); background: var(--s4j-surface-overlay-strong); cursor: pointer; font-size:var(--s4j-text-md); transition: border-color var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo); }.back-button:hover,.load-more:hover { border-color: var(--s4j-border-hover); }.back-button:focus-visible,.load-more:focus-visible { outline: none; box-shadow: var(--s4j-focus-ring); }.list-count { color: var(--s4j-text-secondary); font-family: var(--s4j-font-mono); font-variant-numeric: tabular-nums; font-size:var(--s4j-text-base); }
 .table-scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface-overlay); }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }.col-name { width: 52%; }.col-time { width: 12%; }.col-risk { width: 12%; }.col-casualty { width: 10%; }.col-equipment { width: 14%; }
-th,td { padding: 9px 14px; border-bottom: 1px solid var(--s4j-border); text-align: left; vertical-align: middle; font-size: 14px; font-variant-numeric: tabular-nums; }
-th { position: sticky; top: 0; z-index: 2; height: 42px; color: var(--s4j-text-secondary); background: var(--s4j-surface); font-size: 12px; font-weight: var(--s4j-font-weight-medium); letter-spacing: .05em; }
+th,td { padding: 9px 14px; border-bottom: 1px solid var(--s4j-border); text-align: left; vertical-align: middle; font-size:var(--s4j-text-md); font-variant-numeric: tabular-nums; }
+th { position: sticky; top: 0; z-index: 2; height: 42px; color: var(--s4j-text-secondary); background: var(--s4j-surface); font-size:var(--s4j-text-sm); font-weight: var(--s4j-font-weight-medium); letter-spacing: .05em; }
 tbody tr { height: 76px; cursor: pointer; transition: background var(--s4j-duration-fast) var(--s4j-ease-expo), box-shadow var(--s4j-duration-fast) var(--s4j-ease-expo); }
-tbody tr:hover,tbody tr:focus-visible { background: var(--s4j-accent-bg); outline: none; }.selected { background: var(--s4j-accent-bg); box-shadow: inset 3px 0 var(--s4j-accent); }.selected td:first-child strong::after { content: ' · 已选中'; color: var(--s4j-accent); font-size: 12px; }
-td:first-child strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; color: var(--s4j-text-primary); font-size: 14px; line-height: 1.38; }.type-label { display: block; margin-top: 3px; color: var(--s4j-text-secondary); font-size: 13px; }.equipment-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+tbody tr:hover,tbody tr:focus-visible { background: var(--s4j-accent-bg); outline: none; }.selected { background: var(--s4j-accent-bg); box-shadow: inset 3px 0 var(--s4j-accent); }.selected td:first-child strong::after { content: ' · 已选中'; color: var(--s4j-accent); font-size:var(--s4j-text-sm); }
+td:first-child strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; color: var(--s4j-text-primary); font-size:var(--s4j-text-md); line-height: 1.38; }.type-label { display: block; margin-top: 3px; color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); }.equipment-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 风险等级徽章：消费 --risk-* 新值，软底 color-mix 随主题自适配 */
-.risk-pill { display: inline-flex; width: fit-content; padding: 4px 9px; border-radius: 999px; color: var(--risk-low); background: color-mix(in srgb, var(--risk-low) 12%, transparent); font-size: 13px; }
+.risk-pill { display: inline-flex; width: fit-content; padding: 4px 9px; border-radius: 999px; color: var(--risk-low); background: color-mix(in srgb, var(--risk-low) 12%, transparent); font-size:var(--s4j-text-base); }
 .risk-pill[data-risk='重大风险'] { color: var(--risk-extreme); background: color-mix(in srgb, var(--risk-extreme) 14%, transparent); }
 .risk-pill[data-risk='较大风险'] { color: var(--risk-high); background: color-mix(in srgb, var(--risk-high) 13%, transparent); }
 .risk-pill[data-risk='一般风险'] { color: var(--risk-medium); background: color-mix(in srgb, var(--risk-medium) 12%, transparent); }
@@ -76,5 +79,5 @@ td:first-child strong { display: -webkit-box; overflow: hidden; -webkit-box-orie
 [data-theme='light'] .risk-pill[data-risk='较大风险'] { color: #a13c1a; }
 [data-theme='light'] .risk-pill[data-risk='一般风险'] { color: #9c6410; }
 [data-theme='light'] .risk-pill { color: #3f6614; }
-.empty-cell { height: 180px; text-align: center; color: var(--s4j-text-secondary); }.list-footer { min-height: 46px; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }.loading-text { color: var(--s4j-text-secondary); font-size: 13px; }.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.empty-cell { height: 180px; text-align: center; color: var(--s4j-text-secondary); }.list-footer { min-height: 46px; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }.loading-text { color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); }.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

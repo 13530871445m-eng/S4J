@@ -147,15 +147,15 @@ async function submit() {
 <style scoped>
 .recovery-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; color: var(--s4j-text-primary); background: var(--s4j-bg); }
 .recovery-card { width: min(520px, 100%); padding: 32px; border: 1px solid var(--s4j-border-hover); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface); box-shadow: var(--s4j-shadow-panel), inset 0 1px 0 var(--s4j-highlight-line); }
-.recovery-kicker { color: var(--s4j-accent); font-family: var(--s4j-font-mono); font-size: 12px; letter-spacing: .08em; }
-.recovery-card h1 { margin: 6px 0 10px; font-size: 24px; font-weight: var(--s4j-font-weight-heavy); }
+.recovery-kicker { color: var(--s4j-accent); font-family: var(--s4j-font-mono); font-size:var(--s4j-text-sm); letter-spacing: .08em; }
+.recovery-card h1 { margin: 6px 0 10px; font-size:var(--s4j-text-3xl); font-weight: var(--s4j-font-weight-heavy); }
 .recovery-card > p { color: var(--s4j-text-soft); line-height: var(--s4j-leading-relaxed); }
 form { display: grid; gap: 9px; margin-top: 22px; }
 label { margin-top: 8px; color: var(--s4j-text-primary); font-weight: var(--s4j-font-weight-bold); }
-input { min-height: 46px; box-sizing: border-box; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); padding: 0 13px; background: var(--s4j-surface-overlay-strong); color: var(--s4j-text-primary); font-size: 16px; }
+input { min-height: 46px; box-sizing: border-box; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); padding: 0 13px; background: var(--s4j-surface-overlay-strong); color: var(--s4j-text-primary); font-size:var(--s4j-text-lg); }
 input:focus { border-color: var(--s4j-accent); outline: none; box-shadow: var(--s4j-focus-ring); }
 .recovery-question { margin: 4px 0 0; color: var(--s4j-text-primary); }
-.recovery-rule,.recovery-error { margin: 8px 0 0; padding: 10px 12px; border-radius: var(--s4j-radius-card); font-size: 13px; line-height: 1.55; }
+.recovery-rule,.recovery-error { margin: 8px 0 0; padding: 10px 12px; border-radius: var(--s4j-radius-card); font-size:var(--s4j-text-base); line-height: 1.55; }
 .recovery-rule { border: 1px solid var(--s4j-border); color: var(--s4j-text-secondary); background: var(--s4j-surface-overlay); }
 .recovery-error { border: 1px solid color-mix(in srgb, var(--s4j-danger) 50%, transparent); color: var(--risk-high); background: color-mix(in srgb, var(--s4j-danger) 10%, transparent); }
 .recovery-success { color: var(--s4j-accent); font-weight: var(--s4j-font-weight-bold); }
@@ -166,5 +166,5 @@ input:focus { border-color: var(--s4j-accent); outline: none; box-shadow: var(--
 .recovery-actions .secondary { border-color: var(--s4j-border); color: var(--s4j-text-primary); background: var(--s4j-surface-overlay-strong); }
 .recovery-actions .secondary:hover { border-color: var(--s4j-border-hover); }
 .recovery-actions button:disabled { opacity: .7; cursor: wait; }
-@media (max-width:520px) { .recovery-card { padding: 24px 20px; } .recovery-actions { grid-template-columns: 1fr; } }
+@media (max-width:720px) { .recovery-card { padding: 24px 20px; } .recovery-actions { grid-template-columns: 1fr; } }
 </style>

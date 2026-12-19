@@ -18,7 +18,7 @@ const steps = [
 
 <style scoped>
 .special-gas-step-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
-button { min-height: 44px; padding: 0 14px; border: 1px solid var(--s4j-border); border-radius: 8px; color: var(--s4j-text-secondary); background: var(--s4j-surface); font-size: 14px; cursor: pointer; }
+button { min-height: 44px; padding: 0 14px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); color: var(--s4j-text-secondary); background: var(--s4j-surface); font-size:var(--s4j-text-md); cursor: pointer; }
 button.active { color: var(--s4j-accent-soft); border-color: var(--s4j-accent); background: color-mix(in srgb, var(--s4j-accent) 16%, transparent); }
 </style>
 

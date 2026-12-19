@@ -53,6 +53,10 @@ describe('WorkbenchResultDrawer', () => {
     expect(wrapper.text()).toContain('关键设备压力')
     await wrapper.get('[data-open-graph]').trigger('click')
     expect(wrapper.emitted('open-graph')).toHaveLength(1)
+    const archiveButton = wrapper.findAll('button').find((node) => node.text() === '档案闭环')
+    expect(archiveButton).toBeTruthy()
+    await archiveButton.trigger('click')
+    expect(wrapper.emitted('edit-archive')).toHaveLength(1)
 
     await wrapper.findAll('[data-result-tab]')[2].trigger('click')
     expect(wrapper.text()).toContain('AcciMap 六层溯源链')

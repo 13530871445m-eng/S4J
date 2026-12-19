@@ -1,6 +1,7 @@
 /* ==========================================================================
    S4J Design Tokens v2（2026-08-07 全面重构 · 阶段 0）
    - 单一视觉真源：所有 UI 颜色/字号/圆角/阴影/间距/动效一律消费本文件令牌
+   - 全站断点只使用 720px（窄屏）与 1080px（侧栏收折）
    - 双主题：:root 默认暗色；[data-theme="light"] 覆盖为亮色取值
    - 变量名向后兼容：存量 --s4j-* / --risk-* 名称保留，仅换值 ⇒ 全站自动换色
    ========================================================================== */
@@ -69,6 +70,8 @@
   --s4j-warning: var(--risk-medium);
   --s4j-danger: var(--risk-extreme);
   --s4j-info: var(--s4j-accent);
+  --s4j-node-consequence: #7c3aed;
+  --s4j-node-consequence-border: #c4b5fd;
 
   /* ---------- 字体系统（§1.2） ---------- */
   --s4j-font-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Inter', sans-serif;
@@ -95,7 +98,8 @@
   --s4j-text-4xl: 32px;
 
   /* ---------- 间距（2/4/8/12/16/20/24/32/48） ---------- */
-  --s4j-space-0.5: 2px;
+  /* 2xs 不用 0.5：自定义属性名中的小数点会让 CSS 压缩器报语法警告 */
+  --s4j-space-2xs: 2px;
   --s4j-space-1: 4px;
   --s4j-space-2: 8px;
   --s4j-space-3: 12px;
@@ -147,7 +151,7 @@
   --s4j-text-soft: #44423c;
   --s4j-accent: #c4532a;                                /* 信号橙（亮色压暗） */
   --s4j-accent-hover: #a8431d;
-  --s4j-accent-soft: #e8a885;
+  --s4j-accent-soft: #9a3e1a;                           /* 亮色文字压暗，白底对比约 6.8:1 */
   --s4j-accent-contrast: #ffffff;                       /* 亮色主色底上用白字（≈4.6:1） */
   --s4j-accent-bg: rgba(196, 83, 42, 0.10);
   --s4j-highlight-line: rgba(255, 255, 255, 0.9);
@@ -161,6 +165,8 @@
   --risk-medium: #d88a15;
   --risk-high: #c24a22;
   --risk-extreme: #8f2424;
+  --s4j-node-consequence: #6d28d9;
+  --s4j-node-consequence-border: #c4b5fd;
 
   --s4j-shadow-card: 0 4px 14px rgba(38, 37, 31, 0.07);
   --s4j-shadow-panel: 0 12px 32px rgba(38, 37, 31, 0.10);

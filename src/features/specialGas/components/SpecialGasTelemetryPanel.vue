@@ -30,8 +30,8 @@ function qualityText(value) {
 
 <style scoped>
 .telemetry-panel { display: grid; gap: 14px; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; } h2 { margin: 0; font-size: 18px; }
-.notice { margin: 0; color: var(--risk-medium); font-size: 14px; }
-.metadata { display: grid; gap: 9px; margin: 0; } .metadata div { display: grid; grid-template-columns: 92px minmax(0,1fr); gap: 8px; } dt { color: var(--s4j-text-secondary); font-size: 13px; } dd { margin: 0; overflow-wrap: anywhere; font-size: 14px; }
-.signals { display: grid; gap: 8px; color: var(--s4j-text-secondary); font-size: 13px; } code { overflow-wrap: anywhere; color: var(--s4j-accent-soft); } button { min-height: 42px; border: 1px solid var(--s4j-border); border-radius: 8px; color: var(--s4j-accent-soft); background: color-mix(in srgb, var(--s4j-accent) 15%, transparent); } button:disabled { opacity: .45; } .replay-status { margin: 0; color: var(--s4j-accent-soft); } .replay-error { margin: 0; color: var(--risk-high); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; } h2 { margin: 0; font-size: var(--s4j-text-lg); }
+.notice { margin: 0; color: var(--risk-medium); font-size:var(--s4j-text-md); }
+.metadata { display: grid; gap: 9px; margin: 0; } .metadata div { display: grid; grid-template-columns: 92px minmax(0,1fr); gap: 8px; } dt { color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); } dd { margin: 0; overflow-wrap: anywhere; font-size:var(--s4j-text-md); }
+.signals { display: grid; gap: 8px; color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); } code { overflow-wrap: anywhere; color: var(--s4j-accent-soft); } button { min-height: 42px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); color: var(--s4j-accent-soft); background: color-mix(in srgb, var(--s4j-accent) 15%, transparent); } button:disabled { opacity: .45; } .replay-status { margin: 0; color: var(--s4j-accent-soft); } .replay-error { margin: 0; color: var(--risk-high); }
 </style>

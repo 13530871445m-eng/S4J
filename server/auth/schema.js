@@ -15,6 +15,7 @@ export const AUTH_PERMISSIONS = Object.freeze([
   ['analysis.run', '执行事故分析和安全场景计算'],
   ['report.export', '导出分析报告'],
   ['data.import', '导入事故数据'],
+  ['data.edit', '修订单条事故档案、整改措施和分析记录'],
   ['data.clear', '清空事故和风险点数据'],
   ['model.manage', '维护模型和 AI 配置'],
   ['system.manage', '管理系统设置和依赖'],
@@ -24,7 +25,8 @@ export const AUTH_PERMISSIONS = Object.freeze([
   ['validation.run', '冻结数据并执行验证'],
   ['validation.release', '发布验证状态'],
   ['audit.read', '查看脱敏审计日志'],
-  ['agent.use', '使用安全分析 Agent']
+  ['agent.use', '使用安全分析 Agent'],
+  ['special_gas.operate', '记录特气应急建议操作']
 ])
 
 export const AUTH_ROLES = Object.freeze([
@@ -36,7 +38,7 @@ export const AUTH_ROLES = Object.freeze([
 
 const ROLE_PERMISSION_KEYS = Object.freeze({
   admin: AUTH_PERMISSIONS.map(([key]) => key),
-  analyst: ['workbench.read', 'analysis.run', 'report.export', 'data.import', 'validation.read', 'monitor.read', 'warning.ack', 'warning.manage', 'agent.use'],
+  analyst: ['workbench.read', 'analysis.run', 'report.export', 'data.import', 'data.edit', 'validation.read', 'monitor.read', 'warning.ack', 'warning.manage', 'agent.use', 'special_gas.operate'],
   reviewer: ['workbench.read', 'analysis.run', 'report.export', 'validation.read', 'validation.annotate', 'monitor.read', 'warning.ack', 'agent.use'],
   viewer: ['workbench.read', 'validation.read', 'monitor.read']
 })

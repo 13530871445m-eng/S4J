@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import { Notify } from 'quasar'
+import { notifyError, notifySuccess } from '@/services/notify.js'
 import { useWorkspaceImportStore } from '@/stores/workspaceImport.js'
 
 defineProps({ modelValue: { type: Boolean, default: false } })
@@ -18,11 +18,11 @@ async function importFile(event) {
   try {
     const result = await store.importFile(file)
     const count = result?.count || 0
-    Notify.create({ type: 'positive', message: `已导入 ${count} 条事故数据` })
+    notifySuccess(`已导入 ${count} 条事故数据`)
     emit('imported', count)
     close()
   } catch (error) {
-    Notify.create({ type: 'negative', message: error?.message || '数据文件解析失败' })
+    notifyError(error?.message || '数据文件解析失败')
   } finally {
     if (event.target) event.target.value = ''
   }
@@ -51,9 +51,9 @@ async function importFile(event) {
 .tool-overlay { position: fixed; inset: 0; z-index: var(--z-index-system-panel); display: grid; place-items: center; padding: 24px; background: var(--s4j-scrim); }
 .tool-dialog { width: min(560px, 94vw); border: 1px solid var(--s4j-border); border-radius: 18px; background: var(--s4j-surface); color: var(--s4j-text-primary); box-shadow: var(--s4j-shadow-panel); }
 header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--s4j-border); }
-header span { color: var(--s4j-accent-hover); font-size: 13px; } h2 { margin: 4px 0 0; font-size: 20px; }
-header button { min-width: 40px; min-height: 40px; border: 1px solid var(--s4j-border); border-radius: 8px; color: inherit; background: transparent; font-size: 20px; cursor: pointer; }
-.tool-body { padding: 22px; } p { margin: 0 0 18px; color: var(--s4j-text-secondary); font-size: 14px; line-height: 1.65; }
-.primary { min-height: 42px; border: 0; border-radius: 8px; padding: 0 18px; color: var(--s4j-surface-muted); background: var(--s4j-accent-soft); font-weight: 800; cursor: pointer; }
+header span { color: var(--s4j-accent-hover); font-size:var(--s4j-text-base); } h2 { margin: 4px 0 0; font-size:var(--s4j-text-2xl); }
+header button { min-width: 40px; min-height: 40px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); color: inherit; background: transparent; font-size:var(--s4j-text-2xl); cursor: pointer; }
+.tool-body { padding: 22px; } p { margin: 0 0 18px; color: var(--s4j-text-secondary); font-size:var(--s4j-text-md); line-height: 1.65; }
+.primary { min-height: 42px; border: 0; border-radius: var(--s4j-radius-control); padding: 0 18px; color: var(--s4j-surface-muted); background: var(--s4j-accent-soft); font-weight: 800; cursor: pointer; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

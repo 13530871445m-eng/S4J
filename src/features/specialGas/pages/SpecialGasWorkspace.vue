@@ -11,6 +11,7 @@ import SpecialGasAssessmentTabs from '../components/SpecialGasAssessmentTabs.vue
 import SpecialGasCausalGraph from '../components/SpecialGasCausalGraph.vue'
 import SpecialGasEvidenceDrawer from '../components/SpecialGasEvidenceDrawer.vue'
 import S4jLoading from '@/components/ui/S4jLoading.vue'
+import { notifyCaught, notifySuccess } from '@/services/notify.js'
 import { useSpecialGasWorkspaceStore } from '../stores/specialGasWorkspace.js'
 
 const store = useSpecialGasWorkspaceStore()
@@ -21,10 +22,28 @@ const defaultDraft = { materialId: 'hydrogen-v1', equipmentTemplateId: 'gas-cabi
 const series = computed(() => { const result = store.run?.result?.concentration || {}; return (result.timeSeconds || []).map((time, index) => ({ timeSeconds: time, cabinetPpm: result.cabinetPpm?.[index] || 0, roomPpm: result.roomPpm?.[index] || 0 })) })
 const telemetrySnapshot = computed(() => store.telemetryReplay || simulationSnapshot)
 const reportReady = computed(() => Boolean(store.run?.id))
-onMounted(() => { store.setDraft(defaultDraft); store.loadCatalog().catch(() => {}) })
+const resultStep = computed(() => ['consequence', 'barriers', 'report'].includes(store.step))
+const summaryCollapsed = ref(false)
+const activeDraft = computed(() => store.draft || defaultDraft)
+const materialLabel = computed(() => store.catalog.materials.find((item) => item.id === activeDraft.value.materialId)?.name || activeDraft.value.materialId || '未选择')
+function quantityText(quantity) {
+  if (quantity?.value == null || quantity.value === '') return '未填写'
+  return `${quantity.value} ${quantity.unit || ''}`.trim()
+}
+onMounted(() => {
+  store.setDraft(defaultDraft)
+  store.loadCatalog().catch((error) => notifyCaught(error, '特气目录加载失败'))
+})
 async function saveScenario() { const scenario = await store.saveScenario(); if (scenario?.id) await store.runAnalysis(scenario.id) }
 async function openEvidence(reference) { selectedEvidence.value = reference || ''; await store.openEvidence(); evidenceOpen.value = true }
-async function validateReplay() { await store.validateTelemetryReplay(telemetrySnapshot.value.signals || []).catch(() => {}) }
+async function validateReplay() {
+  try {
+    await store.validateTelemetryReplay(telemetrySnapshot.value.signals || [])
+    notifySuccess('遥测回放校验完成')
+  } catch (error) {
+    notifyCaught(error, '遥测回放校验失败')
+  }
+}
 async function exportReport() {
   try {
     const blob = await store.downloadReport()
@@ -36,14 +55,17 @@ async function exportReport() {
       link.click()
       URL.revokeObjectURL(url)
     }
-  } catch {}
+    notifySuccess('报告已导出')
+  } catch (error) {
+    notifyCaught(error, store.reportError || '报告导出失败')
+  }
 }
 </script>
 
 <template>
   <section class="special-gas-workspace" aria-labelledby="special-gas-title">
     <header class="special-gas-heading">
-      <div><span class="eyebrow">半导体特气 · 安全分析</span><h1 id="special-gas-title">半导体特气安全工作台</h1></div>
+      <div><span class="eyebrow">半导体特气 · 安全分析</span><h2 id="special-gas-title">半导体特气安全工作台</h2></div>
       <span class="status-chip">研究级工程分析 · 仿真数据不代表现场观测</span>
     </header>
     <SpecialGasBoundaryNotice />
@@ -58,13 +80,24 @@ async function exportReport() {
       <span>需要物质和设备模板后才能保存分析场景。</span>
     </div>
     <SpecialGasStepBar :step="store.step" @change="store.step = $event" />
-    <div class="special-gas-layout">
-      <aside class="special-gas-input">
+    <div :class="['special-gas-layout', { 'special-gas-layout--result': resultStep, 'summary-collapsed': resultStep && summaryCollapsed }]">
+      <aside v-if="!resultStep" class="special-gas-input">
         <SpecialGasScenarioForm v-if="store.step === 'scenario'" :draft="store.draft || defaultDraft" :materials="store.catalog.materials" :equipment="store.catalog.equipment" @update:draft="store.setDraft" @save="saveScenario" />
-        <SpecialGasTelemetryPanel v-else-if="store.step === 'telemetry'" :snapshot="telemetrySnapshot" :loading="store.loading" :replay-status="store.telemetryStatus" :replay-error="store.telemetryError" @replay="validateReplay" />
-        <p v-else-if="store.step === 'consequence'">后果分析由服务端正式运行结果提供，当前工作台只负责展示。</p>
-        <p v-else-if="store.step === 'barriers'">屏障评估基于已完成运行的互锁、FMEA、HAZOP 和 LOPA 结果。</p>
-        <p v-else>报告、证据和导出状态来自当前分析运行，不接受前端结果注入。</p>
+        <SpecialGasTelemetryPanel v-else :snapshot="telemetrySnapshot" :loading="store.loading" :replay-status="store.telemetryStatus" :replay-error="store.telemetryError" @replay="validateReplay" />
+      </aside>
+      <aside v-else class="special-gas-summary" aria-label="当前工况参数摘要">
+        <button type="button" @click="summaryCollapsed = !summaryCollapsed">{{ summaryCollapsed ? '展开工况摘要' : '收起工况摘要' }}</button>
+        <div v-if="!summaryCollapsed">
+          <h3>当前工况</h3>
+          <dl>
+            <div><dt>物质</dt><dd>{{ materialLabel }}</dd></div>
+            <div><dt>泄漏口径</dt><dd>{{ quantityText(activeDraft.leak?.diameter) }}</dd></div>
+            <div><dt>上游压力</dt><dd>{{ quantityText(activeDraft.leak?.upstreamPressure) }}</dd></div>
+            <div><dt>下游压力</dt><dd>{{ quantityText(activeDraft.leak?.downstreamPressure) }}</dd></div>
+            <div><dt>排风量</dt><dd>{{ quantityText(activeDraft.environment?.exhaustFlow) }}</dd></div>
+          </dl>
+          <button type="button" @click="store.step = 'scenario'">返回修改参数</button>
+        </div>
       </aside>
       <main class="special-gas-main">
         <template v-if="store.step === 'scenario'">
@@ -93,8 +126,7 @@ async function exportReport() {
           <h2 id="special-gas-report-title">报告与证据</h2>
           <p>报告由服务端根据运行 ID 生成；研究级结果不代表现场验证，只有完成外部验证后才能正式发布。</p>
           <button data-report-export type="button" :disabled="!reportReady || store.reportStatus === 'exporting'" @click="exportReport">{{ store.reportStatus === 'exporting' ? '正在导出…' : '导出 DOCX 报告' }}</button>
-          <p v-if="store.reportStatus === 'exported'" class="report-success">报告已导出。</p>
-          <p v-else-if="store.reportStatus === 'failed'" class="report-error">{{ store.reportError || '报告导出失败。' }}</p>
+          <p v-if="store.reportStatus === 'failed'" class="report-error">{{ store.reportError || '报告导出失败。' }}</p>
           <p v-else-if="!reportReady">完成一次服务端分析后才能导出报告。</p>
           <button v-if="store.evidence.length" type="button" @click="openEvidence(store.evidence[0].id)">查看证据（{{ store.evidence.length }}）</button>
         </section>
@@ -107,12 +139,22 @@ async function exportReport() {
 <style scoped>
 .special-gas-workspace { min-height: 100%; padding: 20px; color: var(--s4j-text-primary); }
 .special-gas-heading { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
-.eyebrow { color: var(--s4j-accent-soft); font-size: 13px; letter-spacing: .08em; }
-h1 { margin: 4px 0 0; font-size: clamp(22px, 3vw, 30px); }
-.status-chip { padding: 7px 10px; border: 1px solid color-mix(in srgb, var(--s4j-accent) 35%, transparent); border-radius: 999px; color: var(--s4j-accent-soft); font-size: 13px; }
-.special-gas-data-state { display: grid; gap: 4px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--s4j-border); border-radius: 12px; color: var(--s4j-text-secondary); background: var(--s4j-surface-overlay); font-size: 13px; }.special-gas-data-state strong { color: var(--s4j-text-primary); font-size: 14px; }.special-gas-data-state small { color: var(--s4j-text-muted); font-size: 13px; }.special-gas-data-state--error { border-color: color-mix(in srgb, var(--risk-extreme) 40%, transparent); color: var(--risk-high); background: color-mix(in srgb, var(--s4j-danger) 16%, transparent); }.special-gas-data-state--error strong { color: var(--risk-high); }
+.eyebrow { color: var(--s4j-accent-soft); font-size:var(--s4j-text-base); letter-spacing: .08em; }
+h2 { margin: 2px 0 0; font-size: var(--s4j-text-lg); }
+.status-chip { padding: 7px 10px; border: 1px solid color-mix(in srgb, var(--s4j-accent) 35%, transparent); border-radius: 999px; color: var(--s4j-accent-soft); font-size:var(--s4j-text-base); }
+.special-gas-data-state { display: grid; gap: 4px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); color: var(--s4j-text-secondary); background: var(--s4j-surface-overlay); font-size:var(--s4j-text-base); }.special-gas-data-state strong { color: var(--s4j-text-primary); font-size:var(--s4j-text-md); }.special-gas-data-state small { color: var(--s4j-text-muted); font-size:var(--s4j-text-base); }.special-gas-data-state--error { border-color: color-mix(in srgb, var(--risk-extreme) 40%, transparent); color: var(--risk-high); background: color-mix(in srgb, var(--s4j-danger) 16%, transparent); }.special-gas-data-state--error strong { color: var(--risk-high); }
 .special-gas-layout { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 16px; }
-.special-gas-input,.special-gas-main { min-width: 0; min-height: 360px; padding: 16px; border: 1px solid var(--s4j-border); border-radius: 14px; background: var(--s4j-surface); }
-.report-workspace { display:grid; gap:14px; } .report-workspace h2 { margin:0; } .report-workspace p { margin:0; color:var(--s4j-text-secondary); } .report-workspace button { min-height:44px; padding:0 14px; border:1px solid var(--s4j-border); border-radius:8px; color:var(--s4j-accent-soft); background:color-mix(in srgb, var(--s4j-accent) 15%, transparent); } .report-workspace button:disabled { opacity:.45; } .report-success { color:var(--s4j-accent-soft) !important; } .report-error { color:var(--risk-high) !important; }
+.special-gas-layout--result { grid-template-columns: 260px minmax(0, 1fr); }
+.special-gas-layout--result.summary-collapsed { grid-template-columns: minmax(0, 1fr); }
+.special-gas-input,.special-gas-main,.special-gas-summary { min-width: 0; min-height: 360px; padding: 16px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface); }
+.special-gas-layout--result.summary-collapsed .special-gas-summary { min-height: 0; }
+.special-gas-summary { display: grid; align-content: start; gap: 12px; }
+.special-gas-summary h3 { margin: 0; font-size: var(--s4j-text-md); }
+.special-gas-summary dl { display: grid; gap: 8px; margin: 0; }
+.special-gas-summary dl div { display: grid; gap: 2px; }
+.special-gas-summary dt { color: var(--s4j-text-secondary); font-size: var(--s4j-text-base); }
+.special-gas-summary dd { margin: 0; font-size: var(--s4j-text-md); }
+.special-gas-summary button { min-height: 40px; padding: 0 12px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); color: var(--s4j-accent-soft); background: var(--s4j-accent-bg); cursor: pointer; }
+.report-workspace { display:grid; gap:14px; } .report-workspace h2 { margin:0; } .report-workspace p { margin:0; color:var(--s4j-text-secondary); } .report-workspace button { min-height:44px; padding:0 14px; border:1px solid var(--s4j-border); border-radius:var(--s4j-radius-control); color:var(--s4j-accent-soft); background:color-mix(in srgb, var(--s4j-accent) 15%, transparent); } .report-workspace button:disabled { opacity:.45; } .report-success { color:var(--s4j-accent-soft) !important; } .report-error { color:var(--risk-high) !important; }
 @media (max-width: 1080px) { .special-gas-layout { grid-template-columns: 1fr; } .special-gas-heading { flex-direction: column; } }
 </style>

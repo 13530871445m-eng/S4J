@@ -24,19 +24,19 @@
 
 ### 当前接入状态
 
-先说清楚边界：趋势预测的**后端能力是可用的**，但当前工作台界面还没有对应的标签页。
+先说清楚边界：趋势预测已经接到工作台总览的年度趋势区。结果抽屉仍保持四个标签页，不单独开“风险趋势”页。
 
 - 后端路由：[`server/routes/services.js`](../../server/routes/services.js) 提供 `POST /api/trend/forecast`。
 - Python 实现：[`server/trend_service.py`](../../server/trend_service.py)。
-- 前端桥接：[`src/services/trend/arimaBridge.js`](../../src/services/trend/arimaBridge.js) 的 `arimaForecast`，以及 [`src/services/backendApi.js`](../../src/services/backendApi.js) 的 `fetchTrendForecast`。
-- 现状：这两个前端函数目前都没有调用方；`WorkbenchResultDrawer.vue` 的四个标签页（事故分析/监测预警/事故溯源/后果预测）里也没有“风险趋势”。所以它属于“已实现、可通过接口调用、尚未做成界面”的能力，本章不会假装它已经在页面上展示。
+- 前端桥接：[`src/services/backendApi.js`](../../src/services/backendApi.js) 的 `fetchTrendForecast`。
+- 界面入口：[`src/components/workbench/RiskCockpitPanel.vue`](../../src/components/workbench/RiskCockpitPanel.vue) 的“外推未来 3 年事故起数”。预测值是历史计数外推，不是发生概率。
 
 ### 调用方式
 
-如果要把趋势预测接进界面，先按年份聚合，再调用 `arimaForecast`：
+界面已经按总览里的年度计数调用 `fetchTrendForecast`。若要在别处复用，先按年份聚合：
 
 ```javascript
-// 调用示例（当前没有现成调用方，需自行接入）
+// 调用示例
 const byYear = new Map()
 for (const accident of accidents) {
   const year = Number(accident.年 || String(accident.时间 || '').slice(0, 4))

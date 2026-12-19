@@ -1,9 +1,10 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { Notify } from 'quasar'
 import { useAiSettingsStore } from '@/stores/aiSettings.js'
 import { shouldUseReasoningEffort } from '@shared/config/aiConfig.js'
 import S4jLoading from '@/components/ui/S4jLoading.vue'
+import S4jConfirmDialog from '@/components/ui/S4jConfirmDialog.vue'
+import { notifyError, notifySuccess } from '@/services/notify.js'
 
 const props = defineProps({
   modelValue: {
@@ -36,6 +37,7 @@ const profileForm = reactive({
 
 const testResults = ref({})
 const testing = ref({})
+const pendingDelete = ref(null)
 
 // v1.2（C5）：动态提示用户 reasoning_effort 是否对当前模型生效
 const reasoningSupported = computed(() => shouldUseReasoningEffort(form.model))
@@ -65,7 +67,7 @@ async function loadConfig() {
     const config = await store.load()
     applyConfig(config)
   } catch (error) {
-    Notify.create({ type: 'negative', message: error.message || '加载 AI 配置失败' })
+    notifyError(error.message || '加载 AI 配置失败')
   }
 }
 
@@ -73,7 +75,7 @@ async function loadProfiles() {
   try {
     await store.loadProfiles()
   } catch (error) {
-    Notify.create({ type: 'negative', message: error.message || '加载 Provider 列表失败' })
+    notifyError(error.message || '加载 Provider 列表失败')
   }
 }
 
@@ -91,10 +93,10 @@ async function saveConfig() {
     }
 
     await store.save(payload)
-    Notify.create({ type: 'positive', message: 'AI 配置已保存' })
+    notifySuccess('AI 配置已保存')
     form.apiKey = ''
   } catch (error) {
-    Notify.create({ type: 'negative', message: error.message || '保存 AI 配置失败' })
+    notifyError(error.message || '保存 AI 配置失败')
   }
 }
 
@@ -113,14 +115,14 @@ async function addProfile() {
       payload.apiKey = profileForm.apiKey.trim()
     }
     await store.createProfile(payload)
-    Notify.create({ type: 'positive', message: 'Provider 已添加' })
+    notifySuccess('Provider 已添加')
     profileForm.name = ''
     profileForm.model = ''
     profileForm.apiKey = ''
     profileForm.isPrimary = false
     profileForm.isFallback = false
   } catch (error) {
-    Notify.create({ type: 'negative', message: error.message || '添加 Provider 失败' })
+    notifyError(error.message || '添加 Provider 失败')
   }
 }
 
@@ -131,7 +133,7 @@ async function testProfile(profileId) {
     testResults.value[profileId] = result
   } catch (error) {
     testResults.value[profileId] = { reachable: false, error: error.message }
-    Notify.create({ type: 'negative', message: error.message || '测试失败' })
+    notifyError(error.message || '测试失败')
   } finally {
     testing.value[profileId] = false
   }
@@ -141,16 +143,23 @@ async function toggleProfile(profile) {
   try {
     await store.patchProfile(profile.id, { enabled: !profile.enabled })
   } catch (error) {
-    Notify.create({ type: 'negative', message: error.message || '切换状态失败' })
+    notifyError(error.message || '切换状态失败')
   }
 }
 
-async function removeProfile(profile) {
+function askRemoveProfile(profile) {
+  pendingDelete.value = profile
+}
+
+async function confirmRemoveProfile() {
+  const profile = pendingDelete.value
+  pendingDelete.value = null
+  if (!profile) return
   try {
     await store.removeProfile(profile.id)
-    Notify.create({ type: 'positive', message: 'Provider 已删除' })
+    notifySuccess('Provider 已删除')
   } catch (error) {
-    Notify.create({ type: 'negative', message: error.message || '删除失败' })
+    notifyError(error.message || '删除失败')
   }
 }
 
@@ -211,7 +220,7 @@ watch(
                 {{ testing[p.id] ? '测试中…' : '测试' }}
               </button>
               <button class="mini-btn" @click="toggleProfile(p)">{{ p.enabled ? '禁用' : '启用' }}</button>
-              <button class="mini-btn danger" @click="removeProfile(p)">删除</button>
+              <button class="mini-btn danger" @click="askRemoveProfile(p)">删除</button>
             </div>
             <div v-if="testResults[p.id]" class="test-result" :class="{ ok: testResults[p.id].reachable, fail: !testResults[p.id].reachable }">
               <span>{{ testResults[p.id].reachable ? '✓ 可达' : '✗ 不可达' }}</span>
@@ -312,6 +321,16 @@ watch(
       </div>
     </div>
   </div>
+  <S4jConfirmDialog
+    :open="Boolean(pendingDelete)"
+    title="删除 AI 配置"
+    :message="pendingDelete ? `将删除配置「${pendingDelete.name || '未命名配置'}」。删除后当前页面无法恢复该配置。` : ''"
+    confirm-text="删除"
+    cancel-text="取消"
+    danger
+    @confirm="confirmRemoveProfile"
+    @cancel="pendingDelete = null"
+  />
 </template>
 
 <style scoped>
@@ -351,7 +370,7 @@ watch(
   border: none;
   background: transparent;
   color: inherit;
-  font-size: 24px;
+  font-size:var(--s4j-text-3xl);
   cursor: pointer;
 }
 
@@ -361,7 +380,7 @@ watch(
 }
 
 .section-title {
-  font-size: 14px;
+  font-size:var(--s4j-text-md);
   font-weight: 700;
   color: var(--s4j-surface-elevated);
   margin-bottom: 10px;
@@ -382,7 +401,7 @@ watch(
 
 .profile-card {
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--s4j-radius-panel);
   border: 1px solid var(--s4j-text-soft);
   background: var(--s4j-text-primary);
 }
@@ -397,15 +416,15 @@ watch(
 
 .profile-name {
   font-weight: 600;
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   color: var(--s4j-surface-elevated);
 }
 
 .chip {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 11px;
+  border-radius: var(--s4j-radius-control);
+  font-size:var(--s4j-text-xs);
   font-weight: 600;
   background: var(--s4j-text-primary);
   color: var(--s4j-text-muted);
@@ -434,7 +453,7 @@ watch(
 .profile-meta {
   display: flex;
   gap: 16px;
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   color: var(--s4j-text-muted);
   margin-bottom: 8px;
 }
@@ -446,11 +465,11 @@ watch(
 
 .mini-btn {
   padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: var(--s4j-radius-control);
   border: 1px solid var(--s4j-text-soft);
   background: var(--s4j-white);
   color: var(--s4j-surface-elevated);
-  font-size: 12px;
+  font-size:var(--s4j-text-sm);
   cursor: pointer;
 }
 
@@ -467,8 +486,8 @@ watch(
 .test-result {
   margin-top: 8px;
   padding: 6px 10px;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--s4j-radius-control);
+  font-size:var(--s4j-text-sm);
   display: flex;
   gap: 12px;
 }
@@ -489,7 +508,7 @@ watch(
 
 .add-profile-summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   font-weight: 600;
   color: var(--s4j-accent);
   margin-bottom: 8px;
@@ -499,7 +518,7 @@ watch(
   display: flex;
   gap: 16px;
   margin-bottom: 10px;
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   color: var(--s4j-surface-elevated);
 }
 
@@ -515,7 +534,7 @@ watch(
   flex-direction: column;
   gap: 8px;
   margin-bottom: 14px;
-  font-size: 13px;
+  font-size:var(--s4j-text-base);
   font-weight: 600;
   color: var(--s4j-surface-elevated);
 }
@@ -524,7 +543,7 @@ watch(
   width: 100%;
   min-height: 42px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   border: 1px solid var(--s4j-text-soft);
   background: var(--s4j-white);
   color: var(--s4j-surface-elevated);
@@ -538,7 +557,7 @@ watch(
 
 .field-hint {
   margin-top: 2px;
-  font-size: 11px;
+  font-size:var(--s4j-text-xs);
   font-weight: 500;
   color: var(--risk-medium);
   line-height: 1.5;
@@ -547,8 +566,8 @@ watch(
 .hint-box,
 .status-box {
   padding: 12px 14px;
-  border-radius: 12px;
-  font-size: 13px;
+  border-radius: var(--s4j-radius-panel);
+  font-size:var(--s4j-text-base);
   line-height: 1.6;
   color: var(--s4j-text-secondary);
   background: var(--s4j-text-primary);
@@ -567,7 +586,7 @@ watch(
 .primary-btn {
   min-height: 40px;
   padding: 0 16px;
-  border-radius: 8px;
+  border-radius: var(--s4j-radius-control);
   border: 1px solid transparent;
   font-weight: 600;
   cursor: pointer;

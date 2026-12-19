@@ -198,7 +198,7 @@ describe('scenario analysis routes', () => {
     const scenario = buildScenarioRouter(createDependencies())
 
     expect(legacy).toBeInstanceOf(Router)
-    expect(legacy.routes).toHaveLength(35)
+    expect(legacy.routes).toHaveLength(47)
     expect(legacy.routes.some((route) => route.pattern.startsWith('/api/scenario/'))).toBe(false)
     expect(scenario.routes.map((route) => route.pattern)).toEqual([
       '/api/scenario/catalog',

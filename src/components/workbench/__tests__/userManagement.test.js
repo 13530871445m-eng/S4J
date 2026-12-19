@@ -78,6 +78,8 @@ describe('administrator user management', () => {
     expect(authApi.updateUser).toHaveBeenCalledWith('user-2', { roleId: 'reviewer' })
 
     await wrapper.get('[data-testid="status-user-2"]').trigger('click')
+    expect(authApi.updateUser).not.toHaveBeenCalledWith('user-2', { isActive: false })
+    document.body.querySelector('[data-testid="s4j-confirm-accept"]').click()
     await flushPromises()
     expect(authApi.updateUser).toHaveBeenCalledWith('user-2', { isActive: false })
   })
@@ -87,6 +89,7 @@ describe('administrator user management', () => {
     const wrapper = mount(UserManagementPanel)
     await flushPromises()
     await wrapper.get('[data-testid="reset-user-2"]').trigger('click')
+    document.body.querySelector('[data-testid="s4j-confirm-accept"]').click()
     await flushPromises()
 
     expect(wrapper.text()).toContain('Temporary-Local-2026!')

@@ -153,6 +153,14 @@ describe('demo workflow adapter', () => {
     expect(summary.counterfactualErrorText).toBe('±8.0%')
   })
 
+  it('shows unverified text when validation metrics are missing', () => {
+    const summary = buildPerformanceSummary({})
+    expect(summary.verified).toBe(false)
+    expect(summary.accimapAccuracyText).toBe('未验证')
+    expect(summary.highConfidenceText).toBe('未验证')
+    expect(summary.counterfactualErrorText).toBe('未验证')
+  })
+
   it('builds a reusable platform system summary for the product UI and README', () => {
     const summary = buildSystemSummary({
       dataCount: 40,

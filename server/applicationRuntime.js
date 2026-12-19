@@ -56,6 +56,9 @@ import { createSpecialGasCatalogRegistry } from './domains/specialGas/catalogReg
 import { createSpecialGasService } from './domains/specialGas/application/service.js'
 import { initializeSpecialGasValidationSchema } from './domains/specialGas/validation/schema.js'
 import { initializeSpecialGasReportsSchema } from './domains/specialGas/reports/schema.js'
+import { initializeAccidentCurationSchema } from './services/workbench/accidentCurationSchema.js'
+import { createAccidentCurationRepository } from './services/workbench/accidentCurationRepository.js'
+import { createInvestigationReportDocx } from './services/workbench/investigationReport.js'
 import { createSpecialGasReviewService } from './domains/specialGas/validation/reviewService.js'
 import { createSpecialGasValidationRunner } from './domains/specialGas/validation/runValidation.js'
 
@@ -150,6 +153,8 @@ initializeValidationSchema(db)
 initializeSpecialGasSchema(db)
 initializeSpecialGasValidationSchema(db)
 initializeSpecialGasReportsSchema(db)
+initializeAccidentCurationSchema(db)
+const accidentCuration = createAccidentCurationRepository(db)
 const validationRuntime = createValidationRuntime(db, {
 
   snapshotRoot: VALIDATION_SNAPSHOT_ROOT,
@@ -443,6 +448,9 @@ const {
   saveAnalysisCache,
   clearAnalysisCache,
   getAllAccidents,
+  getAccidentById,
+  updateAccident,
+  deleteAccident,
   resolveAccidentReference,
   getAllRiskPoints,
   getLecConfig,
@@ -583,7 +591,10 @@ if (AGENT_ENABLED) {
     resolveAccidentReference,
     runPythonService,
     getDatasetSignature,
-    artifactDir: AGENT_ARTIFACT_DIR
+    artifactDir: AGENT_ARTIFACT_DIR,
+    updateAccident,
+    saveRiskPoint,
+    accidentCuration
   })
   agentFoundation = composed.agentFoundation
   legacyProviderResolver = composed.legacyProviderResolver
@@ -597,6 +608,11 @@ const apiRouter = buildApiRouter({
   audit: auditLogger,
   service: validationService,
   getAllAccidents,
+  getAccidentById,
+  updateAccident,
+  deleteAccident,
+  accidentCuration,
+  createInvestigationReportDocx,
   getAllRiskPoints,
   getDatasetSignature,
   getCaseLibrarySignature: getDatasetSignature,

@@ -39,7 +39,10 @@ export function composeAgentFoundation({
   resolveAccidentReference,
   runPythonService,
   getDatasetSignature,
-  artifactDir
+  artifactDir,
+  updateAccident,
+  saveRiskPoint,
+  accidentCuration
 }) {
   const AGENT_ARTIFACT_DIR = artifactDir
   const agentMasterKey = process.env.S4J_MASTER_KEY || ''
@@ -189,21 +192,46 @@ export function composeAgentFoundation({
     },
     // Phase 4 受控写操作依赖（仅由 Write 工具在人工确认后调用）
     generateReport: async ({ accidentId, accident, format }, _ctx) => {
-      const base = await buildBaseBundle(accident)
-      const datasetSignature = getDatasetSignature()
-      const bundle = {
-        ...base,
-        meta: { ...(base.meta || {}), datasetSignature, algorithmVersion: WORKBENCH_ALGORITHM_VERSION, source: 'agent', resultStatus: 'confirmed' },
-        historicalRisk: buildHistoricalRiskSummary(getAllAccidents(), {}, { datasetSignature, algorithmVersion: WORKBENCH_ALGORITHM_VERSION })
+      if (format === 'pdf') {
+        throw new Error('当前仅支持 DOCX 调查报告，PDF 导出尚未启用。')
       }
-      return createWorkbenchReportDocx(bundle)
+      const { createInvestigationReportDocx } = await import('../workbench/investigationReport.js')
+      return createInvestigationReportDocx({
+        accident,
+        measures: accidentCuration?.listMeasures(accidentId) || [],
+        fiveWhy: accidentCuration?.getFiveWhy(accidentId) || { steps: [] },
+        sessions: accidentCuration?.listSessions(accidentId) || []
+      })
     },
     dispatchWorkbench: async ({ action, target, payload }, _ctx) => {
-      // 受控写操作：记录到运行事件，作为领域写入的占位（真实持久化由具体领域实现）。
-      return { action, target, payload, applied: true, at: new Date().toISOString() }
+      if (action === 'save_accident') {
+        if (typeof updateAccident !== 'function') throw new Error('事故更新服务不可用。')
+        const item = updateAccident(target, payload || {})
+        if (!item) throw new Error('未找到对应的事故记录。')
+        return { action, target, applied: true, item, at: new Date().toISOString() }
+      }
+      if (action === 'save_risk_point') {
+        if (typeof saveRiskPoint !== 'function') throw new Error('风险点保存服务不可用。')
+        const item = saveRiskPoint({ ...(payload || {}), id: payload?.id || target })
+        return { action, target, applied: true, item, at: new Date().toISOString() }
+      }
+      if (action === 'save_analysis') {
+        if (!accidentCuration?.saveSession) throw new Error('分析会话服务不可用。')
+        const item = accidentCuration.saveSession(target, payload || {})
+        return { action, target, applied: true, item, at: new Date().toISOString() }
+      }
+      throw new Error('不支持的工作台写操作。')
     },
     specialGasAction: async ({ action, scenarioId, payload }, _ctx) => {
-      return { action, scenarioId, payload, applied: true, at: new Date().toISOString() }
+      return {
+        action,
+        scenarioId,
+        payload,
+        applied: true,
+        executedOnPlant: false,
+        note: '已记录特气应急建议，未连接现场控制系统。',
+        at: new Date().toISOString()
+      }
     }
   }
   try {
