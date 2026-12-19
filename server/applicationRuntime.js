@@ -550,7 +550,9 @@ const {
   startGnnTraining,
   listGnnRuns,
   readRunStatus,
-  checkGnnDependencies
+  checkGnnDependencies,
+  inspectGnnInference,
+  runGnnInference
 } = createGnnRuntime({
   getAllAccidents,
   getPythonExecutable,
@@ -602,7 +604,10 @@ if (AGENT_ENABLED) {
     artifactDir: AGENT_ARTIFACT_DIR,
     updateAccident,
     saveRiskPoint,
-    accidentCuration
+    accidentCuration,
+    inspectGnnInference,
+    runGnnInference,
+    findSimilarAccimapCases
   })
   agentFoundation = composed.agentFoundation
   legacyProviderResolver = composed.legacyProviderResolver
@@ -646,6 +651,8 @@ const apiRouter = buildApiRouter({
   readRunStatus,
   getPythonExecutable,
   checkGnnDependencies,
+  inspectGnnInference,
+  runGnnInference,
   DEFAULT_GNN_SOURCE_DIR,
   getLecConfig,
   getAiConfig,

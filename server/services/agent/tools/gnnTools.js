@@ -44,7 +44,7 @@ export function registerGnnAgentTools(registry, deps) {
   registry.register({
     name: 'gnn_similar',
     version: '1.0.0',
-    description: '检索与指定事故相似的历史案例。当前实现是混合检索或 AcciMap 原因重叠，GNN 推理尚未部署。服务端解析事故，LLM 只需传入 accidentId。',
+    description: '检索与指定事故相似的历史案例。仅当本机存在已训练 GNN 模型和源码时才做节点分数推理，否则使用 AcciMap 原因重叠或混合检索。服务端解析事故，LLM 只需传入 accidentId。',
     inputSchema: {
       type: 'object',
       properties: {

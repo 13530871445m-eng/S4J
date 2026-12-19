@@ -273,6 +273,93 @@ async function startGnnTraining(options = {}) {
 
   return runningStatus
 }
+
+function findLatestGnnCheckpoint() {
+  if (!existsSync(GNN_RUNS_DIR)) return null
+  const runs = listGnnRuns()
+  for (const run of runs) {
+    if (run?.status !== 'completed') continue
+    const modelPath = path.join(getRunDir(run.runId), 'model.pt')
+    if (existsSync(modelPath)) {
+      return { runId: run.runId, modelPath, finishedAt: run.finishedAt || run.startedAt || '' }
+    }
+  }
+  return null
+}
+
+function inspectGnnInference(sourceDir = DEFAULT_GNN_SOURCE_DIR) {
+  const resolvedSource = path.resolve(sourceDir || DEFAULT_GNN_SOURCE_DIR)
+  const checkpoint = findLatestGnnCheckpoint()
+  const missing = []
+  if (!existsSync(resolvedSource)) missing.push('gnn-source-dir')
+  if (!checkpoint) missing.push('trained-model')
+  return {
+    available: missing.length === 0,
+    missing,
+    sourceDir: resolvedSource,
+    checkpoint,
+    method: missing.length === 0 ? 'gnn-node-score-cosine' : 'accimap-cause-overlap',
+    fallbackMethod: 'accimap-cause-overlap',
+    limitations: missing.length
+      ? ['本机没有可用的已训练 GNN 模型或源码目录，相似检索保持 AcciMap 原因重叠，不是已部署的 GNN 推理。']
+      : ['已检测到本机训练模型和源码目录。推理结果仍属研究状态，未完成冻结验证。']
+  }
+}
+
+function runPythonScript(scriptPath, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(getPythonExecutable(), [scriptPath, ...args], {
+      cwd: path.resolve(__dirname, '..'),
+      env: createPythonUtf8Env({
+        ...process.env,
+        HF_HOME: process.env.HF_HOME || HUGGINGFACE_CACHE_DIR,
+        TRANSFORMERS_CACHE: process.env.TRANSFORMERS_CACHE || HUGGINGFACE_CACHE_DIR
+      }),
+      windowsHide: true
+    })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (chunk) => { stdout += chunk.toString() })
+    child.stderr.on('data', (chunk) => { stderr += chunk.toString() })
+    child.on('error', reject)
+    child.on('close', (code) => resolve({ code, stdout, stderr }))
+  })
+}
+
+async function runGnnInference({ accident, accidents = [], limit = 5, sourceDir } = {}) {
+  const inspection = inspectGnnInference(sourceDir)
+  if (!inspection.available) {
+    return { status: 'unavailable', ...inspection }
+  }
+  const graphs = buildGnnGraphs(accidents)
+  const queryGraph = buildGnnGraphs([accident])[0]
+  const workDir = path.join(GNN_RUNS_DIR, `infer_${Date.now()}`)
+  mkdirSync(workDir, { recursive: true })
+  const inputFile = path.join(workDir, 'input.json')
+  const outputFile = path.join(workDir, 'result.json')
+  writeJsonFile(inputFile, { queryGraph, graphs, limit })
+  const scriptPath = path.join(__dirname, 'gnn_infer_bridge.py')
+  const outcome = await runPythonScript(scriptPath, [
+    '--input', inputFile,
+    '--output', outputFile,
+    '--source-dir', inspection.sourceDir,
+    '--model', inspection.checkpoint.modelPath
+  ])
+  const result = readJsonFile(outputFile, null)
+  if (!result || result.status !== 'ok') {
+    return {
+      status: result?.status || 'failed',
+      ...inspection,
+      message: result?.message || outcome.stderr || outcome.stdout || 'GNN 推理失败。'
+    }
+  }
+  return {
+    ...result,
+    runId: inspection.checkpoint.runId,
+    sourceDir: inspection.sourceDir
+  }
+}
+
   return {
     calculateSeverityScore,
     normalizeCauseRecords,
@@ -280,6 +367,8 @@ async function startGnnTraining(options = {}) {
     startGnnTraining,
     listGnnRuns,
     readRunStatus,
-    checkGnnDependencies
+    checkGnnDependencies,
+    inspectGnnInference,
+    runGnnInference
   }
 }

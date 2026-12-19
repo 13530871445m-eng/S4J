@@ -578,7 +578,7 @@ if missing:
 |------|------|-------------|---------|-------------|
 | **ARIMA** | 股市 K 线预言家 | 根据历史事故频率预测未来趋势 | `server/trend_service.py` | 后端接口可用，前端未接入界面 |
 | **Holt-Winters** | 老厂长的经验直觉 | 捕捉事故数的趋势惯性 | `server/trend_service.py` | 同上 |
-| **GNN** | 朋友圈影响力分析 | 找出事故原因网络里的枢纽节点 | `server/gnn_train_bridge.py` | 高级工具 → GNN 管理（需 `model.manage`） |
+| **GNN** | 朋友圈影响力分析 | 找出事故原因网络里的枢纽节点 | `server/gnn_train_bridge.py` / `server/gnn_infer_bridge.py` | 高级工具 → GNN 管理。没有本机模型和源码时，`/api/gnn/similar` 仍是原因重叠检索 |
 | **PSO** | 蜜蜂找最甜的花 | 自动搜索 GNN 的最优超参数 | `train/pso.py`（外部源码目录） | 随 GNN 训练一起调用 |
 
 这四个算法共同回答了安全管理的两个终极问题：

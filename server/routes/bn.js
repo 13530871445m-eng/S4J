@@ -1,4 +1,4 @@
-export default function register(router, { sendJson, readJsonBody, resolveAccidentReference, computeAccimapBnInference, computeAccimapBnIntervention, buildSensorEvidenceFromPayload, findSimilarAccimapCases, summarizeAccimapValidation, getAllAccidents, runPythonService }) {
+export default function register(router, { sendJson, readJsonBody, resolveAccidentReference, computeAccimapBnInference, computeAccimapBnIntervention, buildSensorEvidenceFromPayload, findSimilarAccimapCases, summarizeAccimapValidation, getAllAccidents, runPythonService, inspectGnnInference, runGnnInference }) {
   router.post('/api/bn/infer', async (req, res, url) => {
     const body = await readJsonBody(req)
     const { accident, accidents } = resolveAccidentReference(body)
@@ -50,13 +50,36 @@ export default function register(router, { sendJson, readJsonBody, resolveAccide
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
       return
     }
+    const limit = Number(body.limit) > 0 ? Number(body.limit) : 5
+    const inspection = typeof inspectGnnInference === 'function' ? inspectGnnInference() : { available: false }
+    if (inspection.available && typeof runGnnInference === 'function') {
+      const inferred = await runGnnInference({ accident, accidents, limit })
+      if (inferred?.status === 'ok') {
+        sendJson(res, 200, {
+          queryCaseId: accident.id ?? null,
+          queryCaseName: accident.事故名称 || '',
+          method: inferred.method || 'gnn-node-score-cosine',
+          status: 'research',
+          inference: { available: true, runId: inferred.runId || null },
+          limitations: inferred.limitations || ['GNN 推理仍属研究状态，未完成冻结验证。'],
+          topMatches: inferred.topMatches || [],
+          queryNodeScores: inferred.queryNodeScores || null
+        })
+        return
+      }
+    }
     sendJson(res, 200, {
       queryCaseId: accident.id ?? null,
       queryCaseName: accident.事故名称 || '',
       method: 'accimap-cause-overlap',
       status: 'research',
+      inference: {
+        available: false,
+        missing: inspection.missing || ['trained-model'],
+        reason: inspection.limitations?.[0] || '当前相似检索基于 AcciMap 原因重叠，不是已部署的 GNN 推理。'
+      },
       limitations: ['当前相似检索基于 AcciMap 原因重叠，不是已部署的 GNN 推理。'],
-      topMatches: findSimilarAccimapCases({ accident, allAccidents: accidents, limit: Number(body.limit) > 0 ? Number(body.limit) : 5 })
+      topMatches: findSimilarAccimapCases({ accident, allAccidents: accidents, limit })
     })
   })
 

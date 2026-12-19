@@ -63,7 +63,8 @@ const RULES = [
 
   ['GET', /^\/api\/gnn\/export$/, 'model.manage'],
   ['GET', /^\/api\/gnn\/dependencies$/, 'system.manage'],
-  ['POST', /^\/api\/gnn\/train$/, 'model.manage'],
+  ['GET', /^\/api\/gnn\/inference\/status$/, 'model.manage'],
+  ['POST', /^\/api\/gnn\/(train|infer)$/, 'model.manage'],
   ['GET', /^\/api\/gnn\/(runs|train\/[^/]+)$/, 'model.manage'],
 
   ['POST', /^\/api\/(semantic\/similarity|trend\/forecast|causal\/(counterfactual|structural-learning))$/, 'analysis.run'],

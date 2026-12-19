@@ -210,6 +210,20 @@ def main():
             f"全量图样本量 {len(dataset.data_list)} <{gnn_threshold}，GNN 推理结果可靠性低，仅供参考"
         )
 
+    model_path = output_path.parent / "model.pt"
+    try:
+        cpu_model = model.cpu() if hasattr(model, "cpu") else model
+        torch.save({
+            "model": cpu_model,
+            "bestParams": result["bestParams"],
+            "numNodes": int(NUM_NODES),
+        }, model_path)
+        result["modelSaved"] = True
+        result["modelFile"] = "model.pt"
+    except Exception as exc:
+        result["modelSaved"] = False
+        result["modelSaveError"] = str(exc)
+
     output_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
 
 

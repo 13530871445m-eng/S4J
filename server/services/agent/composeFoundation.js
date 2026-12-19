@@ -42,7 +42,10 @@ export function composeAgentFoundation({
   artifactDir,
   updateAccident,
   saveRiskPoint,
-  accidentCuration
+  accidentCuration,
+  inspectGnnInference,
+  runGnnInference,
+  findSimilarAccimapCases
 }) {
   const AGENT_ARTIFACT_DIR = artifactDir
   const agentMasterKey = process.env.S4J_MASTER_KEY || ''
@@ -145,11 +148,43 @@ export function composeAgentFoundation({
     },
     runGnnSimilarSearch: async (args, _ctx) => {
       try {
-        // GNN 推理服务尚未部署，降级为混合检索（BM25+SBERT+结构化特征）
-        const { retrieveSimilarCases } = await import('../workbench/retrievalService.js')
+        const accident = args?.accident || {}
         const all = getAllAccidents()
-        const result = await retrieveSimilarCases(args?.accident || {}, all, {
-          limit: args?.limit || 5,
+        const limit = args?.limit || 5
+        const inspection = typeof inspectGnnInference === 'function' ? inspectGnnInference() : { available: false }
+        if (inspection.available && typeof runGnnInference === 'function') {
+          const inferred = await runGnnInference({ accident, accidents: all, limit })
+          if (inferred?.status === 'ok') {
+            return {
+              status: 'research',
+              method: inferred.method || 'gnn-node-score-cosine',
+              items: (inferred.topMatches || []).map((item) => ({
+                accidentId: Number(item.id),
+                score: item.score,
+                事故名称: item.name || ''
+              })),
+              limitations: inferred.limitations || [],
+              weights: null
+            }
+          }
+        }
+        if (typeof findSimilarAccimapCases === 'function') {
+          const matches = findSimilarAccimapCases({ accident, allAccidents: all, limit })
+          return {
+            status: 'partial',
+            method: 'accimap-cause-overlap',
+            items: (matches || []).map((item) => ({
+              accidentId: Number(item.id ?? item.accidentId),
+              score: Number(item.score) || 0,
+              事故名称: item.事故名称 || item.name || ''
+            })),
+            limitations: ['当前相似检索基于 AcciMap 原因重叠，不是已部署的 GNN 推理。'],
+            weights: null
+          }
+        }
+        const { retrieveSimilarCases } = await import('../workbench/retrievalService.js')
+        const result = await retrieveSimilarCases(accident, all, {
+          limit,
           runPythonService
         })
         return {
@@ -157,7 +192,7 @@ export function composeAgentFoundation({
           method: result.method || 'bm25+structured',
           items: result.items || [],
           limitations: [
-            'GNN 推理服务尚未部署，已降级为混合检索（BM25+SBERT+结构化特征）。',
+            'GNN 推理不可用，已降级为混合检索（BM25+SBERT+结构化特征）。',
             ...(result.limitations || [])
           ],
           weights: result.weights || null

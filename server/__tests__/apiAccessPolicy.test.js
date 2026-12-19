@@ -104,6 +104,8 @@ const POLICY_CASES = [
   ['GET', '/api/gnn/export', false, 'model.manage', false],
   ['GET', '/api/gnn/dependencies', false, 'system.manage', false],
   ['POST', '/api/gnn/train', false, 'model.manage', true],
+  ['POST', '/api/gnn/infer', false, 'model.manage', true],
+  ['GET', '/api/gnn/inference/status', false, 'model.manage', false],
   ['GET', '/api/gnn/runs', false, 'model.manage', false],
   ['GET', '/api/gnn/train/run-1', false, 'model.manage', false],
 

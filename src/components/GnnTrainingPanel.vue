@@ -151,6 +151,13 @@ onBeforeUnmount(() => {
               <strong>缺失依赖：</strong>
               {{ dependencyStatus.missing?.length ? dependencyStatus.missing.join(', ') : '无' }}
             </div>
+            <div class="status-line">
+              <strong>在线推理：</strong>
+              {{ dependencyStatus.inference?.available ? '已检测到本机训练模型，结果仍属研究状态' : '未部署。相似检索保持 AcciMap 原因重叠。' }}
+            </div>
+            <div v-if="dependencyStatus.inference?.missing?.length" class="status-line">
+              <strong>推理缺口：</strong> {{ dependencyStatus.inference.missing.join(', ') }}
+            </div>
           </div>
           <div v-else class="status-card">暂未获取依赖信息。</div>
         </div>
