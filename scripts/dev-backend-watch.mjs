@@ -7,14 +7,26 @@
  * dev-all.js 以此脚本替代直接 `node server/index.js` 启动后端，实现改代码自动重启。
  */
 import { spawn } from 'node:child_process'
-import { watch } from 'node:fs'
+import { existsSync, watch } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(__dirname, '..')
 const backendEntry = path.join(root, 'server', 'index.js')
-const watchedDirs = [path.join(root, 'server'), path.join(root, 'shared')]
+const serverRoot = path.join(root, 'server')
+const recursiveWatchedDirs = [
+  'app',
+  'auth',
+  'domains',
+  'middleware',
+  'repositories',
+  'routes',
+  'runtime',
+  'security',
+  'services',
+  'validation'
+].map((sub) => path.join(serverRoot, sub)).concat(path.join(root, 'shared'))
 
 // 忽略：依赖、运行数据(sqlite 持续写入会触发重启循环)、日志、测试
 const IGNORE = [
@@ -59,23 +71,33 @@ function restart() {
   }, 300)
 }
 
-for (const dir of watchedDirs) {
+// 先启动后端进程，再异步挂载源码目录监听，缩短冷启动路径。
+start()
+
+function handleWatchEvent(baseDir, filename) {
+  if (!filename) return
+  const full = path.join(baseDir, filename)
+  if (IGNORE.some((re) => re.test(full))) return
+  if (!SRC_RE.test(full)) return
+  clearTimeout(debounce)
+  debounce = setTimeout(restart, 150)
+}
+
+try {
+  watch(serverRoot, { recursive: false }, (_event, filename) => handleWatchEvent(serverRoot, filename))
+} catch (err) {
+  console.warn(`[watch] 无法监听 ${serverRoot}: ${err.message}`)
+}
+
+for (const dir of recursiveWatchedDirs) {
+  if (!existsSync(dir)) continue
   try {
-    watch(dir, { recursive: true }, (event, filename) => {
-      if (!filename) return
-      const full = path.join(dir, filename)
-      if (IGNORE.some((re) => re.test(full))) return
-      if (!SRC_RE.test(full)) return
-      clearTimeout(debounce)
-      debounce = setTimeout(restart, 150)
-    })
-    console.log(`[watch] monitoring ${path.relative(root, dir)}/`)
+    watch(dir, { recursive: true }, (_event, filename) => handleWatchEvent(dir, filename))
   } catch (err) {
     console.warn(`[watch] 无法监听 ${dir}: ${err.message}`)
   }
 }
-
-start()
+console.log('[watch] monitoring server/ source modules & shared/')
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {

@@ -30,8 +30,8 @@ defineProps({
 </template>
 
 <style scoped>
-.s4j-panel { display: flex; flex-direction: column; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface-overlay); overflow: hidden; }
-.s4j-panel--bare { border: 0; border-radius: 0; background: transparent; }
+.s4j-panel { display: flex; flex-direction: column; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface-card); box-shadow: var(--s4j-shadow-card); overflow: hidden; }
+.s4j-panel--bare { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .s4j-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 14px; border-bottom: 1px solid var(--s4j-border); box-shadow: inset 0 1px 0 var(--s4j-highlight-line); }
 /* 仪表编号标签（§1.4）：等宽大写 11px 字距 0.08em */
 .s4j-panel__instrument-code { flex: 0 0 auto; padding: 2px 7px; border: 1px solid var(--s4j-border); border-radius: 4px; font-family: var(--s4j-font-mono); font-size:var(--s4j-text-xs); font-weight: var(--s4j-font-weight-medium); letter-spacing: 0.08em; text-transform: uppercase; color: var(--s4j-instrument-label); }

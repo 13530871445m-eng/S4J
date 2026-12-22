@@ -100,4 +100,19 @@ describe('workspace bootstrap', () => {
     })
     expect(countRow.count).toBe(1)
   })
+
+  it('refuses to seed heuristic public-snapshot backfill into an empty database', () => {
+    const tempDir = createTempDir()
+    const dbPath = path.join(tempDir, 's4j.sqlite')
+    const workspacePath = path.join(tempDir, 'accidents.json')
+    fs.writeFileSync(workspacePath, JSON.stringify({
+      sourceName: 'public-heuristic',
+      items: [{ id: 1, 事故名称: '回填记录', _backfillSource: 'heuristic-20260729' }]
+    }), 'utf8')
+
+    const db = createEmptyDb(dbPath)
+    expect(() => seedBundledWorkspaceAccidentsIfNeeded({ db, workspacePath })).toThrow(/启发式回填/)
+    expect(db.prepare('SELECT COUNT(*) AS count FROM accidents').get().count).toBe(0)
+    db.close()
+  })
 })

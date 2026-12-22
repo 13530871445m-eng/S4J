@@ -10,7 +10,11 @@ describe('advanced tools async boundary', () => {
     }
     expect(source).not.toMatch(/^import .*?(visData|xlsx|GnnTrainingPanel|AiSettingsPanel)/m)
     expect(source).toContain("import('./AccidentCurationQueuePanel.vue')")
+    expect(source).toContain("import('./GoldCaseReviewPanel.vue')")
+    expect(source).toContain("import('./SourceBackedReviewPanel.vue')")
     expect(source).toContain("import('./RiskPointWorkbenchPanel.vue')")
+    expect(source).toContain("title: '金标案例复核'")
+    expect(source).toContain("title: '原文补档复核'")
     expect(source).toContain("title: 'GNN 管理'")
     expect(source).toContain("title: '风险点与 Bow-tie'")
   })

@@ -1,3 +1,5 @@
+import { ACCIDENT_EDITABLE_FIELDS } from '../../shared/config/accidentEditableFields.js'
+import { assertNoHeuristicBackfill } from '../../shared/services/heuristicBackfill.js'
 import { buildCurationQueue } from '../services/workbench/curationQueue.js'
 import { sanitizeRecordId } from '../security/dataPaths.js'
 
@@ -12,15 +14,7 @@ function withAccidentId(sendJson, handler) {
   }
 }
 
-const EDITABLE_FIELDS = [
-  '时间', '年', '月', '日', '事故名称', '涉事单位', '省份', '事故类型', '化工工艺',
-  '是否为危险化学品', '事故等级', '死亡人数', '受伤人数', '经济损失', '单元操作',
-  '工艺设备', '工艺操作', '运营阶段', '行业', '直接原因', '间接原因', '网址',
-  '风险点编码', '风险点类型', '作业活动分类', '所在车间', '所在班组',
-  '事故发生可能性L', '暴露频率E', '后果严重性C', '工程技术措施', '管理措施',
-  '培训教育措施', '个体防护措施', '应急处置措施', '车间级责任人', '班组级责任人',
-  'accimapCauses'
-]
+const EDITABLE_FIELDS = ACCIDENT_EDITABLE_FIELDS
 
 function requestId(req) {
   return String(req.headers?.['x-request-id'] || '')
@@ -64,14 +58,54 @@ export default function register(router, {
   createInvestigationReport,
   createInvestigationReportDocx,
   createInvestigationReportPdf,
+  getAccidentSnapshotStatus,
+  exportAccidentSnapshot,
   audit
 }) {
   router.get('/api/accidents', (req, res, url) => {
     sendJson(res, 200, { items: getAllAccidents() })
   })
 
-  router.get('/api/accidents/curation-queue', (req, res) => {
-    sendJson(res, 200, buildCurationQueue(getAllAccidents()))
+  router.get('/api/accidents/curation-queue', (req, res, url) => {
+    sendJson(res, 200, buildCurationQueue(getAllAccidents(), {
+      reason: url?.searchParams?.get('reason') || ''
+    }))
+  })
+
+  router.get('/api/accidents/snapshot-status', (req, res) => {
+    if (typeof getAccidentSnapshotStatus !== 'function') {
+      sendJson(res, 503, { message: '正式快照状态服务不可用。' })
+      return
+    }
+    sendJson(res, 200, getAccidentSnapshotStatus())
+  })
+
+  router.post('/api/accidents/export-snapshot', async (req, res) => {
+    if (typeof exportAccidentSnapshot !== 'function') {
+      sendJson(res, 503, { message: '正式快照回写服务不可用。' })
+      return
+    }
+    try {
+      const body = await readJsonBody(req)
+      const result = exportAccidentSnapshot({ confirm: body?.confirm })
+      writeAudit(audit, req, {
+        action: 'accident.snapshot.export',
+        targetType: 'accident_snapshot',
+        targetId: 'workspace-accidents',
+        outcome: 'success',
+        details: { count: result.count, payloadHash: result.payloadHash }
+      })
+      sendJson(res, 200, result)
+    } catch (error) {
+      writeAudit(audit, req, {
+        action: 'accident.snapshot.export',
+        targetType: 'accident_snapshot',
+        targetId: 'workspace-accidents',
+        outcome: 'failure',
+        details: { message: error.message || '正式快照回写失败。' }
+      })
+      sendJson(res, 400, { message: error.message || '正式快照回写失败。' })
+    }
   })
 
   router.post('/api/accidents/import', async (req, res, url) => {
@@ -79,6 +113,12 @@ export default function register(router, {
     const items = Array.isArray(body.items) ? body.items : []
     if (items.length === 0) {
       sendJson(res, 400, { message: '未提供事故数据。' })
+      return
+    }
+    try {
+      assertNoHeuristicBackfill(items, '导入数据')
+    } catch (error) {
+      sendJson(res, 400, { message: error.message })
       return
     }
     const saveResult = saveAccidents(items, body.sourceName || 'manual-import')

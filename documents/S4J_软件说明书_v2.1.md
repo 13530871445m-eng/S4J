@@ -237,7 +237,7 @@ $$
 | `topEvent` | 顶事件（风险点名称） |
 | `threats` | 威胁列表（从 AcciMap 事故原因匹配）|
 | `preventiveBarriers` | 预防性屏障列表及各自失效概率 |
-| `threatProbability` | 威胁发生概率（BN 推理 + 历史频率加权）|
+| `threatProbability` | 威胁历史可能性（BN 样本内后验 + 历史频率加权，不是设备事故发生概率）|
 | `barrierFailureProbability` | 组合屏障失效概率 |
 | `penetrationProbability` | 威胁穿透概率 |
 | `initialRiskValue` | 初始风险值 |

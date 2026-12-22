@@ -1,6 +1,7 @@
 import { normalizeText } from '../../shared/utils/dataFormat.js'
 import { DEFAULT_AI_CONFIG } from '../../shared/config/aiConfig.js'
 import { DEFAULT_LEC_CONFIG } from '../../shared/config/lecConfig.js'
+import { assertNoHeuristicBackfill } from '../../shared/services/heuristicBackfill.js'
 
 export function createWorkspaceRepository({
   db,
@@ -209,6 +210,7 @@ function deleteAccident(accidentId) {
 }
 
 function saveAccidents(accidents, sourceName = 'manual-import') {
+  assertNoHeuristicBackfill(accidents, '导入数据')
   const importedAt = new Date().toISOString()
   let totalChanges = 0
   db.exec('BEGIN')

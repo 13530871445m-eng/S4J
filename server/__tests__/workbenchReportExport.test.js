@@ -71,6 +71,7 @@ describe('workbench DOCX report export', () => {
       'S4J 事故安全分析报告', '事故分析', '监测预警', '事故溯源', '后果预测',
       '仿真数据', '设备事故发生概率', 'disabled', '适用限制', 'workbench-test',
       'dataset:report', 'rasmussen-1997-accimap', '历史风险态势', '事故等级分布', '国务院令第493号', '标准风险（L×C）', '516', 'AcciMap 六层链路',
+      '按真实层级达到至少 4 层',
       '政府政策与预算', '设备与环境', '预警事件与处置审计', '已通知巡检'
     ]) expect(xml).toContain(text)
     expect(xml).not.toContain('置信度：')

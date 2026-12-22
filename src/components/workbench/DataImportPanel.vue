@@ -38,6 +38,7 @@ async function importFile(event) {
       </header>
       <div class="tool-body">
         <p>选择 Excel 文件后才加载兼容解析模块；默认工作台不会加载 XLSX 或旧数据 store。</p>
+        <p>导入按事故 ID 写入运行库。相同 ID 会覆盖当前运行库档案，包括尚未回写正式快照的原因、车间和 AcciMap 修订。导入不会改写 <code>server/workspace/accidents.json</code>。</p>
         <input ref="fileInput" class="visually-hidden" type="file" accept=".xlsx,.xls" @change="importFile" />
         <button class="primary" type="button" :disabled="store.loading" @click="fileInput?.click()">
           {{ store.loading ? '正在解析…' : '选择 Excel 文件' }}

@@ -7,12 +7,43 @@ import path from 'path'
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  optimizeDeps: {
+    // 仅从前端入口 index.html 扫描预构建依赖，避免默认扫描 **/*.html 遍历
+    // .venv_runtime、_runtime、server/workspace 等非前端目录导致冷启动卡顿数十秒。
+    entries: ['index.html'],
+    include: ['vue', 'pinia', 'pinia-plugin-persistedstate']
+  },
   server: {
+    warmup: {
+      clientFiles: ['./src/main.js', './src/App.vue', './src/views/WorkbenchPage.vue']
+    },
     watch: {
-      // .venv_runtime 是 Python 虚拟环境（约 4.7 万个文件），chokidar 递归扫描会占满
-      // libuv 线程池，导致 dev server 接受连接却迟迟不返回 index.html。
-      // _runtime 下是运行日志，被监听会因日志追加触发无意义的整页刷新。
-      ignored: ['**/.venv_runtime/**', '**/_runtime/**', '**/.opencode/**', '**/server/assets/**', '**/*.otf', '**/*.ttf']
+      // 忽略 Python 虚拟环境、运行日志、后端数据/抓取目录与文档目录，避免 chokidar
+      // 占满 libuv 线程池或因 SQLite/日志写入触发无意义刷新。
+      ignored: [
+        '**/.venv_runtime/**',
+        '**/.venv/**',
+        '**/_runtime/**',
+        '**/.opencode/**',
+        '**/.agents/**',
+        '**/.claude/**',
+        '**/.qoder/**',
+        '**/.trae/**',
+        '**/.workbuddy/**',
+        '**/.demo-logs/**',
+        '**/server/**',
+        '**/tmp/**',
+        '**/dist/**',
+        '**/release/**',
+        '**/docs/**',
+        '**/documents/**',
+        '**/papers/**',
+        '**/projects/**',
+        '**/sources/**',
+        '**/bioazhun/**',
+        '**/*.otf',
+        '**/*.ttf'
+      ]
     },
     proxy: {
       '/api': {

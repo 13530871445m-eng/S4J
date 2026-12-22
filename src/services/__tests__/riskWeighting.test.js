@@ -88,7 +88,8 @@ describe('risk weighting service', () => {
     expect(combined.probability).toBeCloseTo(0.38, 6)
     expect(result.score).toBeGreaterThan(0)
     expect(result.contributions).toHaveLength(6)
-    expect(result.contributions[0]).toMatchObject({ key: 'probability' })
+    expect(result.contributions[0]).toMatchObject({ key: 'probability', label: '历史可能性' })
+    expect(RISK_DIMENSIONS[0].basis).toContain('不是设备事故发生概率')
   })
 
   it('reports Top-K overlap under weight perturbation for sensitivity analysis', () => {

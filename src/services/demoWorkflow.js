@@ -211,7 +211,7 @@ export function rankAccidentsByRisk(accidents = [], options = {}) {
         riskScoreDetail: dimensions,
         riskScoreContributions: weighted.contributions,
         riskWeighting: compactWeighting,
-        riskReason: `组合权重评分${riskScore}：发生概率${dimensions.probability}，严重度${dimensions.severity}，证据置信度${dimensions.evidence}，趋势变化${dimensions.trend}，因果链完整度${dimensions.causal}，危险源分级${dimensions.hazardLevel}`,
+        riskReason: `组合权重评分${riskScore}：历史可能性${dimensions.probability}，严重度${dimensions.severity}，证据置信度${dimensions.evidence}，趋势变化${dimensions.trend}，因果链完整度${dimensions.causal}，危险源分级${dimensions.hazardLevel}`,
         _riskOriginalIndex: index
       }
     })

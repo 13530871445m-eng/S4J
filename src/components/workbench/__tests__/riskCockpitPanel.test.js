@@ -90,6 +90,8 @@ describe('RiskCockpitPanel', () => {
     expect(wrapper.text()).toContain('推测记录：12 条')
     expect(wrapper.text()).toContain('较大事故')
     expect(wrapper.text()).toContain('AcciMap 覆盖率')
+    expect(wrapper.text()).toContain('按真实层级达到至少 4 层，来自运行库')
+    expect(wrapper.text()).toContain('按历史可能性排序，不是发生概率')
     const swatchStyles = wrapper.findAll('.distribution-swatch').map((node) => node.attributes('style'))
     expect(swatchStyles).toHaveLength(4)
     expect(new Set(swatchStyles).size).toBe(4)

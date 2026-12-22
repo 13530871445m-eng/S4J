@@ -14,12 +14,12 @@ import RiskCockpitPanel from '@/components/workbench/RiskCockpitPanel.vue'
 import BubbleAggregateCanvas from '@/components/BubbleAggregateCanvas.vue'
 import AccidentListPanel from '@/components/AccidentListPanel.vue'
 import WorkbenchResultDrawer from '@/components/WorkbenchResultDrawer.vue'
-import SelectedAccidentCausalGraph from '@/components/SelectedAccidentCausalGraph.vue'
 import S4jLoading from '@/components/ui/S4jLoading.vue'
 import S4jButton from '@/components/ui/S4jButton.vue'
 import S4jConfirmDialog from '@/components/ui/S4jConfirmDialog.vue'
 import { downloadWorkbenchReport } from '@/services/workbenchApi.js'
 
+const SelectedAccidentCausalGraph = defineAsyncComponent(() => import('@/components/SelectedAccidentCausalGraph.vue'))
 const MonitoringWarningPanel = defineAsyncComponent(() => import('@/components/workbench/MonitoringWarningPanel.vue'))
 const SafetyScenarioWorkspace = defineAsyncComponent(() => import('@/components/scenario/SafetyScenarioWorkspace.vue'))
 const AdvancedToolsWorkspace = defineAsyncComponent(() => import('@/components/workbench/AdvancedToolsWorkspace.vue'))
@@ -34,6 +34,11 @@ const analysis = useWorkbenchAnalysis()
 const telemetry = useWorkbenchTelemetry()
 const activeView = ref('overview')
 const curationOpen = ref(false)
+const curationQueueIds = ref([])
+const curationQueueIndex = ref(-1)
+const toolsInitialTool = ref('')
+const toolsViewKey = ref(0)
+const contentRef = ref(null)
 const NAV_COLLAPSED_KEY = 's4j.workbench.navigationCollapsed'
 
 function readNavigationCollapsed() {
@@ -82,6 +87,11 @@ const bubbleData = computed(() => {
 })
 
 function resetViewportScroll() {
+  if (contentRef.value && typeof contentRef.value.scrollTo === 'function') {
+    contentRef.value.scrollTo({ top: 0, behavior: 'auto' })
+  } else if (contentRef.value) {
+    contentRef.value.scrollTop = 0
+  }
   if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
     window.scrollTo({ top: 0, behavior: 'auto' })
   }
@@ -103,8 +113,44 @@ async function selectType(type) {
   await overview.selectAccidentType(type)
 }
 
+function startCurationQueueSession(session = {}) {
+  const ids = Array.isArray(session.ids) ? session.ids.map((id) => String(id)) : []
+  curationQueueIds.value = ids
+  const currentId = String(session.currentId || '')
+  const index = ids.indexOf(currentId)
+  curationQueueIndex.value = index >= 0 ? index : (ids.length ? 0 : -1)
+}
+
+function clearCurationQueueSession() {
+  curationQueueIds.value = []
+  curationQueueIndex.value = -1
+}
+
 async function openAccidentArchive(accidentId) {
   await selectAccident(accidentId)
+  curationOpen.value = true
+}
+
+async function openCurationQueueNeighbor(offset) {
+  const nextIndex = curationQueueIndex.value + offset
+  const nextId = curationQueueIds.value[nextIndex]
+  if (!nextId) return
+  curationQueueIndex.value = nextIndex
+  await openAccidentArchive(nextId)
+}
+
+function closeCurationPanel() {
+  curationOpen.value = false
+  if (curationQueueIds.value.length) {
+    toolsInitialTool.value = 'curation'
+    toolsViewKey.value += 1
+    activeView.value = 'tools'
+  }
+}
+
+function openArchiveFromDrawer() {
+  clearCurationQueueSession()
+  toolsInitialTool.value = ''
   curationOpen.value = true
 }
 
@@ -222,6 +268,7 @@ function toggleNavigation() {
 async function activateView(view) {
   if (activeView.value === 'monitoring' && view !== 'monitoring') telemetry.pauseSimulation()
   mobileNavOpen.value = false
+  if (view !== 'tools') toolsInitialTool.value = ''
   activeView.value = view
   resultOpen.value = false
   graphRequested.value = false
@@ -256,17 +303,19 @@ function confirmLogout() {
   account.logout()
 }
 
+// 在 setup 阶段即刻请求工作台总览数据，与首屏 DOM 挂载并行
+overview.loadOverview().catch((error) => reportWorkbenchError(error, '工作台总览加载失败'))
+
 onMounted(() => {
   if (mobileQuery) {
     syncMobileLayout()
     if (typeof mobileQuery.addEventListener === 'function') mobileQuery.addEventListener('change', syncMobileLayout)
     else if (typeof mobileQuery.addListener === 'function') mobileQuery.addListener(syncMobileLayout)
   }
-  // 2.2：<1080px 时侧栏默认折叠为 68px 图标态（仅本次会话，不覆盖用户偏好）
+  // 2.2：<1080px 时侧栏默认折叠为 64px 图标态（仅本次会话，不覆盖用户偏好）
   if (!isMobileLayout.value && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1080px)').matches) {
     navCollapsed.value = true
   }
-  overview.loadOverview().catch((error) => reportWorkbenchError(error, '工作台总览加载失败'))
 })
 onUnmounted(() => {
   if (mobileQuery) {
@@ -301,80 +350,89 @@ onUnmounted(() => {
         @refresh="refreshOverview"
       />
 
-      <section class="workbench-content">
-        <Transition name="s4j-fade">
-        <AgentWorkspace v-if="activeView === 'agent'" @open-accident="selectAccident" />
-        <SafetyScenarioWorkspace v-else-if="activeView === 'scenario'" @open-accident="selectAccident" />
-        <AdvancedToolsWorkspace v-else-if="activeView === 'tools'" @imported="refreshOverview" @open-accident="openAccidentArchive" />
-        <SpecialGasWorkspace v-else-if="activeView === 'special-gas'" />
-        <MonitoringWarningPanel
-          v-else-if="activeView === 'monitoring'"
-          :capabilities="telemetry.capabilities"
-          :selected-scenario-id="telemetry.selectedScenarioId"
-          :snapshot="telemetry.snapshot"
-          :history="telemetry.history"
-          :warnings="telemetry.warnings"
-          :loading="telemetry.loading"
-          :error="telemetry.error"
-          :connection-state="telemetry.connectionState"
-          :simulation-tick="telemetry.simulationTick"
-          :playback-state="telemetry.playbackState"
-          :simulation-error="telemetry.simulationError"
-          @acknowledge="telemetry.acknowledge"
-          @scenario-change="selectMonitoringScenario"
-          @simulation-play="playMonitoringSimulation"
-          @simulation-pause="pauseMonitoringSimulation"
-          @simulation-advance="advanceMonitoringSimulation"
-          @simulation-reset="resetMonitoringSimulation"
-          @open-trace="monitoringTraceTarget"
-          @open-graph="monitoringGraphTarget"
-          @retry="loadMonitoring"
-        />
-        <AccidentListPanel
-          v-else-if="activeView === 'search'"
-          :accident-type="overview.selectedAccidentType || '全部'"
-          :items="overview.accidents"
-          :total="overview.total"
-          :has-more="Boolean(overview.nextCursor)"
-          :loading="overview.loadingList"
-          :selected-id="overview.selectedAccidentId"
-          @select="selectAccident"
-          @load-more="overview.loadMore"
-          @back="activateView('overview')"
-        />
-        <div v-else class="overview-workspace">
-          <nav class="overview-switch" aria-label="总览视图">
-            <button type="button" :aria-pressed="overviewMode === 'board'" @click="overviewMode = 'board'">态势与分布</button>
-            <button type="button" :aria-pressed="overviewMode === 'bubbles'" @click="overviewMode = 'bubbles'">全幅类型气泡</button>
-          </nav>
-          <RiskCockpitPanel
-            v-show="overviewMode === 'board'"
-            :summary="overview.historicalRisk"
-            :groups="overview.groups"
-            :loading="overview.loadingOverview"
-            :error="overview.error"
-            @select-accident="selectAccident"
-            @retry="overview.loadOverview(overview.filters, { force: true })"
+      <section ref="contentRef" class="workbench-content">
+        <Transition name="workbench-view" mode="out-in">
+          <AgentWorkspace v-if="activeView === 'agent'" @open-accident="selectAccident" />
+          <SafetyScenarioWorkspace v-else-if="activeView === 'scenario'" @open-accident="selectAccident" />
+          <AdvancedToolsWorkspace
+            v-else-if="activeView === 'tools'"
+            :key="toolsViewKey"
+            :initial-tool="toolsInitialTool"
+            @imported="refreshOverview"
+            @queue-session="startCurationQueueSession"
+            @open-accident="openAccidentArchive"
           />
-
-          <section :class="['aggregate-section', { 'aggregate-section--full': overviewMode === 'bubbles' }]" aria-labelledby="accident-type-aggregate-title">
-            <header class="aggregate-section__header">
-              <div>
-                <span class="section-eyebrow">历史事故库 · 类型分布</span>
-                <h2 id="accident-type-aggregate-title">事故类型聚合</h2>
-              </div>
-              <span>点击气泡或右侧列表进入类型检索</span>
-            </header>
-            <div class="aggregate-stage">
-              <BubbleAggregateCanvas :bubble-data="bubbleData" @drilldown="selectType" />
-              <div v-if="overview.loadingOverview" class="stage-message"><S4jLoading text="正在加载事故类型聚合…" /></div>
-              <div v-else-if="overview.error" class="stage-error">
-                <strong>事故类型聚合暂不可用</strong><span>{{ overview.error }}</span><S4jButton size="sm" variant="primary" @click="overview.loadOverview(overview.filters, { force: true })">重新加载</S4jButton>
-              </div>
-              <div class="overview-legend"><span>气泡大小 = 事故数量</span><i /><span>颜色 = 风险等级</span><i class="risk" /><span>最多 14 类</span></div>
+          <SpecialGasWorkspace v-else-if="activeView === 'special-gas'" />
+          <MonitoringWarningPanel
+            v-else-if="activeView === 'monitoring'"
+            :capabilities="telemetry.capabilities"
+            :selected-scenario-id="telemetry.selectedScenarioId"
+            :snapshot="telemetry.snapshot"
+            :history="telemetry.history"
+            :warnings="telemetry.warnings"
+            :loading="telemetry.loading"
+            :error="telemetry.error"
+            :connection-state="telemetry.connectionState"
+            :simulation-tick="telemetry.simulationTick"
+            :playback-state="telemetry.playbackState"
+            :simulation-error="telemetry.simulationError"
+            @acknowledge="telemetry.acknowledge"
+            @scenario-change="selectMonitoringScenario"
+            @simulation-play="playMonitoringSimulation"
+            @simulation-pause="pauseMonitoringSimulation"
+            @simulation-advance="advanceMonitoringSimulation"
+            @simulation-reset="resetMonitoringSimulation"
+            @open-trace="monitoringTraceTarget"
+            @open-graph="monitoringGraphTarget"
+            @retry="loadMonitoring"
+          />
+          <AccidentListPanel
+            v-else-if="activeView === 'search'"
+            :accident-type="overview.selectedAccidentType || '全部'"
+            :items="overview.accidents"
+            :total="overview.total"
+            :has-more="Boolean(overview.nextCursor)"
+            :loading="overview.loadingList"
+            :selected-id="overview.selectedAccidentId"
+            @select="selectAccident"
+            @load-more="overview.loadMore"
+            @back="activateView('overview')"
+          />
+          <div v-else class="overview-workspace">
+            <div class="overview-toolbar">
+              <nav class="overview-switch" aria-label="总览视图">
+                <button type="button" :aria-pressed="overviewMode === 'board'" @click="overviewMode = 'board'">态势与分布</button>
+                <button type="button" :aria-pressed="overviewMode === 'bubbles'" @click="overviewMode = 'bubbles'">全幅类型气泡</button>
+              </nav>
             </div>
-          </section>
-        </div>
+            <RiskCockpitPanel
+              v-show="overviewMode === 'board'"
+              :summary="overview.historicalRisk"
+              :groups="overview.groups"
+              :loading="overview.loadingOverview"
+              :error="overview.error"
+              @select-accident="selectAccident"
+              @retry="overview.loadOverview(overview.filters, { force: true })"
+            />
+
+            <section :class="['aggregate-section', { 'aggregate-section--full': overviewMode === 'bubbles' }]" aria-labelledby="accident-type-aggregate-title">
+              <header class="aggregate-section__header">
+                <div>
+                  <span class="section-eyebrow">TYPE-02 · 历史事故库 · 类型分布</span>
+                  <h2 id="accident-type-aggregate-title">事故类型聚合</h2>
+                </div>
+                <span class="aggregate-section__hint">点击气泡或右侧列表进入类型检索</span>
+              </header>
+              <div class="aggregate-stage">
+                <BubbleAggregateCanvas :bubble-data="bubbleData" @drilldown="selectType" />
+                <div v-if="overview.loadingOverview" class="stage-message"><S4jLoading text="正在加载事故类型聚合…" /></div>
+                <div v-else-if="overview.error" class="stage-error">
+                  <strong>事故类型聚合暂不可用</strong><span>{{ overview.error }}</span><S4jButton size="sm" variant="primary" @click="overview.loadOverview(overview.filters, { force: true })">重新加载</S4jButton>
+                </div>
+                <div class="overview-legend"><span>气泡大小 = 事故数量</span><i /><span>颜色 = 风险等级</span><i class="risk" /><span>最多 14 类</span></div>
+              </div>
+            </section>
+          </div>
         </Transition>
       </section>
 
@@ -390,29 +448,37 @@ onUnmounted(() => {
       @close="resultOpen = false"
       @open-graph="graphRequested = true"
       @export="exportReport"
-      @edit-archive="curationOpen = true"
+      @edit-archive="openArchiveFromDrawer"
     />
 
     <AccidentCurationPanel
+      v-if="curationOpen"
       :open="curationOpen"
       :accident-id="overview.selectedAccidentId || resultPreview?.id || ''"
       :can-edit="account.hasPermission('data.edit')"
       :can-export="account.hasPermission('report.export')"
-      @close="curationOpen = false"
+      :queue-ids="curationQueueIds"
+      :queue-index="curationQueueIndex"
+      @close="closeCurationPanel"
       @saved="refreshAfterCuration"
+      @queue-prev="openCurationQueueNeighbor(-1)"
+      @queue-next="openCurationQueueNeighbor(1)"
     />
 
-    <div v-if="graphRequested" class="graph-placeholder" @click.self="graphRequested = false">
-      <section ref="graphDialogRef" class="graph-dialog" role="dialog" aria-modal="true" aria-labelledby="causal-graph-title">
-        <header class="graph-dialog-header">
-          <div><span>事故溯源证据视图</span><h2 id="causal-graph-title">单事故因果图</h2></div>
-          <S4jButton size="sm" aria-label="关闭因果图" @click="graphRequested = false">关闭</S4jButton>
-        </header>
-        <div class="graph-dialog-body">
-          <SelectedAccidentCausalGraph :active="graphRequested" :graph="analysis.trace?.graph || { nodes: [], edges: [] }" />
-        </div>
-      </section>
-    </div>
+    <Transition name="s4j-fade">
+      <div v-if="graphRequested" class="graph-placeholder" @click.self="graphRequested = false">
+        <section ref="graphDialogRef" class="graph-dialog" role="dialog" aria-modal="true" aria-labelledby="causal-graph-title">
+          <header class="graph-dialog-header">
+            <div><span>事故溯源证据视图</span><h2 id="causal-graph-title">单事故因果图</h2></div>
+            <S4jButton size="sm" aria-label="关闭因果图" @click="graphRequested = false">关闭</S4jButton>
+          </header>
+          <div class="graph-dialog-body">
+            <SelectedAccidentCausalGraph :active="graphRequested" :graph="analysis.trace?.graph || { nodes: [], edges: [] }" />
+          </div>
+        </section>
+      </div>
+    </Transition>
+
     <S4jConfirmDialog
       :open="logoutConfirmOpen"
       title="退出登录"
@@ -428,23 +494,159 @@ onUnmounted(() => {
 
 <style scoped>
 .workbench-page { min-height: 100vh; color: var(--s4j-text-primary); background: var(--s4j-bg); }
-.workbench-main { min-height: 100vh; margin-left: 232px; display: flex; flex-direction: column; transition: margin-left var(--s4j-duration-normal) var(--s4j-ease-expo); }.navigation-collapsed .workbench-main { margin-left: 64px; }
+.workbench-main {
+  height: 100dvh;
+  min-height: 100vh;
+  margin-left: 232px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: margin-left var(--s4j-duration-normal) var(--s4j-ease-expo);
+}
+.navigation-collapsed .workbench-main { margin-left: 64px; }
 .navigation-scrim { display: none; }
 /* 2.2：<720px 时侧栏变为 overlay 抽屉，不再挤压内容 */
 .navigation-mobile .workbench-main { margin-left: 0; }
 .navigation-mobile .workbench-navigation { transform: translateX(-105%); transition: transform var(--s4j-duration-normal) var(--s4j-ease-expo); }
 .navigation-mobile.navigation-mobile-open .workbench-navigation { transform: translateX(0); box-shadow: var(--s4j-shadow-panel); }
-.navigation-mobile .navigation-scrim { display: block; position: fixed; inset: 0; z-index: calc(var(--z-index-nav) - 1); background: var(--s4j-scrim); }
+.navigation-mobile .navigation-scrim { display: block; position: fixed; inset: 0; z-index: calc(var(--z-index-nav) - 1); background: var(--s4j-scrim); backdrop-filter: blur(2px); }
 .navigation-mobile .analysis-error { left: 18px; }
-/* 主区：超宽屏限宽居中，内容间距走 space-6/8 节奏 */
-.workbench-content { flex: 1; min-height: 0; height: calc(100vh - 72px); overflow: auto; }
+/* 主区：超宽屏限宽居中，内容独立滚动，杜绝双滚动条 */
+.workbench-content { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .workbench-content > * { max-width: 1680px; margin-left: auto; margin-right: auto; }
-.overview-workspace { min-height: 100%; padding: var(--s4j-space-2) 0 var(--s4j-space-8); }.overview-switch { display: flex; gap: 8px; margin: 8px var(--s4j-space-6) 0; }.overview-switch button { min-height: 40px; padding: 0 12px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: var(--s4j-surface-overlay); color: var(--s4j-text-secondary); cursor: pointer; }.overview-switch button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--s4j-accent) 55%, transparent); color: var(--s4j-accent-soft); background: var(--s4j-accent-bg); }.aggregate-section { margin: var(--s4j-space-3) var(--s4j-space-6) 0; overflow: hidden; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: color-mix(in srgb, var(--s4j-surface) 72%, transparent); box-shadow: inset 0 1px 0 var(--s4j-highlight-line); }.aggregate-section__header { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; padding:16px 18px 10px; }.aggregate-section__header h2 { margin:4px 0 0; font-size:var(--s4j-text-lg); font-weight:var(--s4j-font-weight-bold); letter-spacing:-0.01em; }.aggregate-section__header>span { color:var(--s4j-text-secondary); font-size:var(--s4j-text-sm); }.section-eyebrow { color:var(--s4j-accent); font-family:var(--s4j-font-mono); font-size:var(--s4j-text-xs); letter-spacing:.08em; }.aggregate-stage { position: relative; height: 320px; min-height: 260px; overflow: hidden; }.aggregate-section--full .aggregate-stage { height: calc(100vh - 210px); min-height: 420px; }
-.stage-message,.stage-error { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; text-align: center; background: color-mix(in srgb, var(--s4j-bg) 76%, transparent); }.stage-error span { color: var(--s4j-text-secondary); }.stage-error :deep(.s4j-button) { justify-self: center; margin-top: 8px; }
-.overview-legend { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 14px; border: 1px solid var(--s4j-border); border-radius: 999px; background: color-mix(in srgb, var(--s4j-surface) 90%, transparent); color: var(--s4j-text-soft); font-size:var(--s4j-text-base); }.overview-legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--s4j-accent); }.overview-legend i.risk { background: var(--risk-extreme); }
-.analysis-error { position: fixed; left: 252px; bottom: 18px; z-index: var(--z-index-notification); max-width: 480px; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--s4j-danger) 35%, transparent); border-radius: var(--s4j-radius-control); background: color-mix(in srgb, var(--s4j-danger) 22%, var(--s4j-surface)); color: var(--risk-high); font-size:var(--s4j-text-md); transition: left var(--s4j-duration-normal) var(--s4j-ease-expo); }
+.workbench-view-enter-active { transition: opacity var(--s4j-duration-fast) var(--s4j-ease-expo); }
+.workbench-view-leave-active { transition: opacity 70ms linear; }
+.workbench-view-enter-from,
+.workbench-view-leave-to { opacity: 0; }
+.overview-workspace { min-height: 100%; padding: var(--s4j-space-4) 0 var(--s4j-space-8); }
+.overview-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 0 22px; }
+.overview-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--s4j-border);
+  border-radius: var(--s4j-radius-card);
+  background: var(--s4j-surface-muted);
+}
+.overview-switch button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--s4j-radius-control);
+  background: transparent;
+  color: var(--s4j-text-secondary);
+  font-size: var(--s4j-text-base);
+  font-weight: var(--s4j-font-weight-medium);
+  cursor: pointer;
+  transition: color var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo), border-color var(--s4j-duration-fast) var(--s4j-ease-expo), box-shadow var(--s4j-duration-fast) var(--s4j-ease-expo);
+}
+.overview-switch button:hover:not([aria-pressed="true"]) {
+  color: var(--s4j-text-primary);
+  background: var(--s4j-surface-hover);
+}
+.overview-switch button[aria-pressed="true"] {
+  border-color: var(--s4j-accent-border);
+  color: var(--s4j-text-primary);
+  background: var(--s4j-surface-card);
+  box-shadow: var(--s4j-shadow-card);
+}
+.aggregate-section {
+  margin: var(--s4j-space-3) 22px 0;
+  overflow: hidden;
+  border: 1px solid var(--s4j-border);
+  border-radius: var(--s4j-radius-panel);
+  background: var(--s4j-surface-card);
+  box-shadow: var(--s4j-shadow-card), inset 0 1px 0 var(--s4j-highlight-line);
+}
+.aggregate-section__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--s4j-border);
+}
+.aggregate-section__header h2 { margin: 4px 0 0; font-size: var(--s4j-text-lg); font-weight: var(--s4j-font-weight-bold); letter-spacing: -0.01em; }
+.aggregate-section__hint { color: var(--s4j-text-secondary); font-size: var(--s4j-text-sm); }
+.section-eyebrow { color: var(--s4j-accent); font-family: var(--s4j-font-mono); font-size: var(--s4j-text-xs); letter-spacing: .08em; }
+.aggregate-stage { position: relative; height: 370px; min-height: 300px; overflow: hidden; }
+.aggregate-section--full .aggregate-stage { height: calc(100dvh - 230px); min-height: 440px; }
+.stage-message, .stage-error { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; text-align: center; background: color-mix(in srgb, var(--s4j-bg) 78%, transparent); backdrop-filter: blur(4px); }
+.stage-error span { color: var(--s4j-text-secondary); }
+.stage-error :deep(.s4j-button) { justify-self: center; margin-top: 8px; }
+.overview-legend {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 13px;
+  border: 1px solid var(--s4j-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--s4j-surface) 90%, transparent);
+  backdrop-filter: blur(10px);
+  color: var(--s4j-text-soft);
+  font-size: var(--s4j-text-sm);
+  box-shadow: var(--s4j-shadow-card);
+}
+.overview-legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--s4j-accent); }
+.overview-legend i.risk { background: var(--risk-extreme); }
+.analysis-error {
+  position: fixed;
+  left: 252px;
+  bottom: 18px;
+  z-index: var(--z-index-notification);
+  max-width: 480px;
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--s4j-danger) 40%, transparent);
+  border-radius: var(--s4j-radius-control);
+  background: color-mix(in srgb, var(--s4j-danger) 20%, var(--s4j-surface));
+  color: var(--risk-high);
+  font-size: var(--s4j-text-md);
+  box-shadow: var(--s4j-shadow-card);
+  transition: left var(--s4j-duration-normal) var(--s4j-ease-expo);
+}
 /* v1.2（U6）：导航折叠时 left 联动，避免错误提示漂浮在内容区外 */
 .navigation-collapsed .analysis-error { left: 84px; }
-.graph-placeholder { position: fixed; inset: 0; z-index: var(--z-index-modal); display: grid; place-items: center; padding: 24px; background: var(--s4j-scrim); }.graph-dialog { width: min(1120px,90vw); height: min(720px,86vh); display:flex; flex-direction:column; overflow:hidden; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface); box-shadow:var(--s4j-shadow-panel); }.graph-dialog-header { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:68px; padding:10px 16px; border-bottom:1px solid var(--s4j-border); }.graph-dialog-header span { color:var(--s4j-accent); font-family:var(--s4j-font-mono); font-size:var(--s4j-text-sm); letter-spacing:.08em; }.graph-dialog-header h2 { margin:2px 0 0; font-size:var(--s4j-text-lg); font-weight:var(--s4j-font-weight-bold); }.graph-dialog-body { flex:1; min-height:0; padding:14px; }
+.graph-placeholder {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-index-modal);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--s4j-scrim);
+  backdrop-filter: blur(6px);
+}
+.graph-dialog {
+  width: min(1140px, 92vw);
+  height: min(740px, 86vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--s4j-border-strong);
+  border-radius: var(--s4j-radius-panel);
+  background: var(--s4j-surface);
+  box-shadow: var(--s4j-shadow-panel), inset 0 1px 0 var(--s4j-highlight-line);
+}
+.graph-dialog-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 68px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--s4j-border);
+}
+.graph-dialog-header span { color: var(--s4j-accent); font-family: var(--s4j-font-mono); font-size: var(--s4j-text-sm); letter-spacing: .08em; }
+.graph-dialog-header h2 { margin: 2px 0 0; font-size: var(--s4j-text-lg); font-weight: var(--s4j-font-weight-bold); }
+.graph-dialog-body { flex: 1; min-height: 0; padding: 14px; }
+@media (max-width: 720px) {
+  .overview-toolbar { padding: 0 14px; }
+  .aggregate-section { margin: var(--s4j-space-3) 14px 0; }
+  .aggregate-section__header { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
 @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior: auto!important; transition: none!important; animation: none!important; } }
 </style>

@@ -1,14 +1,13 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { cleanPorts } from './clean-ports.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const rootDir = path.resolve(__dirname, '..')
-const backendEntry = path.join(rootDir, 'server', 'index.js')
 const backendWatchEntry = path.join(rootDir, 'scripts', 'dev-backend-watch.mjs')
 const viteEntry = path.join(rootDir, 'node_modules', 'vite', 'bin', 'vite.js')
-const cleanPortsEntry = path.join(rootDir, 'scripts', 'clean-ports.js')
 const children = []
 let shuttingDown = false
 
@@ -16,21 +15,15 @@ if (!String(process.env.S4J_LOCAL_MODE || '').trim()) {
   process.env.S4J_LOCAL_MODE = 'true'
 }
 
-function cleanDemoPorts() {
+async function cleanDemoPorts() {
   if (process.env.S4J_SKIP_CLEAN_PORTS === '1') {
     return
   }
 
-  const result = spawnSync(process.execPath, [cleanPortsEntry, '3030', '5173'], {
-    cwd: rootDir,
-    stdio: 'inherit',
-    shell: false,
-    env: process.env,
-    windowsHide: true
-  })
-
-  if (result.status && result.status !== 0) {
-    console.warn('[dev] port cleanup did not finish cleanly, continuing startup...')
+  try {
+    await cleanPorts([3030, 5173])
+  } catch (error) {
+    console.warn(`[dev] port cleanup did not finish cleanly (${error?.message || error}), continuing startup...`)
   }
 }
 
@@ -99,7 +92,7 @@ function shutdown(exitCode = 0) {
 process.on('SIGINT', () => shutdown(0))
 process.on('SIGTERM', () => shutdown(0))
 
-cleanDemoPorts()
+await cleanDemoPorts()
 const localMode = String(process.env.S4J_LOCAL_MODE || '').trim().toLowerCase() === 'true'
 startProcess('backend', backendWatchEntry, [], '36')
 startProcess('frontend', viteEntry, localMode ? ['--host', '127.0.0.1'] : [], '35')

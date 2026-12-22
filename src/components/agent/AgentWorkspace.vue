@@ -185,7 +185,20 @@ onUnmounted(() => store.closeSubscription())
 .agent-workspace.sessions-collapsed { grid-template-columns: 44px minmax(0, 1fr) 320px; }
 .agent-workspace.evidence-collapsed { grid-template-columns: 240px minmax(0, 1fr) 44px; }
 .agent-workspace.sessions-collapsed.evidence-collapsed { grid-template-columns: 44px minmax(0, 1fr) 44px; }
-.panel-toggle { min-height: 40px; width: 100%; padding: 0 8px; border: 0; border-bottom: 1px solid var(--s4j-border); background: transparent; color: var(--s4j-text-secondary); font-size: var(--s4j-text-base); cursor: pointer; }
+.panel-toggle {
+  min-height: 40px;
+  width: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--s4j-border);
+  background: var(--s4j-surface-card);
+  color: var(--s4j-text-secondary);
+  font-size: var(--s4j-text-sm);
+  font-weight: var(--s4j-font-weight-medium);
+  cursor: pointer;
+  transition: color var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo);
+}
+.panel-toggle:hover { color: var(--s4j-text-primary); background: var(--s4j-surface-hover); }
 .panel-toggle--rail { writing-mode: vertical-rl; min-height: 112px; padding: 12px 0; letter-spacing: 0.08em; line-height: 1; white-space: nowrap; }
 .agent-workspace.evidence-collapsed .agent-evidence-panel { padding: 0; overflow: hidden; }
 .evidence-collapsed-note { padding: 8px 4px; color: var(--s4j-text-muted); font-size: var(--s4j-text-sm); writing-mode: vertical-rl; }
@@ -193,6 +206,7 @@ onUnmounted(() => store.closeSubscription())
   min-height: 0;
   height: 100%;
   overflow: hidden;
+  background: var(--s4j-surface-muted);
 }
 .agent-conversation-panel {
   display: flex;
@@ -201,6 +215,7 @@ onUnmounted(() => store.closeSubscription())
   height: 100%;
   border-left: 1px solid var(--s4j-border);
   border-right: 1px solid var(--s4j-border);
+  background: var(--s4j-bg);
 }
 .agent-evidence-panel {
   display: flex;
@@ -209,13 +224,17 @@ onUnmounted(() => store.closeSubscription())
   height: 100%;
   padding: 16px;
   overflow-y: auto;
-  background: color-mix(in srgb, var(--s4j-surface-muted) 50%, transparent);
+  background: var(--s4j-surface-muted);
 }
 .evidence-empty {
   margin: auto;
+  padding: 18px 16px;
+  border: 1px dashed var(--s4j-border-strong);
+  border-radius: var(--s4j-radius-card);
+  background: var(--s4j-surface-card);
   text-align: center;
   color: var(--s4j-text-secondary);
-  font-size:var(--s4j-text-base);
+  font-size: var(--s4j-text-base);
 }
 .evidence-content {
   display: flex;

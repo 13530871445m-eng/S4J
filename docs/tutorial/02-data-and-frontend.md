@@ -64,11 +64,11 @@ router.post('/api/accidents/import', async (req, res, url) => {
 })
 ```
 
-写入逻辑在 [`server/database.js`](../../server/database.js) 的 `saveAccidents`：它把整条事故对象序列化进 `payload` 字段，并用 `external_id` 做唯一键。重复导入同一份文件不会产生重复事故。
+写入逻辑在 [`server/database.js`](../../server/database.js) 的 `saveAccidents`：它把整条事故对象序列化进 `payload` 字段，并用 `external_id` 做唯一键。重复导入同一份文件不会产生重复事故，但相同 ID 会覆盖运行库里已有档案，包括尚未回写正式快照的原因和 AcciMap 修订。
 
 ### 种子数据的“复杂解析”在哪里？
 
-项目首次启动时会从 `server/workspace/accidents.json` 读取 516 条内置事故，不经过上传入口。
+项目首次启动时，只有空库才会从 `server/workspace/accidents.json` 读取内置事故，不经过上传入口。已有运行库不会在重启时被正式快照覆盖。删除 SQLite 后，尚未导出的运行库修订会丢失。
 
 而项目自带的 Excel 种子解析逻辑——自动挑工作表、识别表头行、把中文列名映射成标准字段、自动补齐 AcciMap 原因——在 [`server/seedData.js`](../../server/seedData.js) 的 `parseSeedExcel` 里。它是早期前端解析逻辑的后端版本，只用于种子数据导入，不参与日常上传。
 

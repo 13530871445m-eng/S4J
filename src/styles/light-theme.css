@@ -28,9 +28,13 @@
   /* WCAG AA 对比度补偿：亮色浅底上语义色徽章/文字需压暗
      （暗色主题下原值达标，不受影响） */
   .s4j-status.info { color: var(--s4j-accent); }
-  .s4j-status.success { color: #3f6614; }
-  .s4j-status.warning { color: #9c6410; }
-  .s4j-status.danger { color: #8f2424; }
+  .s4j-status.success,
+  .ranking-badge.low { color: #3f6614; }
+  .s4j-status.warning,
+  .ranking-badge.medium { color: #9c6410; }
+  .s4j-status.danger,
+  .ranking-badge.extreme { color: #8f2424; }
+  .ranking-badge.high { color: #a13c1a; }
   .s4j-metric-card.accent strong { color: var(--s4j-accent); }
   .s4j-panel__eyebrow,
   .eyebrow { color: var(--s4j-accent); }

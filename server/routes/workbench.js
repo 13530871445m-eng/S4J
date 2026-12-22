@@ -40,9 +40,9 @@ function scopeKey(prefix, query) {
   return `${prefix}:${JSON.stringify(sorted)}`
 }
 
-// 历史风险矩阵（GB 6441 大类 × 等级）的结构版本。
-// 改动矩阵行/列/聚合逻辑时递增，使 overview 缓存键随之变化、自动失效旧缓存。
-const RISK_MATRIX_SCHEMA_VERSION = '2'
+// 历史风险矩阵（GB 6441 大类 × 等级）与 AcciMap 覆盖率的结构版本。
+// 改动矩阵行/列/聚合逻辑或覆盖率口径时递增，使 overview 缓存键随之变化、自动失效旧缓存。
+const RISK_MATRIX_SCHEMA_VERSION = '3'
 
 export default function registerWorkbench(router, ctx) {
   const {
@@ -316,6 +316,9 @@ export default function registerWorkbench(router, ctx) {
       && Number.isFinite(Number(cachedHistoricalRisk.sampleCount))
       && Array.isArray(cachedHistoricalRisk.standardRiskDistribution)
       && Number.isFinite(Number(cachedHistoricalRisk.accidentGradeInferenceCount))
+      && cachedHistoricalRisk.accimapCoverage
+      && Number.isFinite(Number(cachedHistoricalRisk.accimapCoverage.completeCount))
+      && Number.isFinite(Number(cachedHistoricalRisk.accimapCoverage.completeRate))
     if (cached?.result && cachedSummaryIsUsable) {
       sendJson(res, 200, {
         ...cached.result,

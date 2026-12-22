@@ -1,4 +1,5 @@
 import { ACCIMAP_LEVELS } from '../../../shared/config/accimapLevels.js'
+import { countAccimapLayers } from '../../../shared/services/accimapCoverage.js'
 import { workbenchRisk, WORKBENCH_ALGORITHM_VERSION } from './overview.js'
 import { inferAccidentGrade } from './accidentGrade.js'
 import {
@@ -94,11 +95,7 @@ function fillGb6441MatrixCell(matrix, rowLabel, columnLabel, accidentSummary) {
 }
 
 function accimapLayerCount(accident) {
-  const causeNums = Array.isArray(accident?.accimapCauses) ? accident.accimapCauses : []
-  const levelIds = Array.isArray(accident?.accimapCauseRecords)
-    ? accident.accimapCauseRecords.map((item) => Number(item?.levelId)).filter(Number.isFinite)
-    : []
-  return new Set(levelIds.length > 0 ? levelIds : causeNums).size
+  return countAccimapLayers(accident)
 }
 
 export function buildHistoricalRiskSummary(accidents = [], _filters = {}, meta = {}) {

@@ -18,6 +18,7 @@ let sessionCookie = ''
 let csrfToken = ''
 const testDirectory = mkdtempSync(path.join(tmpdir(), 's4j-isolated-write-'))
 const testDatabasePath = path.join(testDirectory, 'isolated.sqlite')
+const testSnapshotPath = path.join(testDirectory, 'accidents.json')
 
 function fileStamp(filePath) {
   if (!existsSync(filePath)) return null
@@ -72,7 +73,8 @@ beforeAll(async () => {
       S4J_LOCAL_MODE: 'false',
       S4J_BACKEND_PORT: String(TEST_PORT),
       S4J_ANALYSIS_PREWARM_LIMIT: '0',
-      S4J_DB_PATH: testDatabasePath
+      S4J_DB_PATH: testDatabasePath,
+      S4J_WORKSPACE_SNAPSHOT_PATH: testSnapshotPath
     },
     stdio: 'ignore'
   })
@@ -151,6 +153,30 @@ describe('isolated write-path verification', () => {
       })
     })
     expect(measure.ok).toBe(true)
+    const measurePayload = await measure.json()
+    const closedWithoutVerify = await fetch(`http://127.0.0.1:${TEST_PORT}/api/accidents/iso-1/measures/${measurePayload.item.id}`, {
+      method: 'PUT',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        measureType: '工程技术',
+        content: '更换密封件',
+        responsible: '设备员',
+        status: '已闭环'
+      })
+    })
+    expect(closedWithoutVerify.status).toBe(400)
+    const closed = await fetch(`http://127.0.0.1:${TEST_PORT}/api/accidents/iso-1/measures/${measurePayload.item.id}`, {
+      method: 'PUT',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        measureType: '工程技术',
+        content: '更换密封件',
+        responsible: '设备员',
+        verifyMethod: '复查',
+        status: '已闭环'
+      })
+    })
+    expect(closed.ok).toBe(true)
 
     const session = await fetch(`http://127.0.0.1:${TEST_PORT}/api/accidents/iso-1/sessions`, {
       method: 'POST',
@@ -212,6 +238,22 @@ describe('isolated write-path verification', () => {
       headers: authHeaders()
     })
     expect(removed.ok).toBe(true)
+
+    const refusedExport = await fetch(`http://127.0.0.1:${TEST_PORT}/api/accidents/export-snapshot`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ confirm: 'nope' })
+    })
+    expect(refusedExport.status).toBe(400)
+    expect(existsSync(testSnapshotPath)).toBe(false)
+
+    const exported = await fetch(`http://127.0.0.1:${TEST_PORT}/api/accidents/export-snapshot`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ confirm: 'EXPORT_RUNTIME_SNAPSHOT' })
+    })
+    expect(exported.ok).toBe(true)
+    expect(existsSync(testSnapshotPath)).toBe(true)
 
     expect(fileStamp(officialSnapshot)).toEqual(officialBefore.snapshot)
     expect(testDatabasePath).not.toBe(officialDb)

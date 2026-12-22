@@ -158,6 +158,56 @@ const ICONS = {
       { tag: 'circle', attrs: { cx: '13', cy: '13', r: '1' } },
       { tag: 'circle', attrs: { cx: '18', cy: '7', r: '1' } }
     ]
+  },
+  panel_left_close: {
+    nodes: [
+      { tag: 'rect', attrs: { x: '3', y: '4', width: '18', height: '16', rx: '2' } },
+      { tag: 'path', attrs: { d: 'M9 4v16' } },
+      { tag: 'path', attrs: { d: 'm15 9-3 3 3 3' } }
+    ]
+  },
+  panel_left_open: {
+    nodes: [
+      { tag: 'rect', attrs: { x: '3', y: '4', width: '18', height: '16', rx: '2' } },
+      { tag: 'path', attrs: { d: 'M9 4v16' } },
+      { tag: 'path', attrs: { d: 'm13 9 3 3-3 3' } }
+    ]
+  },
+  sun: {
+    nodes: [
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '4' } },
+      { tag: 'path', attrs: { d: 'M12 2v2' } },
+      { tag: 'path', attrs: { d: 'M12 20v2' } },
+      { tag: 'path', attrs: { d: 'm4.93 4.93 1.41 1.41' } },
+      { tag: 'path', attrs: { d: 'm17.66 17.66 1.41 1.41' } },
+      { tag: 'path', attrs: { d: 'M2 12h2' } },
+      { tag: 'path', attrs: { d: 'M20 12h2' } },
+      { tag: 'path', attrs: { d: 'm6.34 17.66-1.41 1.41' } },
+      { tag: 'path', attrs: { d: 'm19.07 4.93-1.41 1.41' } }
+    ]
+  },
+  moon: {
+    nodes: [
+      { tag: 'path', attrs: { d: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z' } }
+    ]
+  },
+  refresh: {
+    nodes: [
+      { tag: 'path', attrs: { d: 'M21 12a9 9 0 1 1-2.64-6.36' } },
+      { tag: 'path', attrs: { d: 'M21 3v6h-6' } }
+    ]
+  },
+  search: {
+    nodes: [
+      { tag: 'circle', attrs: { cx: '11', cy: '11', r: '7' } },
+      { tag: 'path', attrs: { d: 'm20 20-3.5-3.5' } }
+    ]
+  },
+  close: {
+    nodes: [
+      { tag: 'path', attrs: { d: 'M18 6 6 18' } },
+      { tag: 'path', attrs: { d: 'm6 6 12 12' } }
+    ]
   }
 }
 

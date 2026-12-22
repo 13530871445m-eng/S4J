@@ -1,6 +1,15 @@
-import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
-
 const FONT = { ascii: 'Arial', hAnsi: 'Arial', eastAsia: 'Microsoft YaHei' }
+
+let docxModulePromise = null
+function loadDocx() {
+  if (!docxModulePromise) {
+    docxModulePromise = import('docx').catch((error) => {
+      docxModulePromise = null
+      throw error
+    })
+  }
+  return docxModulePromise
+}
 
 function text(value, maxLength = 1600) {
   if (value === null || value === undefined) return ''
@@ -8,30 +17,10 @@ function text(value, maxLength = 1600) {
   return String(value).slice(0, maxLength)
 }
 
-function run(value, options = {}) {
-  return new TextRun({ text: text(value), font: FONT, size: 22, ...options })
-}
-
-function paragraph(value, options = {}) {
-  return new Paragraph({ children: [run(value, options)], spacing: { after: 100 } })
-}
-
-function heading(value, level = HeadingLevel.HEADING_1) {
-  return new Paragraph({
-    heading: level,
-    spacing: { before: 220, after: 120 },
-    children: [run(value, { bold: true, size: level === HeadingLevel.HEADING_1 ? 30 : 25, color: '0F4C5C' })]
-  })
-}
-
 function listValue(item) {
   if (Array.isArray(item)) return `${text(item[0])}${item[1] == null ? '' : `（${text(item[1])}）`}`
   if (item && typeof item === 'object') return text(item.label || item.value || item.name || item.accidentType || item.id)
   return text(item)
-}
-
-function limitationParagraphs(items = []) {
-  return items.map((item) => paragraph(`- ${text(item)}`))
 }
 
 function telemetrySourceText(sourceType) {
@@ -42,6 +31,16 @@ export async function createWorkbenchReportDocx(bundle) {
   if (!bundle?.accident || !bundle?.analysis || !bundle?.warning || !bundle?.trace || !bundle?.prediction || !bundle?.occurrenceRisk || !Array.isArray(bundle?.limitations)) {
     throw new Error('分析包不完整，无法生成报告。')
   }
+
+  const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await loadDocx()
+  const run = (value, options = {}) => new TextRun({ text: text(value), font: FONT, size: 22, ...options })
+  const paragraph = (value, options = {}) => new Paragraph({ children: [run(value, options)], spacing: { after: 100 } })
+  const heading = (value, level = HeadingLevel.HEADING_1) => new Paragraph({
+    heading: level,
+    spacing: { before: 220, after: 120 },
+    children: [run(value, { bold: true, size: level === HeadingLevel.HEADING_1 ? 30 : 25, color: '0F4C5C' })]
+  })
+  const limitationParagraphs = (items = []) => items.map((item) => paragraph(`- ${text(item)}`))
 
   const children = [
     new Paragraph({ alignment: 'center', spacing: { before: 300, after: 220 }, children: [run('S4J 事故安全分析报告', { bold: true, size: 40, color: '0F4C5C' })] }),
@@ -62,7 +61,7 @@ export async function createWorkbenchReportDocx(bundle) {
   if (bundle.historicalRisk) {
     const historical = bundle.historicalRisk
     children.push(heading('历史风险态势'))
-    children.push(paragraph(`历史事故样本：${text(historical.sampleCount)}；死亡人数：${text(historical.deaths)}；受伤人数：${text(historical.injuries)}；AcciMap 覆盖率：${text(historical.accimapCoverage?.completeRate)}%（${text(historical.accimapCoverage?.completeCount)} 条达到四层以上）`))
+    children.push(paragraph(`历史事故样本：${text(historical.sampleCount)}；死亡人数：${text(historical.deaths)}；受伤人数：${text(historical.injuries)}；AcciMap 覆盖率：${text(historical.accimapCoverage?.completeRate)}%（${text(historical.accimapCoverage?.completeCount)} 条按真实层级达到至少 4 层）`))
     children.push(heading('事故等级分布', HeadingLevel.HEADING_2))
     children.push(paragraph(`判定依据：${text(historical.meta?.accidentGradeStandard) || '国务院令第493号第三条'}；推测记录：${text(historical.accidentGradeInferenceCount) || '0'} 条`))
     for (const item of (historical.riskDistribution || []).slice(0, 4)) {

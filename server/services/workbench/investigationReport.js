@@ -1,12 +1,34 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
-import PDFDocument from 'pdfkit'
 
 const FONT = { ascii: 'Arial', hAnsi: 'Arial', eastAsia: 'Microsoft YaHei' }
 const REPORT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_PDF_FONT = path.resolve(REPORT_DIR, '../../assets/fonts/NotoSansSC-Regular.otf')
+
+let docxModulePromise = null
+let pdfkitModulePromise = null
+
+function loadDocx() {
+  if (!docxModulePromise) {
+    docxModulePromise = import('docx').catch((error) => {
+      docxModulePromise = null
+      throw error
+    })
+  }
+  return docxModulePromise
+}
+
+async function loadPdfDocument() {
+  if (!pdfkitModulePromise) {
+    pdfkitModulePromise = import('pdfkit').catch((error) => {
+      pdfkitModulePromise = null
+      throw error
+    })
+  }
+  const mod = await pdfkitModulePromise
+  return mod.default || mod
+}
 
 function text(value, maxLength = 1600) {
   if (value === null || value === undefined) return ''
@@ -16,22 +38,6 @@ function text(value, maxLength = 1600) {
 
 function display(value) {
   return text(value) || '未记录'
-}
-
-function run(value, options = {}) {
-  return new TextRun({ text: text(value) || '未记录', font: FONT, size: 22, ...options })
-}
-
-function paragraph(value) {
-  return new Paragraph({ children: [run(value)], spacing: { after: 100 } })
-}
-
-function heading(value) {
-  return new Paragraph({
-    heading: HeadingLevel.HEADING_1,
-    spacing: { before: 220, after: 120 },
-    children: [run(value, { bold: true, size: 28 })]
-  })
 }
 
 export function resolveInvestigationPdfFontPath(explicitPath = process.env.S4J_PDF_FONT_PATH) {
@@ -140,6 +146,14 @@ export function buildInvestigationReportModel({
 
 export async function createInvestigationReportDocx(input = {}) {
   const model = buildInvestigationReportModel(input)
+  const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await loadDocx()
+  const run = (value, options = {}) => new TextRun({ text: text(value) || '未记录', font: FONT, size: 22, ...options })
+  const paragraph = (value) => new Paragraph({ children: [run(value)], spacing: { after: 100 } })
+  const heading = (value) => new Paragraph({
+    heading: HeadingLevel.HEADING_1,
+    spacing: { before: 220, after: 120 },
+    children: [run(value, { bold: true, size: 28 })]
+  })
   const children = [
     new Paragraph({
       alignment: 'center',
@@ -173,6 +187,7 @@ export async function createInvestigationReportPdf(input = {}) {
     throw new Error(`调查报告 PDF 缺少中文字体：${fontPath}`)
   }
 
+  const PDFDocument = await loadPdfDocument()
   const doc = new PDFDocument({
     size: 'A4',
     margin: 56,

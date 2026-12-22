@@ -18,6 +18,8 @@ const excluded = new Set([
   '.superpowers',
   'python-cache',
   'gnn-runs',
+  'gold-case-review',
+  'source-backed-review',
   '提交包_20260629',
   '提交包_20260629_最终版'
 ])

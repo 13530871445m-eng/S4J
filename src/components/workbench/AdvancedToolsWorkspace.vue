@@ -1,8 +1,11 @@
 <script setup>
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useAccount } from '@/stores/account'
 
-const emit = defineEmits(['imported', 'open-accident'])
+const props = defineProps({
+  initialTool: { type: String, default: '' }
+})
+const emit = defineEmits(['imported', 'open-accident', 'queue-session'])
 const DataImportPanel = defineAsyncComponent(() => import('./DataImportPanel.vue'))
 const AiSettingsPanel = defineAsyncComponent(() => import('@/components/AiSettingsPanel.vue'))
 const GnnTrainingPanel = defineAsyncComponent(() => import('@/components/GnnTrainingPanel.vue'))
@@ -11,6 +14,8 @@ const ValidationReviewWorkspace = defineAsyncComponent(() => import('@/component
 const UserManagementPanel = defineAsyncComponent(() => import('./UserManagementPanel.vue'))
 const SpecialGasValidationReview = defineAsyncComponent(() => import('@/features/specialGas/pages/SpecialGasValidationReview.vue'))
 const AccidentCurationQueuePanel = defineAsyncComponent(() => import('./AccidentCurationQueuePanel.vue'))
+const GoldCaseReviewPanel = defineAsyncComponent(() => import('./GoldCaseReviewPanel.vue'))
+const SourceBackedReviewPanel = defineAsyncComponent(() => import('./SourceBackedReviewPanel.vue'))
 const RiskPointWorkbenchPanel = defineAsyncComponent(() => import('./RiskPointWorkbenchPanel.vue'))
 
 const account = useAccount()
@@ -21,7 +26,9 @@ const toolGroups = computed(() => [
     title: '数据与专家复核',
     items: [
       account.hasPermission('data.import') && { key: 'data', title: '数据导入', description: '按需加载 Excel 解析与兼容数据迁移。', status: '打开后加载' },
-      account.hasPermission('workbench.read') && { key: 'curation', title: '档案补全队列', description: '列出缺少 AcciMap 编码、间接原因或归入其他的事故。', status: '人工补全' },
+      account.hasPermission('workbench.read') && { key: 'curation', title: '档案补全队列', description: '按四层覆盖、间接原因和 GB 6441 其他筛选待补全事故，并可显式回写正式快照。', status: '人工补全' },
+      account.hasPermission('workbench.read') && { key: 'gold-cases', title: '金标案例复核', description: '对照原文查看来源链接、待复核草稿和空白字段，确认后才回写运行库。', status: '人工复核' },
+      account.hasPermission('workbench.read') && { key: 'source-backed', title: '原文补档复核', description: '对照官方摘要查看金标队列以外的补档草稿，确认后才回写运行库。', status: '原文复核' },
       account.hasPermission('data.import') && { key: 'risk-points', title: '风险点与 Bow-tie', description: '维护风险点、威胁和预防屏障。', status: '管控清单' },
       account.hasPermission('validation.annotate') && { key: 'validation-review', title: '验证复核', description: '对照事故原文和两轮盲标结果，保存不可修改的人工裁决。', status: '人工裁决' },
       account.hasPermission('validation.annotate') && { key: 'special-gas-validation', title: '特气专业复核', description: '复核特气双轮盲标结果，不显示未复核的算法答案。', status: '盲标对照' },
@@ -43,6 +50,8 @@ const tools = computed(() => toolGroups.value.flatMap((group) => group.items))
 const activeComponent = computed(() => ({
   data: DataImportPanel,
   curation: AccidentCurationQueuePanel,
+  'gold-cases': GoldCaseReviewPanel,
+  'source-backed': SourceBackedReviewPanel,
   'risk-points': RiskPointWorkbenchPanel,
   'validation-review': ValidationReviewWorkspace,
   'special-gas-validation': SpecialGasValidationReview,
@@ -55,6 +64,10 @@ const activeToolMetadata = computed(() => tools.value.find((item) => item.key ==
 
 function closeTool() { activeTool.value = '' }
 function imported(count) { emit('imported', count); closeTool() }
+
+watch(() => props.initialTool, (tool) => {
+  if (tool) activeTool.value = tool
+}, { immediate: true })
 </script>
 
 <template>
@@ -91,8 +104,10 @@ function imported(count) { emit('imported', count); closeTool() }
         v-else-if="activeComponent"
         :model-value="true"
         :can-delete="account.hasPermission('data.clear')"
+        :can-edit="account.hasPermission('data.edit')"
         @update:model-value="closeTool"
         @imported="imported"
+        @queue-session="(session) => emit('queue-session', session)"
         @open-accident="(id) => { emit('open-accident', id); closeTool() }"
       />
     </section>
@@ -100,18 +115,96 @@ function imported(count) { emit('imported', count); closeTool() }
 </template>
 
 <style scoped>
-.advanced-tools-workspace { min-height: 100%; padding: 28px; color: var(--s4j-text-primary); background: var(--s4j-bg); }
-header { max-width: 760px; } header span { color: var(--s4j-accent-hover); font-size:var(--s4j-text-base); } h2 { margin: 2px 0 6px; font-size: var(--s4j-text-lg); } header p,.system-boundary p { margin: 0; color: var(--s4j-text-secondary); font-size:var(--s4j-text-md); line-height: 1.65; }
-.tool-group { margin-top: 22px; }.tool-group h3 { margin: 0 0 10px; font-size: var(--s4j-text-md); }
-.tool-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 16px; }
-.tool-card { min-height: 138px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 100%; padding: 20px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); color: inherit; background: var(--s4j-surface); box-shadow: var(--s4j-shadow-card); cursor: pointer; text-align: left; }
-.tool-card small { color: var(--s4j-accent-soft); }
-.tool-grid button:hover,.tool-grid button:focus-visible { border-color: color-mix(in srgb, var(--s4j-accent) 55%, transparent); background: var(--s4j-accent-bg); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--s4j-accent) 12%, transparent); }
-.tool-grid strong { font-size:var(--s4j-text-lg); }.tool-grid span { color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); line-height: 1.55; }
-.tool-detail { margin: -28px; min-height: calc(100vh - 72px); }
-.tool-detail__bar { min-height: 62px; display: flex; align-items: center; gap: 16px; padding: 10px 24px; border-bottom: 1px solid var(--s4j-border); background: color-mix(in srgb, var(--s4j-surface) 72%, transparent); }
-.tool-detail__bar button { min-height: 40px; padding: 0 14px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: var(--s4j-surface-overlay-strong); color: inherit; font-size:var(--s4j-text-md); cursor: pointer; }
-.tool-detail__bar button:hover,.tool-detail__bar button:focus-visible { border-color: color-mix(in srgb, var(--s4j-accent) 55%, transparent); outline: none; background: var(--s4j-accent-bg); }
-.tool-detail__bar div { min-width: 0; display: grid; gap: 3px; }.tool-detail__bar strong { font-size:var(--s4j-text-md); }.tool-detail__bar span { overflow: hidden; color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); text-overflow: ellipsis; white-space: nowrap; }
-.system-boundary { margin: 24px; padding: 20px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface); }.system-boundary h2 { margin: 0 0 8px; font-size: var(--s4j-text-lg); }
+.advanced-tools-workspace { min-height: 100%; padding: 24px 26px 32px; color: var(--s4j-text-primary); background: transparent; }
+header { max-width: 760px; }
+header span { color: var(--s4j-accent); font-family: var(--s4j-font-mono); font-size: var(--s4j-text-xs); letter-spacing: 0.08em; }
+h2 { margin: 4px 0 6px; font-size: var(--s4j-text-2xl); font-weight: var(--s4j-font-weight-bold); letter-spacing: -0.015em; }
+header p, .system-boundary p { margin: 0; color: var(--s4j-text-secondary); font-size: var(--s4j-text-base); line-height: 1.65; }
+.tool-group { margin-top: 24px; }
+.tool-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--s4j-border);
+  font-size: var(--s4j-text-md);
+  font-weight: var(--s4j-font-weight-bold);
+  color: var(--s4j-text-primary);
+}
+.tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.tool-card {
+  position: relative;
+  min-height: 142px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 18px 20px;
+  border: 1px solid var(--s4j-border);
+  border-radius: var(--s4j-radius-panel);
+  color: inherit;
+  background: var(--s4j-surface-card);
+  box-shadow: var(--s4j-shadow-card), inset 0 1px 0 var(--s4j-highlight-line);
+  cursor: pointer;
+  text-align: left;
+  transition: transform var(--s4j-duration-fast) var(--s4j-ease-expo), border-color var(--s4j-duration-fast) var(--s4j-ease-expo), box-shadow var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo);
+}
+.tool-card small {
+  margin-top: auto;
+  padding: 3px 9px;
+  border: 1px solid var(--s4j-accent-border);
+  border-radius: 999px;
+  background: var(--s4j-accent-bg);
+  color: var(--s4j-accent-soft);
+  font-size: var(--s4j-text-xs);
+  font-weight: var(--s4j-font-weight-medium);
+}
+.tool-grid button:hover, .tool-grid button:focus-visible {
+  border-color: var(--s4j-accent-border);
+  background: linear-gradient(180deg, var(--s4j-accent-bg), transparent 55%), var(--s4j-surface-card);
+  outline: none;
+  transform: translateY(-2px);
+  box-shadow: var(--s4j-shadow-hover);
+}
+.tool-grid button:focus-visible { box-shadow: var(--s4j-focus-ring); }
+.tool-grid strong { font-size: var(--s4j-text-lg); font-weight: var(--s4j-font-weight-bold); }
+.tool-grid span { color: var(--s4j-text-secondary); font-size: var(--s4j-text-base); line-height: 1.55; }
+.tool-detail { margin: -24px -26px -32px; min-height: calc(100dvh - 72px); }
+.tool-detail__bar {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--s4j-border);
+  background: var(--s4j-surface-header);
+  backdrop-filter: blur(10px);
+}
+.tool-detail__bar button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--s4j-border);
+  border-radius: var(--s4j-radius-control);
+  background: var(--s4j-surface-card);
+  color: inherit;
+  font-size: var(--s4j-text-base);
+  font-weight: var(--s4j-font-weight-medium);
+  cursor: pointer;
+  transition: border-color var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo);
+}
+.tool-detail__bar button:hover, .tool-detail__bar button:focus-visible { border-color: var(--s4j-accent-border); outline: none; background: var(--s4j-accent-bg); }
+.tool-detail__bar div { min-width: 0; display: grid; gap: 2px; }
+.tool-detail__bar strong { font-size: var(--s4j-text-md); }
+.tool-detail__bar span { overflow: hidden; color: var(--s4j-text-secondary); font-size: var(--s4j-text-sm); text-overflow: ellipsis; white-space: nowrap; }
+.system-boundary {
+  margin: 24px;
+  padding: 20px;
+  border: 1px solid var(--s4j-border);
+  border-radius: var(--s4j-radius-panel);
+  background: var(--s4j-surface-card);
+  box-shadow: var(--s4j-shadow-card);
+}
+.system-boundary h2 { margin: 0 0 8px; font-size: var(--s4j-text-lg); }
 </style>

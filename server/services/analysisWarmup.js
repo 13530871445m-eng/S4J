@@ -49,7 +49,9 @@ export function createAnalysisWarmup({
     try {
       for (const accident of selected) {
         const key = baseCacheKey(accident.id, datasetSignature)
+        let computed = false
         if (!cache.get(key)?.result) {
+          computed = true
           const bundleStartedAt = Date.now()
           try {
             const bundle = await buildBaseBundle(accident, {
@@ -71,7 +73,8 @@ export function createAnalysisWarmup({
           }
         }
         ready += 1
-        await new Promise((resolve) => setImmediate(resolve))
+        // 仅在真正计算未命中缓存项时让出短暂时间片，避免与首屏 API 抢占事件循环
+        await new Promise((resolve) => (computed ? setTimeout(resolve, 16) : setImmediate(resolve)))
       }
     } finally {
       analysisWarmupRunning = false
@@ -86,10 +89,11 @@ export function createAnalysisWarmup({
 
   function scheduleAnalysisWarmup(reason = 'startup') {
     if (analysisWarmupTimer) clearTimeout(analysisWarmupTimer)
+    const delayMs = reason === 'startup' ? 3500 : 1200
     analysisWarmupTimer = setTimeout(() => {
       analysisWarmupTimer = null
       void warmPersistentAnalysisCache(reason)
-    }, 1200)
+    }, delayMs)
   }
 
   return {

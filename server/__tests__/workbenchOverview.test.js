@@ -64,6 +64,44 @@ describe('workbench overview routes', () => {
     expect(cache.set).toHaveBeenCalled()
   })
 
+  it('rebuilds a cached overview that still lacks unique-layer AcciMap coverage', async () => {
+    const { default: registerWorkbench } = await import(routeUrl.href)
+    const router = new Router()
+    const { ctx, responses } = createContext()
+    const cache = {
+      get: vi.fn(() => ({
+        result: {
+          datasetSignature: 'dataset:routes',
+          algorithmVersion: 'workbench-2.0.2',
+          groups: [],
+          historicalRisk: {
+            sampleCount: 120,
+            riskDistribution: [
+              { level: '一般事故', count: 30 },
+              { level: '较大事故', count: 30 },
+              { level: '重大事故', count: 30 },
+              { level: '特别重大事故', count: 30 }
+            ],
+            standardRiskDistribution: [{ level: '重大风险', count: 120 }],
+            accidentGradeInferenceCount: 0
+          }
+        }
+      })),
+      set: vi.fn()
+    }
+    registerWorkbench(router, { ...ctx, cache })
+
+    const overviewUrl = new URL('http://localhost/api/workbench/overview')
+    const overviewMatch = router.resolve('GET', overviewUrl.pathname)
+    await overviewMatch.handler({}, {}, overviewUrl, overviewMatch.params)
+
+    expect(responses.at(-1).payload.historicalRisk.accimapCoverage).toEqual(expect.objectContaining({
+      sampleCount: 120,
+      completeCount: 0
+    }))
+    expect(cache.set).toHaveBeenCalled()
+  })
+
   it('rebuilds historical risk when an older cached overview has no summary', async () => {
     const { default: registerWorkbench } = await import(routeUrl.href)
     const router = new Router()

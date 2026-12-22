@@ -39,17 +39,19 @@ npm run dev
 
 浏览器访问 `http://127.0.0.1:5173`。停止服务可执行 `Stop-S4J-Workspace.bat`，或使用 `scripts/stop-workspace.ps1`。离线一键启动使用 `Start-S4J-Workspace.bat`，会优先使用 `_runtime/node` 和 `.venv_runtime`，缺少 Python 高级依赖时保留可见的本地降级模式。
 
-首次启动使用新的 SQLite 文件初始化 schema。若本机存在 `server/workspace/accidents.json`，会用它给空库做种子；仓库里不包含这份事故快照。不要复制历史 `s4j.sqlite`、WAL/SHM 文件或验证缓存。管理员初始化：
+首次启动使用新的 SQLite 文件初始化 schema。若本机存在 `server/workspace/accidents.json`，会用它给空库做种子；仓库里不包含这份事故快照。已有事故记录的运行库在重启时不会被正式快照覆盖。删除或替换 `server/data/s4j.sqlite` 后，运行库里尚未导出的档案修订会丢失，空库会重新按正式快照播种。Excel 导入按事故 ID 覆盖运行库记录。不要复制历史 `s4j.sqlite`、WAL/SHM 文件或验证缓存。管理员初始化：
 
 ```powershell
 npm.cmd run auth:create-admin
 ```
 
-支持的运行环境变量：`S4J_DB_PATH`、`S4J_PYTHON_PATH`、`S4J_BACKEND_PORT`、`S4J_HOST`、`S4J_LOCAL_MODE`、`VITE_BACKEND_URL`、`OPENAI_API_KEY`、`OPENAI_MODEL`、`S4J_MASTER_KEY`、`S4J_TELEMETRY_TRANSPORT`、`S4J_TELEMETRY_ENDPOINT`。后端默认只绑定 `127.0.0.1`。`S4J_DB_PATH` 不能指向事故快照、`.env` 或 `public/data/`。现场遥测只有同时配置传输协议和端点后才会连接。复制 `.env.example` 后只在本机填写，不要把 `.env` 或密钥提交到仓库。写库验证请把 `S4J_DB_PATH` 指到独立测试库。
+支持的运行环境变量：`S4J_DB_PATH`、`S4J_PYTHON_PATH`、`S4J_BACKEND_PORT`、`S4J_HOST`、`S4J_LOCAL_MODE`、`S4J_WORKSPACE_SNAPSHOT_PATH`、`VITE_BACKEND_URL`、`OPENAI_API_KEY`、`OPENAI_MODEL`、`S4J_MASTER_KEY`、`S4J_TELEMETRY_TRANSPORT`、`S4J_TELEMETRY_ENDPOINT`。后端默认只绑定 `127.0.0.1`。`S4J_DB_PATH` 不能指向事故快照、`.env` 或 `public/data/`。现场遥测只有同时配置传输协议和端点后才会连接。复制 `.env.example` 后只在本机填写，不要把 `.env` 或密钥提交到仓库。写库验证请把 `S4J_DB_PATH` 指到独立测试库。
 
 ## 数据边界
 
-事故快照、标注案例、SQLite 和原始表格只留在本机，不进入版本库。本地正式数据源仍是 `server/workspace/accidents.json`；`npm.cmd run data:sync` 会把它同步到 `public/data/accidents.json`。两份文件需要保持相同的事故 ID。字段形状见 `server/workspace/accidents.example.json`，那是一条虚构示例。`server/data/workbenchModels.json` 和 `server/data/workbenchSources.json` 是方法与文献元数据，可以入库。
+事故快照、标注案例、SQLite 和原始表格只留在本机，不进入版本库。本地正式数据源仍是 `server/workspace/accidents.json`；`npm.cmd run data:sync` 会把它同步到 `public/data/accidents.json`。两份文件需要保持相同的事故 ID 和 payload。字段形状见 `server/workspace/accidents.example.json`，那是一条虚构示例。`server/data/workbenchModels.json` 和 `server/data/workbenchSources.json` 是方法与文献元数据，可以入库。
+
+运行库中的档案修订默认只写 SQLite。工作台驾驶舱按运行库统计 AcciMap 覆盖率，正式快照数字不会因为运行库回写自动变化。要把修订保留进正式快照，需显式执行 `npm.cmd run data:export-snapshot -- --confirm EXPORT_RUNTIME_SNAPSHOT`，或在补全队列中确认回写，然后再执行 `data:sync`。`public/data` 中带 `_backfillSource: heuristic-*` 的记录是非权威启发式回填，不能合并进正式快照或运行库。金标案例队列用 `npm.cmd run data:gold-queue` 生成。待复核草稿保存在本机 `server/workspace/gold-case-labels.json`，可在高级工具“金标案例复核”中对照原文确认后回写运行库。金标队列以外、已对照官方摘要的补档草稿保存在本机 `server/workspace/source-backed-drafts.json`，可在“原文补档复核”中确认后回写运行库。标注流程见 [docs/gold-case-labeling.md](docs/gold-case-labeling.md)。
 
 SQLite、WAL/SHM、日志、Python 模型缓存、GNN 历史和验证运行目录属于运行态，不直接合并进源码，也不进入发布包。本地 `release/` 仍可由你自己的事故快照生成，该目录同样不进入版本库。
 

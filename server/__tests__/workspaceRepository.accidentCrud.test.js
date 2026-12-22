@@ -56,4 +56,13 @@ describe('workspace accident CRUD', () => {
     expect(repository.deleteAccident(28)).toBe(false)
     db.close()
   })
+
+  it('refuses to import heuristic public-snapshot backfill into the runtime database', () => {
+    const { db, repository } = createHarness()
+    expect(() => repository.saveAccidents([
+      { id: 1, 事故名称: '回填记录', _backfillSource: 'heuristic-20260729' }
+    ])).toThrow(/启发式回填/)
+    expect(repository.getAllAccidents()).toEqual([])
+    db.close()
+  })
 })

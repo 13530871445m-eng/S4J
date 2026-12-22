@@ -40,6 +40,10 @@ import { createAiResponses } from './services/ai/responses.js'
 import { createAnalysisWarmup } from './services/analysisWarmup.js'
 import { composeAgentFoundation } from './services/agent/composeFoundation.js'
 import { seedBundledWorkspaceAccidentsIfNeeded } from './workspaceBootstrap.js'
+import {
+  buildSnapshotStatus,
+  exportRuntimeAccidentsToSnapshot
+} from './services/workbench/accidentSnapshotExport.js'
 import { buildApiRouter } from './routes/index.js'
 import { createScenarioLru } from './routes/scenarioAnalysis.js'
 import { SCENARIO_ANALYSIS_CONFIG } from '../shared/config/scenarioAnalysisConfig.js'
@@ -66,7 +70,9 @@ import { createSpecialGasValidationRunner } from './domains/specialGas/validatio
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const DATA_DIR = path.join(__dirname, 'data')
-const WORKSPACE_ACCIDENTS_PATH = path.join(__dirname, 'workspace', 'accidents.json')
+const WORKSPACE_ACCIDENTS_PATH = process.env.S4J_WORKSPACE_SNAPSHOT_PATH
+  ? path.resolve(process.env.S4J_WORKSPACE_SNAPSHOT_PATH)
+  : path.join(__dirname, 'workspace', 'accidents.json')
 const GNN_RUNS_DIR = path.join(DATA_DIR, 'gnn-runs')
 const AGENT_ARTIFACT_DIR = path.join(DATA_DIR, 'agent-artifacts')
 const PYTHON_CACHE_DIR = path.join(DATA_DIR, 'python-cache')
@@ -637,6 +643,16 @@ const apiRouter = buildApiRouter({
   readJsonBody,
   scheduleAnalysisWarmup,
   saveAccidents,
+  getAccidentSnapshotStatus: () => buildSnapshotStatus({
+    accidents: getAllAccidents(),
+    snapshotPath: WORKSPACE_ACCIDENTS_PATH
+  }),
+  exportAccidentSnapshot: ({ confirm } = {}) => exportRuntimeAccidentsToSnapshot({
+    accidents: getAllAccidents(),
+    targetPath: WORKSPACE_ACCIDENTS_PATH,
+    sourceName: 'runtime-export',
+    confirm
+  }),
   clearWorkspaceData,
   saveRiskPoint,
   deleteRiskPoint,

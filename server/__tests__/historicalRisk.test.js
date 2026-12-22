@@ -118,6 +118,31 @@ describe('historical risk summary', () => {
     )
     expect(summary.accimapCoverage.sampleCount).toBe(2)
     expect(summary.accimapCoverage.completeCount).toBe(0)
+    expect(summary.topAccidents[0].accimapLayerCount).toBe(2)
     expect(summary.meta.standardRiskMethod).toBe('GB 6441-2025 + 国务院令第493号')
+  })
+
+  it('does not treat four cause codes on one layer as four-layer coverage', () => {
+    const summary = buildHistoricalRiskSummary([
+      {
+        id: 9,
+        年: 2024,
+        事故类型: '泄漏',
+        事故名称: '同层多编码',
+        accimapCauses: [27, 28, 29, 30]
+      },
+      {
+        id: 10,
+        年: 2024,
+        事故类型: '火灾',
+        事故名称: '四层覆盖',
+        accimapCauses: [1, 7, 11, 18]
+      }
+    ])
+
+    expect(summary.accimapCoverage.completeCount).toBe(1)
+    expect(summary.accimapCoverage.completeRate).toBe(50)
+    expect(summary.topAccidents.find((item) => item.id === '9').accimapLayerCount).toBe(1)
+    expect(summary.topAccidents.find((item) => item.id === '10').accimapLayerCount).toBe(4)
   })
 })

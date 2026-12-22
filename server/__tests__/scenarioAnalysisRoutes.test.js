@@ -198,7 +198,9 @@ describe('scenario analysis routes', () => {
     const scenario = buildScenarioRouter(createDependencies())
 
     expect(legacy).toBeInstanceOf(Router)
-    expect(legacy.routes).toHaveLength(49)
+    expect(legacy.routes).toHaveLength(57)
+    expect(legacy.routes.some((route) => route.pattern === '/api/gold-cases')).toBe(true)
+    expect(legacy.routes.some((route) => route.pattern === '/api/source-backed-drafts')).toBe(true)
     expect(legacy.routes.some((route) => route.pattern === '/api/gnn/inference/status')).toBe(true)
     expect(legacy.routes.some((route) => route.pattern === '/api/gnn/infer')).toBe(true)
     expect(legacy.routes.some((route) => route.pattern.startsWith('/api/scenario/'))).toBe(false)

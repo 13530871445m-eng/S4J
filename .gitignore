@@ -69,8 +69,14 @@ server/data/gnn-runs/
 public/data/*
 !public/data/
 !public/data/.gitkeep
+!public/data/README.md
 server/workspace/accidents.json
 server/workspace/accidents.json.bak*
+server/workspace/gold-case-queue.json
+server/workspace/gold-case-labels.json
+server/workspace/gold-case-review/
+server/workspace/source-backed-drafts.json
+server/workspace/source-backed-review/
 
 # ---------- Databases / journals / caches ----------
 **/*.sqlite

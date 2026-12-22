@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { assertNoHeuristicBackfill } from '../shared/services/heuristicBackfill.js'
 
 function normalizeWorkspaceItems(payload) {
   if (Array.isArray(payload)) {
@@ -58,6 +59,8 @@ export function seedBundledWorkspaceAccidentsIfNeeded({ db, workspacePath }) {
       sourceName: null
     }
   }
+
+  assertNoHeuristicBackfill(snapshot.items, '正式事故快照')
 
   db.exec('BEGIN')
   try {

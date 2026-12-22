@@ -1,12 +1,22 @@
-import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
-
 const FONT = { ascii: 'Arial', hAnsi: 'Arial', eastAsia: 'Microsoft YaHei' }
 const safe = (value) => value == null ? '' : typeof value === 'object' ? JSON.stringify(value).slice(0, 1600) : String(value).replace(/[A-Z]:\\/g, '[path omitted]')
-const paragraph = (value) => new Paragraph({ children: [new TextRun({ text: safe(value), font: FONT, size: 22 })], spacing: { after: 100 } })
-const heading = (value) => new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun({ text: value, bold: true, font: FONT, size: 30, color: '0F4C5C' })] })
+
+let docxModulePromise = null
+function loadDocx() {
+  if (!docxModulePromise) {
+    docxModulePromise = import('docx').catch((error) => {
+      docxModulePromise = null
+      throw error
+    })
+  }
+  return docxModulePromise
+}
 
 export async function createSpecialGasReportDocx({ run, scenario, evidence = [], models = [], sources = [] } = {}) {
   if (!run || !['complete', 'partial'].includes(run.status)) throw new Error('只有 complete 或 partial 运行可以导出报告。')
+  const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await loadDocx()
+  const paragraph = (value) => new Paragraph({ children: [new TextRun({ text: safe(value), font: FONT, size: 22 })], spacing: { after: 100 } })
+  const heading = (value) => new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun({ text: value, bold: true, font: FONT, size: 30, color: '0F4C5C' })] })
   const result = run.result || {}
   const telemetry = scenario?.input?.telemetry || result.telemetry || {}
   const sections = [

@@ -34,13 +34,60 @@ export async function deleteAccident(id) {
   })
 }
 
-export async function fetchCurationQueue() {
-  return request('/accidents/curation-queue')
+export async function fetchGoldCases() {
+  return request('/gold-cases')
+}
+
+export async function fetchGoldCase(id) {
+  return request(`/gold-cases/${encodeURIComponent(id)}`)
+}
+
+export async function applyGoldCaseLabels(id, payload) {
+  return request(`/gold-cases/${encodeURIComponent(id)}/apply`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  })
+}
+
+export async function fetchSourceBackedDrafts() {
+  return request('/source-backed-drafts')
+}
+
+export async function applySourceBackedLabels(id, payload) {
+  return request(`/source-backed-drafts/${encodeURIComponent(id)}/apply`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  })
+}
+
+export async function fetchCurationQueue(query = {}) {
+  const params = new URLSearchParams()
+  if (query.reason) params.set('reason', query.reason)
+  const suffix = params.toString() ? `?${params.toString()}` : ''
+  return request(`/accidents/curation-queue${suffix}`)
+}
+
+export async function fetchAccidentSnapshotStatus() {
+  return request('/accidents/snapshot-status')
+}
+
+export async function exportAccidentSnapshot(confirm) {
+  return request('/accidents/export-snapshot', {
+    method: 'POST',
+    body: JSON.stringify({ confirm })
+  })
 }
 
 export async function saveAccidentMeasure(id, payload) {
   return request(`/accidents/${encodeURIComponent(id)}/measures`, {
     method: 'POST',
+    body: JSON.stringify(payload)
+  })
+}
+
+export async function updateAccidentMeasure(id, measureId, payload) {
+  return request(`/accidents/${encodeURIComponent(id)}/measures/${encodeURIComponent(measureId)}`, {
+    method: 'PUT',
     body: JSON.stringify(payload)
   })
 }

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { listHeuristicBackfillRecords } from '../shared/services/heuristicBackfill.js'
 import {
   copyFileSync,
   cpSync,
@@ -49,6 +50,40 @@ export function extractAccidentItems(payload) {
   return []
 }
 
+function stableStringify(value) {
+  if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(',')}]`
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+  }
+  return JSON.stringify(value)
+}
+
+export function hashAccidentPayloads(items = []) {
+  const canonical = [...items]
+    .sort((left, right) => String(left?.id ?? '').localeCompare(String(right?.id ?? ''), 'zh-CN', { numeric: true }))
+    .map((item) => stableStringify(item))
+    .join('\n')
+  return createHash('sha256').update(canonical).digest('hex')
+}
+
+export function compareAccidentSnapshotPayloads(workspaceItems, publicItems) {
+  const workspaceBackfill = listHeuristicBackfillRecords(workspaceItems)
+  if (workspaceBackfill.length > 0) {
+    throw new Error(`Official workspace snapshot contains ${workspaceBackfill.length} heuristic backfill records`)
+  }
+
+  const publicBackfill = listHeuristicBackfillRecords(publicItems)
+  const workspaceHash = hashAccidentPayloads(workspaceItems)
+  const publicHash = hashAccidentPayloads(publicItems)
+  if (workspaceHash !== publicHash) {
+    const backfillNote = publicBackfill.length > 0
+      ? `; public/data contains ${publicBackfill.length} non-authoritative heuristic backfill records`
+      : ''
+    throw new Error(`Accident payloads differ between workspace and public snapshots${backfillNote}`)
+  }
+  return { payloadHash: workspaceHash, publicHeuristicBackfillCount: publicBackfill.length }
+}
+
 function normalizeIdSet(items, sourceName) {
   const ids = items.map((item) => String(item?.id ?? '').trim())
   const invalid = ids.filter((id) => !id || !/^\d+$/.test(id))
@@ -84,6 +119,8 @@ export function validateAccidentData(rootDir = projectRoot) {
     throw new Error('Accident ID sets differ between workspace and public snapshots')
   }
 
+  const payload = compareAccidentSnapshotPayloads(workspaceItems, publicItems)
+
   const requiredFields = ['id', '事故名称', '事故类型', '事故等级', 'accimapCauses']
   const incomplete = []
   for (const [index, item] of workspaceItems.entries()) {
@@ -103,6 +140,7 @@ export function validateAccidentData(rootDir = projectRoot) {
     count: workspaceItems.length,
     ids: workspaceIds,
     idHash: createHash('sha256').update(workspaceIds.join('\n')).digest('hex'),
+    payloadHash: payload.payloadHash,
     files: ACCIDENT_DATA_FILES.map((relativePath) => {
       const filePath = path.join(rootDir, relativePath)
       const buffer = readFileSync(filePath)

@@ -1,6 +1,15 @@
-import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
-
 import { ScenarioInputError } from './evidence.js'
+
+let docxModulePromise = null
+function loadDocx() {
+  if (!docxModulePromise) {
+    docxModulePromise = import('docx').catch((error) => {
+      docxModulePromise = null
+      throw error
+    })
+  }
+  return docxModulePromise
+}
 
 const MAX_STRING_LENGTH = 500
 const MAX_CANDIDATE_CHAINS = 3
@@ -90,29 +99,24 @@ export function validateScenarioReportModel(model) {
   }
 }
 
-function run(value, options = {}) {
-  return new TextRun({ text: text(value), font: REPORT_FONT, size: 22, ...options })
-}
-
-function paragraph(value, options = {}) {
-  return new Paragraph({ children: [run(value, options)], spacing: { after: 100 } })
-}
-
-function heading(value, level = HeadingLevel.HEADING_1) {
-  return new Paragraph({
-    heading: level,
-    spacing: { before: 220, after: 120 },
-    children: [run(value, { bold: true, size: level === HeadingLevel.HEADING_1 ? 30 : 25, color: '1A3A5C' })]
-  })
-}
-
 function observedTypes(result) {
   const input = plainObject(result?.normalizedInput)
   const meta = plainObject(result?.meta)
   return textList(input.observedAccidentTypes || meta.observedAccidentTypes)
 }
 
-function appendInput(children, trace, warning) {
+function createDocxBuilders({ HeadingLevel, Paragraph, TextRun }) {
+  const run = (value, options = {}) => new TextRun({ text: text(value), font: REPORT_FONT, size: 22, ...options })
+  const paragraph = (value, options = {}) => new Paragraph({ children: [run(value, options)], spacing: { after: 100 } })
+  const heading = (value, level = HeadingLevel.HEADING_1) => new Paragraph({
+    heading: level,
+    spacing: { before: 220, after: 120 },
+    children: [run(value, { bold: true, size: level === HeadingLevel.HEADING_1 ? 30 : 25, color: '1A3A5C' })]
+  })
+  return { run, paragraph, heading }
+}
+
+function appendInput(children, trace, warning, { paragraph }) {
   const types = [...new Set([...observedTypes(trace), ...observedTypes(warning)])]
   if (types.length === 0) {
     children.push(paragraph(EMPTY_RESULT_TEXT))
@@ -121,7 +125,7 @@ function appendInput(children, trace, warning) {
   children.push(paragraph(`观测事故类型：${types.join('、')}`))
 }
 
-function appendQuestionAndAnswer(children, trace) {
+function appendQuestionAndAnswer(children, trace, { paragraph }) {
   const question = plainObject(trace?.question)
   const answers = Array.isArray(trace?.normalizedInput?.answers) ? trace.normalizedInput.answers : []
   if (!question.text && !question.label && !question.question && answers.length === 0) {
@@ -135,7 +139,7 @@ function appendQuestionAndAnswer(children, trace) {
   }
 }
 
-function appendChains(children, trace, warning) {
+function appendChains(children, trace, warning, { paragraph }) {
   const chains = [...(trace?.candidateChains || []), ...(warning?.candidateChains || [])].slice(0, MAX_CANDIDATE_CHAINS)
   const warningStatus = text(warning?.status)
   if (warningStatus) children.push(paragraph(`预警状态：${warningStatus}`))
@@ -156,7 +160,7 @@ function appendChains(children, trace, warning) {
   }
 }
 
-function appendEvidence(children, trace, warning) {
+function appendEvidence(children, trace, warning, { paragraph }) {
   const chains = [...(trace?.candidateChains || []), ...(warning?.candidateChains || [])].slice(0, MAX_CANDIDATE_CHAINS)
   const evidence = chains.flatMap((chain) => chain.layers.flatMap((layer) => layer.nodes))
   if (evidence.length === 0) {
@@ -168,7 +172,7 @@ function appendEvidence(children, trace, warning) {
   }
 }
 
-function appendBarrier(children, barrier) {
+function appendBarrier(children, barrier, { paragraph }) {
   if (!barrier) {
     children.push(paragraph(EMPTY_RESULT_TEXT))
     return
@@ -180,21 +184,25 @@ function appendBarrier(children, barrier) {
 
 export async function createScenarioReportDocx(model) {
   const snapshot = validateScenarioReportModel(model)
+  const docx = await loadDocx()
+  const { Document, Packer, Paragraph } = docx
+  const builders = createDocxBuilders(docx)
+  const { run, paragraph, heading } = builders
   const children = [
     new Paragraph({ alignment: 'center', spacing: { before: 360, after: 220 }, children: [run('安全场景分析报告', { bold: true, size: 40, color: '1A3A5C' })] }),
     ...(snapshot.generatedAt ? [paragraph(`生成时间：${snapshot.generatedAt}`)] : []),
     heading('分析输入'),
   ]
 
-  appendInput(children, snapshot.trace, snapshot.warning)
+  appendInput(children, snapshot.trace, snapshot.warning, builders)
   children.push(heading('问题与回答'))
-  appendQuestionAndAnswer(children, snapshot.trace)
+  appendQuestionAndAnswer(children, snapshot.trace, builders)
   children.push(heading('候选事故链'))
-  appendChains(children, snapshot.trace, snapshot.warning)
+  appendChains(children, snapshot.trace, snapshot.warning, builders)
   children.push(heading('案例证据与可追溯依据'))
-  appendEvidence(children, snapshot.trace, snapshot.warning)
+  appendEvidence(children, snapshot.trace, snapshot.warning, builders)
   children.push(heading('安全屏障评估'))
-  appendBarrier(children, snapshot.barrier)
+  appendBarrier(children, snapshot.barrier, builders)
 
   const document = new Document({
     styles: {

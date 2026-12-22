@@ -576,8 +576,8 @@ if missing:
 
 | 算法 | 比喻 | 解决什么问题 | 核心文件 | 当前接入状态 |
 |------|------|-------------|---------|-------------|
-| **ARIMA** | 股市 K 线预言家 | 根据历史事故频率预测未来趋势 | `server/trend_service.py` | 后端接口可用，前端未接入界面 |
-| **Holt-Winters** | 老厂长的经验直觉 | 捕捉事故数的趋势惯性 | `server/trend_service.py` | 同上 |
+| **ARIMA** | 股市 K 线预言家 | 根据历史事故频率预测未来趋势 | `server/trend_service.py` | 已接到风险驾驶舱“外推未来 3 年事故起数”。结果是历史计数外推，不是发生概率 |
+| **Holt-Winters** | 老厂长的经验直觉 | 捕捉事故数的趋势惯性 | `server/trend_service.py` | 同上，由 `/api/trend/forecast` 选择可用方法后在驾驶舱展示 |
 | **GNN** | 朋友圈影响力分析 | 找出事故原因网络里的枢纽节点 | `server/gnn_train_bridge.py` / `server/gnn_infer_bridge.py` | 高级工具 → GNN 管理。没有本机模型和源码时，`/api/gnn/similar` 仍是原因重叠检索 |
 | **PSO** | 蜜蜂找最甜的花 | 自动搜索 GNN 的最优超参数 | `train/pso.py`（外部源码目录） | 随 GNN 训练一起调用 |
 

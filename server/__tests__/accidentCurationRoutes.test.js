@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { initializeAccidentCurationSchema } from '../services/workbench/accidentCurationSchema.js'
 import { createAccidentCurationRepository } from '../services/workbench/accidentCurationRepository.js'
 import { createInvestigationReport, createInvestigationReportDocx, createInvestigationReportPdf } from '../services/workbench/investigationReport.js'
+import { SNAPSHOT_EXPORT_CONFIRM } from '../services/workbench/accidentSnapshotExport.js'
 
 function createHarness() {
   const accidents = new Map([
@@ -32,6 +33,13 @@ function createHarness() {
     },
     deleteAccident: (id) => accidents.delete(String(id)),
     saveAccidents: () => ({ changed: true }),
+    getAccidentSnapshotStatus: () => ({ runtimeCount: 1, snapshotCount: 1, payloadMatch: true }),
+    exportAccidentSnapshot: ({ confirm } = {}) => {
+      if (confirm !== SNAPSHOT_EXPORT_CONFIRM) {
+        throw new Error(`回写正式快照需要显式确认 ${SNAPSHOT_EXPORT_CONFIRM}。普通档案修订不会自动改写 accidents.json。`)
+      }
+      return { ok: true, count: 1, nextStep: '请执行 data:sync' }
+    },
     accidentCuration,
     createInvestigationReport,
     createInvestigationReportDocx,
@@ -55,6 +63,59 @@ describe('accident curation routes', () => {
     expect(responses.at(-1).statusCode).toBe(200)
     expect(responses.at(-1).payload.total).toBe(1)
     expect(responses.at(-1).payload.items[0].id).toBe('28')
+    expect(responses.at(-1).payload.progress.missingLayerCount).toBe(1)
+    db.close()
+  })
+
+  it('filters the curation queue by missing four-layer coverage', async () => {
+    const { router, responses, db } = createHarness()
+    await invoke(router, 'GET', '/api/accidents/curation-queue?reason=missing-layers')
+    expect(responses.at(-1).statusCode).toBe(200)
+    expect(responses.at(-1).payload.filter).toBe('missing-layers')
+    expect(responses.at(-1).payload.items[0].reasonKeys).toContain('missing-layers')
+    db.close()
+  })
+
+  it('refuses heuristic backfill imports and snapshot export without the confirm token', async () => {
+    const { router, responses, audits, db } = createHarness()
+    await invoke(router, 'POST', '/api/accidents/import', {
+      items: [{ id: 9, 事故名称: '回填记录', _backfillSource: 'heuristic-20260729' }]
+    })
+    expect(responses.at(-1).statusCode).toBe(400)
+    expect(responses.at(-1).payload.message).toMatch(/启发式回填/)
+
+    await invoke(router, 'POST', '/api/accidents/export-snapshot', { confirm: 'nope' })
+    expect(responses.at(-1).statusCode).toBe(400)
+    expect(audits.some((entry) => entry.action === 'accident.snapshot.export' && entry.outcome === 'failure')).toBe(true)
+
+    await invoke(router, 'POST', '/api/accidents/export-snapshot', { confirm: SNAPSHOT_EXPORT_CONFIRM })
+    expect(responses.at(-1).statusCode).toBe(200)
+    expect(audits.some((entry) => entry.action === 'accident.snapshot.export' && entry.outcome === 'success')).toBe(true)
+    db.close()
+  })
+
+  it('updates a measure through PUT and refuses to close it without a verify method', async () => {
+    const { router, responses, accidentCuration, db } = createHarness()
+    const created = accidentCuration.saveMeasure('28', {
+      measureType: '工程技术',
+      content: '更换安全阀',
+      status: '待办'
+    })
+    await invoke(router, 'PUT', `/api/accidents/28/measures/${created.id}`, {
+      measureType: '工程技术',
+      content: '更换安全阀',
+      status: '已闭环'
+    })
+    expect(responses.at(-1).statusCode).toBe(400)
+
+    await invoke(router, 'PUT', `/api/accidents/28/measures/${created.id}`, {
+      measureType: '工程技术',
+      content: '更换安全阀',
+      status: '已闭环',
+      verifyMethod: '现场复查'
+    })
+    expect(responses.at(-1).statusCode).toBe(200)
+    expect(responses.at(-1).payload.item.status).toBe('已闭环')
     db.close()
   })
 

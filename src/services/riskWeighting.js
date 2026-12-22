@@ -3,8 +3,8 @@ const EPSILON = 1e-12
 export const RISK_DIMENSIONS = [
   {
     key: 'probability',
-    label: '发生概率',
-    basis: '历史频率、BN 后验或融合概率，反映事故发生可能性。'
+    label: '历史可能性',
+    basis: 'BN 样本内后验或历史风险画像，用于排序，不是设备事故发生概率。'
   },
   {
     key: 'severity',
@@ -112,7 +112,7 @@ export function calculateAhpWeights(matrix = DEFAULT_AHP_MATRIX) {
       ci: round(Math.max(0, ci)),
       cr: round(Math.max(0, cr))
     },
-    basis: 'AHP 专家判断矩阵：概率与严重度最高，证据置信度、因果链完整度和重大危险源分级次之，趋势变化作为修正因子。'
+    basis: 'AHP 专家判断矩阵：历史可能性与严重度最高，证据置信度、因果链完整度和重大危险源分级次之，趋势变化作为修正因子。'
   }
 }
 

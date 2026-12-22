@@ -1,6 +1,8 @@
 import { Router } from './router.js'
 import { sendJson, sendNoContent } from '../httpUtils.js'
 import registerAccidents from './accidents.js'
+import registerGoldCases from './goldCases.js'
+import registerSourceBacked from './sourceBacked.js'
 import registerRiskPoints from './riskPoints.js'
 import registerBn from './bn.js'
 import registerGnn from './gnn.js'
@@ -26,6 +28,8 @@ export function buildRouter(ctx) {
 
   registerMeta(router, ctx)
   registerAccidents(router, ctx)
+  registerGoldCases(router, ctx)
+  registerSourceBacked(router, ctx)
   registerRiskPoints(router, ctx)
   registerBn(router, ctx)
   registerGnn(router, ctx)
@@ -47,6 +51,8 @@ export function buildApiRouter(ctx) {
   registerScenarioAnalysis(router, ctx)
   registerMeta(router, ctx)
   registerAccidents(router, ctx)
+  registerGoldCases(router, ctx)
+  registerSourceBacked(router, ctx)
   registerRiskPoints(router, ctx)
   registerBn(router, ctx)
   registerGnn(router, ctx)

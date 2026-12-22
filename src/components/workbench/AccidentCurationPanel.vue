@@ -1,15 +1,19 @@
 <script setup>
 import { computed, reactive, ref, toRef, watch } from 'vue'
 import { SECONDARY_CAUSES } from '@shared/config/accimapLevels.js'
+import { ACCIDENT_EDITABLE_FIELDS } from '@shared/config/accidentEditableFields.js'
+import { countAccimapLayers } from '@shared/services/accimapCoverage.js'
 import { useDialogA11y } from '@/composables/useDialogA11y.js'
 import { notifyError, notifySuccess } from '@/services/notify.js'
 import {
   downloadInvestigationReport,
   fetchAccidentDetail,
+  fetchGoldCase,
   saveAccidentFiveWhy,
   saveAccidentMeasure,
   saveAccidentSession,
-  updateAccident
+  updateAccident,
+  updateAccidentMeasure
 } from '@/services/backendApi.js'
 import S4jFormField from '@/components/ui/S4jFormField.vue'
 import S4jButton from '@/components/ui/S4jButton.vue'
@@ -18,9 +22,11 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   accidentId: { type: [String, Number], default: '' },
   canEdit: { type: Boolean, default: false },
-  canExport: { type: Boolean, default: false }
+  canExport: { type: Boolean, default: false },
+  queueIds: { type: Array, default: () => [] },
+  queueIndex: { type: Number, default: -1 }
 })
-const emit = defineEmits(['close', 'saved'])
+const emit = defineEmits(['close', 'saved', 'queue-prev', 'queue-next'])
 const panelRef = ref(null)
 
 useDialogA11y({
@@ -30,20 +36,33 @@ useDialogA11y({
   initialFocusSelector: '[aria-label="关闭档案补全"]'
 })
 
+const TEXT_FIELDS = ACCIDENT_EDITABLE_FIELDS.filter((field) => field !== 'accimapCauses')
+const FIELD_GROUPS = [
+  { title: '基本信息', fields: ['事故名称', '事故类型', '事故等级', '时间', '年', '月', '日', '涉事单位', '省份', '行业', '是否为危险化学品', '死亡人数', '受伤人数', '经济损失', '网址'] },
+  { title: '场所与工艺', fields: ['所在车间', '所在班组', '工艺设备', '化工工艺', '工艺操作', '单元操作', '运营阶段', '作业活动分类', '风险点编码', '风险点类型'] },
+  { title: '原因', fields: ['直接原因', '间接原因'] },
+  { title: 'LEC', fields: ['事故发生可能性L', '暴露频率E', '后果严重性C'] },
+  { title: '措施文本', fields: ['工程技术措施', '管理措施', '培训教育措施', '个体防护措施', '应急处置措施'] },
+  { title: '责任人', fields: ['车间级责任人', '班组级责任人'] }
+]
+const TEXTAREA_FIELDS = new Set(['直接原因', '间接原因', '工程技术措施', '管理措施', '培训教育措施', '个体防护措施', '应急处置措施'])
+
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const detail = ref(null)
-const form = reactive({
-  事故名称: '',
-  事故类型: '',
-  直接原因: '',
-  间接原因: '',
-  工艺设备: '',
-  化工工艺: '',
-  工程技术措施: '',
-  管理措施: '',
-  accimapCauses: []
+const goldCaseDraft = ref(null)
+const form = reactive(Object.fromEntries([
+  ...TEXT_FIELDS.map((field) => [field, '']),
+  ['accimapCauses', []]
+]))
+const sourceHref = computed(() => {
+  const url = String(form.网址 || '').trim()
+  return /^https?:\/\//i.test(url) ? url : ''
+})
+const goldSourceHref = computed(() => {
+  const url = String(goldCaseDraft.value?.sourceUsed || '').trim()
+  return /^https?:\/\//i.test(url) ? url : ''
 })
 const measureForm = reactive({
   measureType: '工程技术',
@@ -52,6 +71,7 @@ const measureForm = reactive({
   verifyMethod: '',
   status: '待办'
 })
+const measureDrafts = reactive({})
 const fiveWhy = ref([
   { question: '为什么发生？', answer: '' },
   { question: '为什么会出现该原因？', answer: '' },
@@ -63,17 +83,30 @@ const sessionForm = reactive({ method: 'AcciMap', hypothesis: '', conclusion: ''
 
 const measures = computed(() => detail.value?.measures || [])
 const sessions = computed(() => detail.value?.sessions || [])
+const layerCount = computed(() => countAccimapLayers({ accimapCauses: form.accimapCauses }))
+const queuePositionLabel = computed(() => {
+  if (!props.queueIds.length || props.queueIndex < 0) return ''
+  return `补全队列 ${props.queueIndex + 1} / ${props.queueIds.length}`
+})
+const canQueuePrev = computed(() => props.queueIndex > 0)
+const canQueueNext = computed(() => props.queueIndex >= 0 && props.queueIndex < props.queueIds.length - 1)
 
 function fillForm(item = {}) {
-  form.事故名称 = item['事故名称'] || ''
-  form.事故类型 = item['事故类型'] || ''
-  form.直接原因 = item['直接原因'] || ''
-  form.间接原因 = item['间接原因'] || ''
-  form.工艺设备 = item['工艺设备'] || ''
-  form.化工工艺 = item['化工工艺'] || ''
-  form.工程技术措施 = item['工程技术措施'] || ''
-  form.管理措施 = item['管理措施'] || ''
+  for (const field of TEXT_FIELDS) {
+    form[field] = item[field] ?? ''
+  }
   form.accimapCauses = Array.isArray(item.accimapCauses) ? [...item.accimapCauses] : []
+}
+
+function fillMeasureDrafts(items = []) {
+  for (const key of Object.keys(measureDrafts)) delete measureDrafts[key]
+  for (const item of items) {
+    measureDrafts[item.id] = {
+      status: item.status || '待办',
+      verifyMethod: item.verifyMethod || '',
+      responsible: item.responsible || ''
+    }
+  }
 }
 
 async function load() {
@@ -83,6 +116,14 @@ async function load() {
   try {
     detail.value = await fetchAccidentDetail(props.accidentId)
     fillForm(detail.value.item || {})
+    goldCaseDraft.value = null
+    try {
+      const goldCase = await fetchGoldCase(props.accidentId)
+      goldCaseDraft.value = goldCase?.item || null
+    } catch {
+      goldCaseDraft.value = null
+    }
+    fillMeasureDrafts(detail.value.measures || [])
     const steps = detail.value.fiveWhy?.steps || []
     fiveWhy.value = fiveWhy.value.map((step, index) => ({
       question: steps[index]?.question || step.question,
@@ -109,7 +150,7 @@ async function saveArchive() {
   try {
     await updateAccident(props.accidentId, { ...form })
     await saveAccidentFiveWhy(props.accidentId, fiveWhy.value)
-    notifySuccess('事故档案已保存')
+    notifySuccess('事故档案已保存。运行库已更新；正式快照需另行执行回写。')
     emit('saved')
     await load()
   } catch (cause) {
@@ -128,6 +169,29 @@ async function addMeasure() {
     await load()
   } catch (cause) {
     notifyError(cause?.message || '整改措施保存失败')
+  }
+}
+
+async function updateMeasure(item) {
+  if (!props.canEdit) return
+  const draft = measureDrafts[item.id] || {}
+  if (draft.status === '已闭环' && !String(draft.verifyMethod || '').trim()) {
+    notifyError('闭环前需要填写验证方式。')
+    return
+  }
+  try {
+    await updateAccidentMeasure(props.accidentId, item.id, {
+      measureType: item.measureType,
+      content: item.content,
+      responsible: draft.responsible || item.responsible || '',
+      dueDate: item.dueDate || '',
+      verifyMethod: draft.verifyMethod || '',
+      status: draft.status
+    })
+    notifySuccess('整改措施状态已更新')
+    await load()
+  } catch (cause) {
+    notifyError(cause?.message || '整改措施状态更新失败')
   }
 }
 
@@ -174,20 +238,34 @@ watch(() => [props.open, props.accidentId], ([open]) => {
         <div>
           <span>档案闭环</span>
           <h2 id="curation-title">事故 {{ accidentId }} 补全与整改</h2>
+          <p v-if="queuePositionLabel" class="queue-position">{{ queuePositionLabel }}。保存只更新运行库，不会自动填写未核对字段。</p>
         </div>
         <button type="button" aria-label="关闭档案补全" @click="emit('close')">×</button>
       </header>
       <p v-if="loading">正在加载事故档案…</p>
       <p v-else-if="error" role="alert">{{ error }}</p>
       <div v-else class="curation-body">
-        <S4jFormField label="事故名称"><input v-model="form.事故名称" :disabled="!canEdit" /></S4jFormField>
-        <S4jFormField label="事故类型"><input v-model="form.事故类型" :disabled="!canEdit" /></S4jFormField>
-        <S4jFormField label="直接原因"><textarea v-model="form.直接原因" rows="2" :disabled="!canEdit" /></S4jFormField>
-        <S4jFormField label="间接原因"><textarea v-model="form.间接原因" rows="2" :disabled="!canEdit" /></S4jFormField>
-        <S4jFormField label="工艺设备"><input v-model="form.工艺设备" :disabled="!canEdit" /></S4jFormField>
-        <S4jFormField label="化工工艺"><input v-model="form.化工工艺" :disabled="!canEdit" /></S4jFormField>
-        <S4jFormField label="工程技术措施"><textarea v-model="form.工程技术措施" rows="2" :disabled="!canEdit" /></S4jFormField>
-        <S4jFormField label="管理措施"><textarea v-model="form.管理措施" rows="2" :disabled="!canEdit" /></S4jFormField>
+        <p class="coverage-note">当前 AcciMap 覆盖 {{ layerCount }} 层。四层覆盖按真实层级统计，不按原因编码个数。</p>
+        <p v-if="sourceHref" class="source-link">
+          <a :href="sourceHref" target="_blank" rel="noopener noreferrer">打开原文</a>
+          。只按原文补全空白字段，不要把启发式回填当作依据。
+        </p>
+        <p v-if="goldSourceHref && goldSourceHref !== sourceHref" class="source-link">
+          <a :href="goldSourceHref" target="_blank" rel="noopener noreferrer">打开金标核对原文</a>
+        </p>
+        <aside v-if="goldCaseDraft" class="gold-draft" aria-label="金标草稿">
+          <strong>金标草稿（待人工确认）</strong>
+          <p>{{ goldCaseDraft.labels?.notes || goldCaseDraft.blockedReason || '已载入待复核草稿，不会自动填入下方档案。' }}</p>
+          <p>直接原因草稿：{{ goldCaseDraft.labels?.['直接原因'] || '（空白）' }}</p>
+          <p>仍空白：{{ (goldCaseDraft.emptyFields || []).join('、') || '无' }}</p>
+        </aside>
+        <section v-for="group in FIELD_GROUPS" :key="group.title">
+          <h3>{{ group.title }}</h3>
+          <S4jFormField v-for="field in group.fields" :key="field" :label="field">
+            <textarea v-if="TEXTAREA_FIELDS.has(field)" v-model="form[field]" rows="2" :disabled="!canEdit" />
+            <input v-else v-model="form[field]" :disabled="!canEdit" />
+          </S4jFormField>
+        </section>
 
         <fieldset>
           <legend>AcciMap 预标注编码</legend>
@@ -206,8 +284,18 @@ watch(() => [props.open, props.accidentId], ([open]) => {
 
         <section>
           <h3>整改措施</h3>
-          <ul v-if="measures.length">
-            <li v-for="item in measures" :key="item.id">{{ item.measureType }} · {{ item.status }} · {{ item.content }}</li>
+          <ul v-if="measures.length" class="measure-list">
+            <li v-for="item in measures" :key="item.id">
+              <p>{{ item.measureType }} · {{ item.status }} · {{ item.content }}</p>
+              <div v-if="canEdit && measureDrafts[item.id]" class="inline-form">
+                <select v-model="measureDrafts[item.id].status" :data-measure-status="item.id">
+                  <option>待办</option><option>整改中</option><option>已验证</option><option>已闭环</option>
+                </select>
+                <input v-model="measureDrafts[item.id].responsible" placeholder="责任人" />
+                <input v-model="measureDrafts[item.id].verifyMethod" :data-measure-verify="item.id" placeholder="验证方式，闭环必填" />
+                <S4jButton size="sm" :data-measure-update="item.id" @click="updateMeasure(item)">更新措施状态</S4jButton>
+              </div>
+            </li>
           </ul>
           <p v-else>尚未建立整改措施。</p>
           <div v-if="canEdit" class="inline-form">
@@ -239,6 +327,8 @@ watch(() => [props.open, props.accidentId], ([open]) => {
         </section>
       </div>
       <footer>
+        <S4jButton v-if="queueIds.length" size="sm" :disabled="!canQueuePrev" @click="emit('queue-prev')">上一条</S4jButton>
+        <S4jButton v-if="queueIds.length" size="sm" :disabled="!canQueueNext" @click="emit('queue-next')">下一条</S4jButton>
         <S4jButton v-if="canExport" size="sm" @click="exportInvestigation('docx')">导出 DOCX</S4jButton>
         <S4jButton v-if="canExport" size="sm" @click="exportInvestigation('pdf')">导出 PDF</S4jButton>
         <S4jButton v-if="canEdit" size="sm" variant="primary" :disabled="saving" @click="saveArchive">{{ saving ? '保存中…' : '保存档案' }}</S4jButton>
@@ -249,11 +339,15 @@ watch(() => [props.open, props.accidentId], ([open]) => {
 
 <style scoped>
 .curation-overlay { position: fixed; inset: 0; z-index: var(--z-index-modal); background: var(--s4j-scrim); display: grid; place-items: center; padding: 24px; }
-.curation-panel { width: min(760px, 100%); max-height: 90vh; overflow: auto; background: var(--s4j-surface); border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); padding: 18px; color: var(--s4j-text-primary); }
+.curation-panel { width: min(820px, 100%); max-height: 90vh; overflow: auto; background: var(--s4j-surface); border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); padding: 18px; color: var(--s4j-text-primary); }
 .curation-panel header, .curation-panel footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .curation-panel h2, .curation-panel h3 { margin: 0 0 8px; }
 .curation-body { display: grid; gap: 12px; margin: 16px 0; }
 .cause-option { display: flex; gap: 8px; align-items: center; font-size: var(--s4j-text-sm); }
 .inline-form { display: grid; gap: 8px; }
+.measure-list { list-style: none; padding: 0; display: grid; gap: 10px; }
+.coverage-note, .queue-position, .source-link { margin: 0; color: var(--s4j-text-secondary); font-size: var(--s4j-text-sm); }
+.gold-draft { border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); padding: 10px; display: grid; gap: 6px; }
+.gold-draft p { margin: 0; color: var(--s4j-text-secondary); font-size: var(--s4j-text-sm); }
 fieldset { border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); padding: 10px; display: grid; gap: 6px; max-height: 220px; overflow: auto; }
 </style>

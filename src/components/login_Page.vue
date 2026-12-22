@@ -2,8 +2,8 @@
   <div class="login-shell">
     <div class="login-grid" aria-hidden="true"></div>
     <button type="button" class="login-theme-toggle" :aria-label="`切换到${theme === 'dark' ? '亮色' : '暗色'}主题`" @click="toggleTheme">
-      <span class="login-theme-toggle__dot" aria-hidden="true" />
-      {{ theme === 'dark' ? '暗色' : '亮色' }}
+      <AppInlineIcon :name="theme === 'dark' ? 'moon' : 'sun'" class="login-theme-toggle__icon" />
+      <span>{{ theme === 'dark' ? '暗色' : '亮色' }}</span>
     </button>
     <section v-if="!showRecovery" class="login-card" aria-labelledby="login-title">
       <div class="login-brand">
@@ -84,6 +84,7 @@ import { reactive, ref } from 'vue'
 
 import { useAccount } from '@/stores/account'
 import { useTheme } from '@/composables/useTheme'
+import AppInlineIcon from '@/components/AppInlineIcon.vue'
 import ForgotPasswordPanel from '@/components/auth/ForgotPasswordPanel.vue'
 import S4jFormField from '@/components/ui/S4jFormField.vue'
 import S4jButton from '@/components/ui/S4jButton.vue'
@@ -167,7 +168,7 @@ async function handleLogin() {
 }
 .login-theme-toggle:hover { color: var(--s4j-text-primary); border-color: var(--s4j-border-hover); }
 .login-theme-toggle:focus-visible { outline: none; box-shadow: var(--s4j-focus-ring); }
-.login-theme-toggle__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--s4j-accent); }
+.login-theme-toggle__icon { width: 15px; height: 15px; color: var(--s4j-accent); }
 
 .login-card {
   position: relative;

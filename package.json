@@ -16,6 +16,8 @@
     "release:verify": "node scripts/verify-release.mjs",
     "merge:baseline": "node scripts/merge-baseline.mjs",
     "data:sync": "node scripts/sync-accident-snapshot.mjs",
+    "data:export-snapshot": "node scripts/export-accident-snapshot.mjs",
+    "data:gold-queue": "node scripts/build-gold-case-queue.mjs",
     "audit:workbench-build": "node scripts/audit-workbench-build.mjs",
     "audit:active-imports": "node scripts/audit-active-import-graph.mjs",
     "audit:architecture": "node scripts/audit-architecture-boundaries.mjs",

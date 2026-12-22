@@ -206,7 +206,7 @@ watch(theme, () => requestAnimationFrame(readTokenValues))
       <div class="metric-row">
         <S4jMetricCard value="128" label="历史事故样本" hint="来自 accidents 表" />
         <S4jMetricCard value="36" label="死亡人数" hint="历史记录汇总" />
-        <S4jMetricCard value="89%" label="AcciMap 覆盖率" hint="114 条达到四层以上" accent />
+        <S4jMetricCard value="89%" label="AcciMap 覆盖率" hint="114 条按真实层级达到至少 4 层" accent />
       </div>
     </section>
 
