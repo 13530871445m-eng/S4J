@@ -56,9 +56,9 @@ npm run dev
 如果你需要使用更完整的算法能力，可以额外安装 Python 依赖：
 
 ```bash
-cd server
-pip install -r requirements.txt
-cd ..
+uv sync
+# 若未安装 uv，可在 Python 3.11/3.12 虚拟环境中执行：
+# pip install .
 ```
 
 说明：

@@ -8,7 +8,7 @@
 
 后期升级路线（v2，竞赛后）: 物理扩散模型
   - 室内完全混合模型 → 高斯羽流 → Britter-McQuaid 重气模型
-  - 详见选型对比文档: sources/research_special_gas_models.md
+  - 详见选型对比文档: docs/research/research_special_gas_models.md
   - UI 文案保持"后果评估"，但需在说明中标注"当前为阈值比对"
 
 参考:
@@ -54,7 +54,7 @@ def evaluate_consequence(payload):
         'eventTree': {'ignition': 'conditional-branch', 'probability': None},
         'limitations': [
             '未估计点燃概率，也不预测人员伤亡',
-            '当前为阈值比对，未集成物理扩散模型（升级路线见 sources/research_special_gas_models.md）'
+            '当前为阈值比对，未集成物理扩散模型（升级路线见 docs/research/research_special_gas_models.md）'
         ]
     }
 

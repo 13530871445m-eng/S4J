@@ -39,7 +39,6 @@ export default defineConfig({
         '**/documents/**',
         '**/papers/**',
         '**/projects/**',
-        '**/sources/**',
         '**/bioazhun/**',
         '**/*.otf',
         '**/*.ttf'

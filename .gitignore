@@ -47,10 +47,12 @@ archives/
 .agents/
 .claude/
 .opencode/
+.qoder/
 .trae/
 .workbuddy/
 .claude.zip
 .probe_tmp/
+output/
 
 # ---------- Python caches & local backend runtime data ----------
 **/__pycache__/
@@ -165,10 +167,8 @@ S4J_软件说明书_*.docx
 800001 *.zip
 241104 *.xlsx
 
-# ---------- documents/ 只保留 Markdown ----------
-documents/**
-!documents/
-!documents/**/*.md
+# ---------- 本地旧 documents/ 目录（正式文档已全部迁入 docs/） ----------
+documents/
 
 # ============================================================
 # 用户选定：从公开仓库额外排除的 Markdown 文档（放在最后以覆盖上面的 ! 规则）
@@ -204,3 +204,4 @@ documents/项目知识地图_*.md
 skills-lock.json
 CLAUDE.md
 AGENTS.md
+GEMINI.md

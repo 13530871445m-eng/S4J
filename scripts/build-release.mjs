@@ -14,7 +14,7 @@ import {
   writeChecksums
 } from './releaseCommon.mjs'
 
-const SOURCE_DIRECTORIES = ['src', 'server', 'shared', 'scripts', 'public', 'sources', 'node_modules']
+const SOURCE_DIRECTORIES = ['src', 'server', 'shared', 'scripts', 'public', 'node_modules']
 const SOURCE_FILES = [
   '.env.development',
   '.env.production',
@@ -24,6 +24,9 @@ const SOURCE_FILES = [
   '.prettierrc.json',
   'package.json',
   'package-lock.json',
+  'pyproject.toml',
+  'uv.lock',
+  '.python-version',
   'vite.config.js',
   'README.md',
   'Start-S4J-Workspace.bat',
@@ -86,6 +89,7 @@ export function buildRelease({ rootDir = projectRoot, releaseDate = process.env.
     copyPath(path.join(rootDir, file), path.join(projectDir, file), file)
   }
   copyPath(path.join(rootDir, 'docs', '源码与提交包边界.md'), path.join(projectDir, 'docs', '源码与提交包边界.md'), 'docs/源码与提交包边界.md')
+  copyTree(path.join(rootDir, 'docs', 'research'), path.join(projectDir, 'docs', 'research'), 'docs/research')
   const pathMatches = findDeveloperAbsolutePaths(projectDir)
   if (pathMatches.length > 0) {
     throw new Error(`Developer absolute paths found in release source: ${JSON.stringify(pathMatches.slice(0, 5))}`)

@@ -1,2 +1,0 @@
-# 安装入口。直接依赖在 server/requirements.txt。
--r server/requirements.txt

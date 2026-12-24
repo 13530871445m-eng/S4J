@@ -94,7 +94,7 @@ S4J 平台在事故链构建与情景推演环节采用结构因果模型（Stru
 - **年份：** 1986
 - **标准号：** GB 6441-1986
 - **状态：** 已被 GB 6441-2025《生产安全事故分类与编码》全部代替（2026-07-01 实施）
-- **在本项目中的应用：** S4J 历史事故数据集（`public/data/accidents.json`、`server/workspace/accidents.json`）的事故类型字段沿用 GB 6441-1986 的 20 类基本事故分类体系（物体打击、车辆伤害、机械伤害、起重伤害、触电、淹溺、灼烫、火灾、高处坠落、坍塌、冒顶片帮、透水、放炮、火药爆炸、瓦斯爆炸、锅炉爆炸、容器爆炸、其他爆炸、中毒和窒息、其他伤害）。该分类作为因果图节点离散取值空间的领域约束。注意：分类维度应以现行 GB 6441-2025 为准，本项目在迁移完成前保留 1986 版分类以便历史数据兼容，详见 `sources/research_accident_grade_standards_20260715.md`。
+- **在本项目中的应用：** S4J 历史事故数据集（`public/data/accidents.json`、`server/workspace/accidents.json`）的事故类型字段沿用 GB 6441-1986 的 20 类基本事故分类体系（物体打击、车辆伤害、机械伤害、起重伤害、触电、淹溺、灼烫、火灾、高处坠落、坍塌、冒顶片帮、透水、放炮、火药爆炸、瓦斯爆炸、锅炉爆炸、容器爆炸、其他爆炸、中毒和窒息、其他伤害）。该分类作为因果图节点离散取值空间的领域约束。注意：分类维度应以现行 GB 6441-2025 为准，本项目在迁移完成前保留 1986 版分类以便历史数据兼容，详见 `docs/research/research_accident_grade_standards_20260715.md`。
 
 ### 9. 国务院令第493号《生产安全事故报告和调查处理条例》
 
@@ -113,4 +113,4 @@ S4J 当前历史事故样本规模（演示集约 40 条，完整集目标 <200 
 - **反事实区间化**：在样本不足以唯一确定结构方程参数时，反事实查询结果以 Balke-Pearl 上下界区间形式呈现，不输出虚假的点估计精度。
 - **降级策略**：当样本量 <50 或条件独立性检验失败率 >30% 时，平台自动降级为基于领域规则与贝叶斯网络（pgmpy）的条件概率推断，不强行输出 SCM 因果结论，相关降级逻辑见 `server/serviceFallbacks.js`。
 
-参考文献的元数据核验记录另见 `sources/research_foundational_methods_crossref_20260713.md`；事故等级与国家标准核查记录另见 `sources/research_accident_grade_standards_20260715.md`。
+参考文献的元数据核验记录另见 `docs/research/research_foundational_methods_crossref_20260713.md`；事故等级与国家标准核查记录另见 `docs/research/research_accident_grade_standards_20260715.md`。

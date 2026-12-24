@@ -1,4 +1,10 @@
+import sys
 import unittest
+from pathlib import Path
+
+SERVER_DIR = Path(__file__).resolve().parents[2]
+if str(SERVER_DIR) not in sys.path:
+    sys.path.insert(0, str(SERVER_DIR))
 
 from causal_service import DO_METHOD, heuristic_twin_network
 

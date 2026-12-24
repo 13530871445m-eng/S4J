@@ -3,7 +3,7 @@ Sentence-BERT 语义相似 worker —— 循环读取 stdin JSON，输出 JSON �
 
 模型: 默认 paraphrase-multilingual-MiniLM-L12-v2
   - 可通过环境变量 SBERT_MODEL_NAME 切换
-  - 选型对比见 sources/research_similarity.md（v1.2 A11）
+  - 选型对比见 docs/research/research_similarity.md（v1.2 A11）
   - 推荐替代: bge-large-zh-v1.5 / m3e-base / text2vec-base-chinese
 
 参考:

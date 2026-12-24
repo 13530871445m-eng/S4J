@@ -312,9 +312,8 @@ cd S4J
 npm install
 
 # 3. 安装 Python 依赖（可选，用于增强算法功能）
-cd server
-pip install -r requirements.txt
-cd ..
+uv sync
+# 若未安装 uv，可在 Python 3.11/3.12 虚拟环境中执行：pip install .
 
 # 4. 启动开发服务（前端 + 后端）
 npm run dev
@@ -533,7 +532,7 @@ npm run test             # 运行测试
 A1：请检查 Excel 表头是否包含"年""月""日"等关键字段。建议使用内置示例数据测试。
 
 **Q2：Python 算法服务无法启动？**  
-A2：请确认已安装 Python 依赖：`pip install -r server/requirements.txt`。若不安装 Python 依赖，BN 推理和相似度检索将自动使用本地规则降级算法。
+A2：请确认已在根目录安装 Python 依赖：`uv sync`（或在 Python 3.11/3.12 虚拟环境中执行 `pip install .`）。若不安装 Python 依赖，BN 推理和相似度检索将自动使用本地规则降级算法。
 
 **Q3：GNN 训练超时？**  
 A3：GNN 训练需要较长时间（默认 30 分钟），可通过环境变量 `S4J_GNN_TRAIN_TIMEOUT_MS` 调整超时时长。

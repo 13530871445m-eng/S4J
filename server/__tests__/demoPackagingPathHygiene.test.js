@@ -7,12 +7,15 @@ const accidentsPath = path.resolve(process.cwd(), 'server/workspace/accidents.js
 const bundledPythonPath = path.resolve(process.cwd(), '.venv_runtime', 'Scripts', 'python.exe')
 const bundledPythonConfigPath = path.resolve(process.cwd(), '.venv_runtime', 'pyvenv.cfg')
 const launchScriptPath = path.resolve(process.cwd(), 'scripts/launch-workspace.ps1')
-const pythonRequirementsPath = path.resolve(process.cwd(), 'server/requirements.txt')
+const pythonProjectPath = path.resolve(process.cwd(), 'pyproject.toml')
+const pythonLockPath = path.resolve(process.cwd(), 'uv.lock')
 const pythonDependencyCheckPath = path.resolve(process.cwd(), 'server/_check_deps.py')
 const serverEntrySource = fs.readFileSync(serverEntryPath, 'utf8')
 const launchScriptSource = fs.readFileSync(launchScriptPath, 'utf8')
-const pythonRequirementsSource = fs.readFileSync(pythonRequirementsPath, 'utf8')
+const pythonProjectSource = fs.readFileSync(pythonProjectPath, 'utf8')
 const pythonDependencyCheckSource = fs.readFileSync(pythonDependencyCheckPath, 'utf8')
+const coreDependenciesMatch = pythonProjectSource.match(/dependencies\s*=\s*\[([\s\S]*?)\]/)
+const coreDependenciesBlock = coreDependenciesMatch ? coreDependenciesMatch[1] : ''
 
 describe('workspace package path hygiene', () => {
   it('does not hard-code a developer runtime path in the backend entry', () => {
@@ -40,12 +43,13 @@ describe('workspace package path hygiene', () => {
   })
 
   it('ships PDF report parsing dependencies in the packaged Python runtime contract', () => {
-    expect(pythonRequirementsSource).toMatch(/^pypdf\b/m)
-    expect(pythonRequirementsSource).toMatch(/^pdfplumber\b/m)
-    expect(pythonRequirementsSource).toMatch(/^pgmpy>=1/m)
-    expect(pythonRequirementsSource).not.toMatch(/^torch\b/m)
-    expect(pythonRequirementsSource).not.toMatch(/^dowhy\b/m)
-    expect(pythonRequirementsSource).not.toMatch(/^pyswarm\b/m)
+    expect(fs.existsSync(pythonLockPath)).toBe(true)
+    expect(coreDependenciesBlock).toMatch(/"pypdf\b/)
+    expect(coreDependenciesBlock).toMatch(/"pdfplumber\b/)
+    expect(coreDependenciesBlock).toMatch(/"pgmpy>=1/)
+    expect(coreDependenciesBlock).not.toMatch(/"torch\b/)
+    expect(coreDependenciesBlock).not.toMatch(/"dowhy\b/)
+    expect(coreDependenciesBlock).not.toMatch(/"pyswarm\b/)
     expect(pythonDependencyCheckSource).toContain("'pypdf'")
     expect(pythonDependencyCheckSource).toContain("'pdfplumber'")
   })
