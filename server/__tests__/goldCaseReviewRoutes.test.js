@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { Router } from '../routes/router.js'
 import registerGoldCases from '../routes/goldCases.js'
 import { GOLD_CASE_APPLY_CONFIRM } from '../../shared/services/goldCaseReview.js'
@@ -9,9 +9,18 @@ function writeJson(filePath, payload) {
   writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
 }
 
+const tempDirs = []
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop(), { recursive: true, force: true })
+  }
+})
+
 function createHarness({ heuristic = false } = {}) {
   mkdirSync(path.join(process.cwd(), 'tmp'), { recursive: true })
   const dir = mkdtempSync(path.join(process.cwd(), 'tmp', 'gold-case-review-'))
+  tempDirs.push(dir)
   const queuePath = path.join(dir, 'gold-case-queue.json')
   const labelsPath = path.join(dir, 'gold-case-labels.json')
   writeJson(queuePath, {

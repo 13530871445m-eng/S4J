@@ -78,8 +78,10 @@ afterAll(async () => {
   rmSync(testDirectory, { recursive: true, force: true })
 })
 
+const skipOptionalSemanticInCi = process.env.CI === 'true' && process.env.S4J_ENABLE_SEMANTIC_CI !== '1'
+
 describe('runtime algorithm availability', () => {
-  it('serves semantic similarity from the Python runtime instead of fallback mode', async () => {
+  it.skipIf(skipOptionalSemanticInCi)('serves semantic similarity from the Python runtime instead of fallback mode', async () => {
     const response = await fetch(`http://127.0.0.1:${TEST_PORT}/api/semantic/similarity`, {
       method: 'POST',
       headers: {

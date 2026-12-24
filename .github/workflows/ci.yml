@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build, Test & Audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Node.js dependencies
+        run: npm ci
+
+      - name: Install Python runtime dependencies
+        run: |
+          uv lock --check
+          uv sync --locked
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Run JavaScript / Vue tests
+        run: npm test
+
+      - name: Run Python unit tests
+        run: |
+          uv run python -B -m unittest discover -s server/python/tests -t server/python -p 'test_*.py'
+          uv run python -B -m unittest discover -s server/python/special_gas/tests -t server/python -p 'test_*.py'
+
+      - name: Run architecture, build & UTF-8 audits
+        run: |
+          npm run audit:architecture
+          npm run audit:active-imports
+          npm run audit:workbench-build
+          npm run audit:special-gas-build
+          npm run audit:special-gas-ui
+          npm run audit:special-gas-sources
+          npm run check:utf8

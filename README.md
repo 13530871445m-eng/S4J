@@ -33,12 +33,14 @@ S4J/
 | [算法小白教程](docs/tutorial/README.md) | 11 章，从架构到 BN、因果推断、风险评分、Bow-tie、检索、趋势预测、GNN、监测数据与 AI，逐章对照源码 |
 | [项目概括总结介绍](docs/manuals/项目概括总结介绍.md) | 项目定位、功能模块与实现边界 |
 | [算法方法论与文献依据](docs/manuals/算法方法论与文献依据.md) | 各算法的方法出处、适用条件与局限 |
-| [项目说明书](docs/manuals/项目说明书.md) | 早期研究背景与当前实现边界对照 |
+| [项目说明书（平台版）](docs/manuals/层链化工事故系统安全分析平台_项目说明书_优化版.md) | 平台整体定位、系统设计与创新说明 |
+| [早期研究方案（GNN 立项稿）](docs/manuals/项目说明书.md) | 早期研究背景与当前已部署能力边界对照 |
 | [软件说明书 v2.1](docs/manuals/S4J_软件说明书_v2.1.md) | 功能规格与操作流程 |
 | [用户使用手册（大众版）](docs/manuals/S4J_用户使用手册_大众版.md) | 面向非技术用户的操作指引 |
 | [源码与提交包边界](docs/源码与提交包边界.md) | 版本库内容边界与发布物区分 |
 | [金标案例标注流程](docs/gold-case-labeling.md) | 金标案例复核与原文补档工作流 |
 | [文献与方法调研](docs/research/scm_methodology_justification.md) | SCM、GB 6441、特气与语义检索选型论证 |
+| [语义检索稳定性评估](docs/research/semantic_similarity_optimization_and_normalization_stability.md) | SBERT 语义相似度性能与归一化稳定性审计 |
 
 ## 快速开始（开发与运行）
 

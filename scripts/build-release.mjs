@@ -20,8 +20,6 @@ const SOURCE_FILES = [
   '.env.production',
   'index.html',
   'jsconfig.json',
-  '.eslintrc.cjs',
-  '.prettierrc.json',
   'package.json',
   'package-lock.json',
   'pyproject.toml',
