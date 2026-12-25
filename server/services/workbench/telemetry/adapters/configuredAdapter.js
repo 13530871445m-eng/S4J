@@ -1,3 +1,4 @@
+import { isLegacyIndustrialAdaptersEnabled } from '../../../../app/config.js'
 import { TELEMETRY_QUALITY, TELEMETRY_SOURCE_TYPE } from '../contract.js'
 import { parseTelemetryEndpoint, readJsonEnv } from './endpoint.js'
 import { createMqttClient } from './mqttClient.js'
@@ -44,13 +45,30 @@ function snapshotFromSignals(providerId, transport, signals) {
 }
 
 export function readTelemetryAdapterConfig(env = process.env) {
+  if (!isLegacyIndustrialAdaptersEnabled(env)) {
+    return {
+      configured: false,
+      frozen: true,
+      enabled: false,
+      transport: null,
+      endpoint: null
+    }
+  }
   const transport = String(env.S4J_TELEMETRY_TRANSPORT || '').trim().toLowerCase()
   const endpoint = String(env.S4J_TELEMETRY_ENDPOINT || '').trim()
   if (!transport || !endpoint) {
-    return { configured: false, transport: transport || null, endpoint: endpoint || null }
+    return {
+      configured: false,
+      frozen: false,
+      enabled: true,
+      transport: transport || null,
+      endpoint: endpoint || null
+    }
   }
   return {
     configured: true,
+    frozen: false,
+    enabled: true,
     transport,
     endpoint,
     topic: String(env.S4J_TELEMETRY_MQTT_TOPIC || 's4j/telemetry'),
@@ -60,6 +78,7 @@ export function readTelemetryAdapterConfig(env = process.env) {
 }
 
 export function createConfiguredTelemetryAdapter(env = process.env) {
+  if (!isLegacyIndustrialAdaptersEnabled(env)) return null
   const config = readTelemetryAdapterConfig(env)
   if (!config.configured) return null
   if (!['mqtt', 'modbus', 'opcua'].includes(config.transport)) {

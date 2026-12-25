@@ -24,6 +24,9 @@ export function createApplication(options = {}) {
 
 export async function startApplication(options = {}) {
   const application = createApplication(options)
+  if (application.ready) {
+    await application.ready
+  }
   await new Promise((resolve, reject) => {
     application.server.once('error', reject)
     const onListening = () => {

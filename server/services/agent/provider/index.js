@@ -5,6 +5,7 @@ import { createOpenAiResponsesProvider } from './openaiResponses.js'
 import { createOpenAiChatCompletionsProvider } from './openaiChatCompletions.js'
 import { createOpenAiCompatibleProvider } from './openaiCompatible.js'
 import { createOllamaProvider } from './ollama.js'
+import { isLoopbackUrl } from '../egressSanitizer.js'
 import { AgentError, AGENT_ERROR_CODES } from '../errors.js'
 
 const PROVIDER_FACTORIES = Object.freeze({
@@ -15,10 +16,6 @@ const PROVIDER_FACTORIES = Object.freeze({
   ollama: createOllamaProvider
 })
 
-const LOCAL_PROVIDER_TYPES = new Set(['mock', 'ollama'])
-
-// Provider 默认能力（与各 Adapter 内部默认保持一致），用于选择阶段的能力校验，
-// 避免在仅做能力筛选时提前解析云端密钥。
 const PROVIDER_DEFAULT_CAPABILITIES = Object.freeze({
   mock: {
     nativeToolCalling: true, parallelToolCalls: true, jsonSchema: true,
@@ -48,7 +45,12 @@ const PROVIDER_DEFAULT_CAPABILITIES = Object.freeze({
 })
 
 function isLocalProfile(profile) {
-  return LOCAL_PROVIDER_TYPES.has(profile.providerType)
+  if (!profile) return false
+  if (profile.providerType === 'mock') return true
+  if (profile.providerType === 'ollama') {
+    return !profile.baseUrl || isLoopbackUrl(profile.baseUrl)
+  }
+  return false
 }
 
 function effectiveCapabilities(profile) {
@@ -83,7 +85,7 @@ function filterByEgress(profiles, egressMode) {
   return profiles
 }
 
-function buildProvider(profile, secretStore, fetchImpl) {
+function buildProvider(profile, secretStore, fetchImpl, { egressMode, timeoutMs } = {}) {
   const factory = PROVIDER_FACTORIES[profile.providerType]
   if (!factory) {
     throw new AgentError(
@@ -96,13 +98,63 @@ function buildProvider(profile, secretStore, fetchImpl) {
     return factory({ script: [] })
   }
   const apiKey = isLocalProfile(profile) ? '' : (secretStore?.resolve(profile.secretRef) || '')
-  return factory({ profile, apiKey, fetchImpl })
+  return factory({ profile, apiKey, fetchImpl, egressMode, timeoutMs })
 }
 
-export function createProviderResolver({ profiles = [], secretStore, fetchImpl } = {}) {
-  const profileList = Array.isArray(profiles) ? profiles : []
+export function createProviderResolver({
+  profiles = [],
+  profileRepository = null,
+  getProfiles = null,
+  secretStore,
+  fetchImpl,
+  defaultEgressMode = 'cloud-redacted',
+  timeoutMs
+} = {}) {
+  const staticProfiles = Array.isArray(profiles) ? profiles : []
+  let cachedProfiles = null
 
-  function resolve({ requiredCapabilities = [], egressMode = 'cloud-redacted' } = {}) {
+  function loadProfiles() {
+    if (profileRepository && typeof profileRepository.listProfiles === 'function') {
+      if (cachedProfiles === null) {
+        try {
+          cachedProfiles = profileRepository.listProfiles({ includeDisabled: true }) || []
+        } catch {
+          return []
+        }
+      }
+      return cachedProfiles
+    }
+    if (typeof getProfiles === 'function') {
+      if (cachedProfiles === null) {
+        cachedProfiles = getProfiles() || []
+      }
+      return cachedProfiles
+    }
+    return staticProfiles
+  }
+
+  function invalidate() {
+    cachedProfiles = null
+  }
+
+  function findProfile(profileId) {
+    if (profileRepository && typeof profileRepository.getProfile === 'function') {
+      try {
+        const direct = profileRepository.getProfile(profileId)
+        if (direct) return direct
+      } catch {
+        // fall back to list lookup
+      }
+    }
+    return loadProfiles().find((p) => p.id === profileId) || null
+  }
+
+  function resolve({ requiredCapabilities = [], egressMode = defaultEgressMode } = {}) {
+    // Always refresh when backed by a dynamic repository so out-of-band CRUD is immediately visible.
+    if (profileRepository || typeof getProfiles === 'function') {
+      cachedProfiles = null
+    }
+    const profileList = loadProfiles()
     const enabled = profileList.filter((p) => p.enabled !== false)
     const egressFiltered = filterByEgress(enabled, egressMode)
     if (egressFiltered.length === 0) {
@@ -122,19 +174,22 @@ export function createProviderResolver({ profiles = [], secretStore, fetchImpl }
       )
     }
     const profile = capable[0]
-    const provider = buildProvider(profile, secretStore, fetchImpl)
+    const provider = buildProvider(profile, secretStore, fetchImpl, { egressMode, timeoutMs })
     return { profile, provider }
   }
 
   async function testProfile(profileId) {
-    const profile = profileList.find((p) => p.id === profileId)
+    if (profileRepository || typeof getProfiles === 'function') {
+      cachedProfiles = null
+    }
+    const profile = findProfile(profileId)
     if (!profile) {
       return { profileId, reachable: false, model: null, capabilities: null }
     }
     let capabilities = null
     let reachable = false
     try {
-      const provider = buildProvider(profile, secretStore, fetchImpl)
+      const provider = buildProvider(profile, secretStore, fetchImpl, { egressMode: defaultEgressMode, timeoutMs })
       capabilities = provider.getCapabilities()
       const iterable = provider.createResponse({
         messages: [{ role: 'user', content: 'Respond with OK' }],
@@ -142,7 +197,7 @@ export function createProviderResolver({ profiles = [], secretStore, fetchImpl }
       })
       const collected = await collectProviderResponse(iterable)
       reachable = collected.finishReason !== 'error' && collected.error === null
-    } catch (error) {
+    } catch {
       reachable = false
     }
     return {
@@ -153,5 +208,5 @@ export function createProviderResolver({ profiles = [], secretStore, fetchImpl }
     }
   }
 
-  return { resolve, testProfile }
+  return { resolve, testProfile, invalidate, refresh: invalidate }
 }

@@ -1,3 +1,4 @@
+import { isLegacyIndustrialAdaptersEnabled } from '../../../app/config.js'
 import {
   TELEMETRY_SOURCE_TYPE,
   telemetryUnavailableError,
@@ -6,6 +7,8 @@ import {
 
 export function createRealTelemetryProvider(options = {}) {
   const adapter = options.adapter || null
+  const env = options.env || process.env
+  const frozen = options.frozen ?? !isLegacyIndustrialAdaptersEnabled(env)
   const providerId = options.providerId || adapter?.id || 'real-telemetry-provider'
 
   return Object.freeze({
@@ -14,11 +17,16 @@ export function createRealTelemetryProvider(options = {}) {
         return {
           providerId,
           available: false,
+          frozen,
           sourceType: TELEMETRY_SOURCE_TYPE.REAL,
           configured: false,
           connected: false,
           transports: ['mqtt', 'modbus', 'opcua'],
-          limitations: ['未配置 S4J_TELEMETRY_TRANSPORT 与 S4J_TELEMETRY_ENDPOINT，真实适配器保持断开。']
+          limitations: [
+            frozen
+              ? '手写工业协议适配器（MQTT/Modbus/OPC UA）默认已冻结；如需启用研究验证请设置 S4J_ENABLE_LEGACY_INDUSTRIAL_ADAPTERS=1。'
+              : '未配置 S4J_TELEMETRY_TRANSPORT 与 S4J_TELEMETRY_ENDPOINT，真实适配器保持断开。'
+          ]
         }
       }
       const capabilities = typeof adapter.getCapabilities === 'function'

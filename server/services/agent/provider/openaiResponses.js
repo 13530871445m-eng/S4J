@@ -1,7 +1,10 @@
 import { normalizeCapabilities } from './capabilities.js'
+import { parseAnswerEnvelope } from './normalize.js'
+import { sanitizeMessagesForTransport } from '../egressSanitizer.js'
 import { AgentError, AGENT_ERROR_CODES } from '../errors.js'
 
 const DEFAULT_FETCH = typeof fetch !== 'undefined' ? fetch : null
+export const DEFAULT_PROVIDER_TIMEOUT_MS = 60000
 
 const PROVIDER_DEFAULT_CAPABILITIES = {
   nativeToolCalling: true,
@@ -36,7 +39,7 @@ function translateTool(tool) {
 }
 
 function parseSSEFrame(frame) {
-  const lines = frame.split('\n')
+  const lines = frame.split(/\r?\n/)
   let event = null
   let dataStr = null
   for (const line of lines) {
@@ -54,7 +57,19 @@ function parseSSEFrame(frame) {
   }
 }
 
-export function createOpenAiResponsesProvider({ profile, apiKey, fetchImpl, capabilities } = {}) {
+function resolveTimeoutMs(timeoutMs) {
+  const candidate = Number(timeoutMs ?? process.env.S4J_LLM_TIMEOUT_MS ?? DEFAULT_PROVIDER_TIMEOUT_MS)
+  return Number.isFinite(candidate) && candidate > 0 ? candidate : DEFAULT_PROVIDER_TIMEOUT_MS
+}
+
+export function createOpenAiResponsesProvider({
+  profile,
+  apiKey,
+  fetchImpl,
+  capabilities,
+  egressMode,
+  timeoutMs
+} = {}) {
   if (!profile) throw new TypeError('profile is required')
   const fetchFn = fetchImpl || DEFAULT_FETCH
   if (typeof fetchFn !== 'function') throw new TypeError('fetchImpl is required')
@@ -65,13 +80,28 @@ export function createOpenAiResponsesProvider({ profile, apiKey, fetchImpl, capa
     return caps
   }
 
-  async function* createResponse({ messages = [], tools = [], signal, metadata = {}, responseFormat, reasoning } = {}) {
+  async function* createResponse({
+    messages = [],
+    tools = [],
+    signal,
+    metadata = {},
+    responseFormat,
+    reasoning,
+    egressMode: callEgressMode,
+    timeoutMs: callTimeoutMs
+  } = {}) {
     if (signal?.aborted) {
       throw new AgentError(AGENT_ERROR_CODES.RUN_CANCELLED, '运行已被取消。', { statusCode: 499 })
     }
 
+    const sanitizedMessages = sanitizeMessagesForTransport(messages, {
+      providerType: profile.providerType,
+      baseUrl: profile.baseUrl,
+      egressMode: callEgressMode ?? egressMode
+    })
+
     const url = `${profile.baseUrl.replace(/\/$/, '')}/responses`
-    const input = messages.map(translateMessage).filter(Boolean)
+    const input = sanitizedMessages.map(translateMessage).filter(Boolean)
     const body = {
       model: profile.model,
       input,
@@ -93,18 +123,51 @@ export function createOpenAiResponsesProvider({ profile, apiKey, fetchImpl, capa
     const headers = { 'Content-Type': 'application/json' }
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`
 
+    const effectiveTimeoutMs = resolveTimeoutMs(callTimeoutMs ?? timeoutMs)
+    const requestController = new AbortController()
+    let timedOut = false
+    const onCallerAbort = () => requestController.abort()
+    if (signal) {
+      signal.addEventListener('abort', onCallerAbort, { once: true })
+    }
+    const timer = setTimeout(() => {
+      timedOut = true
+      requestController.abort()
+    }, effectiveTimeoutMs)
+    if (typeof timer.unref === 'function') timer.unref()
+
+    const cleanupTimeout = () => {
+      clearTimeout(timer)
+      if (signal) signal.removeEventListener('abort', onCallerAbort)
+    }
+
     let response
     try {
-      response = await fetchFn(url, { method: 'POST', headers, body: JSON.stringify(body), signal })
+      response = await fetchFn(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal: requestController.signal
+      })
     } catch (error) {
+      cleanupTimeout()
       if (signal?.aborted) {
         throw new AgentError(AGENT_ERROR_CODES.RUN_CANCELLED, '运行已被取消。', { statusCode: 499 })
+      }
+      if (timedOut) {
+        yield {
+          type: 'provider_error',
+          code: 'AGENT_PROVIDER_UNAVAILABLE',
+          message: `Provider request timed out after ${effectiveTimeoutMs}ms`
+        }
+        return
       }
       yield { type: 'provider_error', code: 'AGENT_PROVIDER_UNAVAILABLE', message: error?.message || 'Network error' }
       return
     }
 
     if (!response.ok) {
+      cleanupTimeout()
       let message = `Provider returned ${response.status}`
       try {
         const errorBody = await response.json()
@@ -115,6 +178,7 @@ export function createOpenAiResponsesProvider({ profile, apiKey, fetchImpl, capa
     }
 
     if (!response.body) {
+      cleanupTimeout()
       yield { type: 'provider_error', code: 'AGENT_PROVIDER_UNAVAILABLE', message: 'No response body' }
       return
     }
@@ -124,19 +188,38 @@ export function createOpenAiResponsesProvider({ profile, apiKey, fetchImpl, capa
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
+    let accumulatedText = ''
+    let completedEmitted = false
     const pendingCalls = new Map()
+    const expectEnvelope = metadata?.expectEnvelope === true
+
+    const buildCompletedEvent = (finishReason = 'stop', responseOutputText = '') => {
+      const candidateText = accumulatedText || responseOutputText || ''
+      const envelope = parseAnswerEnvelope(candidateText, { allowPlainTextFallback: expectEnvelope })
+      return envelope
+        ? { type: 'response_completed', finishReason, envelope }
+        : { type: 'response_completed', finishReason }
+    }
 
     try {
       while (true) {
         if (signal?.aborted) {
           throw new AgentError(AGENT_ERROR_CODES.RUN_CANCELLED, '运行已被取消。', { statusCode: 499 })
         }
+        if (timedOut) {
+          yield {
+            type: 'provider_error',
+            code: 'AGENT_PROVIDER_UNAVAILABLE',
+            message: `Provider stream timed out after ${effectiveTimeoutMs}ms`
+          }
+          return
+        }
 
         const { done, value } = await reader.read()
         if (done) break
 
         buffer += decoder.decode(value, { stream: true })
-        const frames = buffer.split('\n\n')
+        const frames = buffer.split(/\r?\n\r?\n/)
         buffer = frames.pop() || ''
 
         for (const frameText of frames) {
@@ -148,7 +231,10 @@ export function createOpenAiResponsesProvider({ profile, apiKey, fetchImpl, capa
 
           if (event === 'response.output_text.delta' || data?.type === 'response.output_text.delta') {
             const delta = data.delta || ''
-            if (delta) yield { type: 'text_delta', delta }
+            if (delta) {
+              accumulatedText += delta
+              yield { type: 'text_delta', delta }
+            }
           } else if (event === 'response.output_item.added' || data?.type === 'response.output_item.added') {
             const item = data.item || {}
             if (item.type === 'function_call') {
@@ -175,20 +261,35 @@ export function createOpenAiResponsesProvider({ profile, apiKey, fetchImpl, capa
                 }
               }
             }
-            yield { type: 'response_completed', finishReason: 'stop' }
+            const responseText = typeof data?.response?.output_text === 'string' ? data.response.output_text : ''
+            completedEmitted = true
+            yield buildCompletedEvent('stop', responseText)
           }
         }
       }
+
+      if (!completedEmitted) {
+        completedEmitted = true
+        yield buildCompletedEvent('stop')
+      }
     } catch (error) {
-      if (error?.code === AGENT_ERROR_CODES.RUN_CANCELLED) throw error
+      if (error?.code === AGENT_ERROR_CODES.RUN_CANCELLED || signal?.aborted) {
+        throw new AgentError(AGENT_ERROR_CODES.RUN_CANCELLED, '运行已被取消。', { statusCode: 499 })
+      }
+      if (timedOut) {
+        yield {
+          type: 'provider_error',
+          code: 'AGENT_PROVIDER_UNAVAILABLE',
+          message: `Provider stream timed out after ${effectiveTimeoutMs}ms`
+        }
+        return
+      }
       yield { type: 'provider_error', code: 'AGENT_PROVIDER_UNAVAILABLE', message: error?.message || 'Stream error' }
       return
     } finally {
+      cleanupTimeout()
       try { reader.releaseLock() } catch { /* already released */ }
     }
-
-    // If no response_completed was emitted, emit one
-    // (the stream ended without an explicit completion event)
   }
 
   return { getCapabilities, createResponse }

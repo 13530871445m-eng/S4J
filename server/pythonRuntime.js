@@ -107,10 +107,24 @@ export function createPythonExecutableResolver(options = {}) {
   }
 }
 
+export class PythonServiceBusinessError extends Error {
+  constructor(message, { status = 'error', result = null, scriptName = 'python service' } = {}) {
+    super(message)
+    this.name = 'PythonServiceBusinessError'
+    this.isBusinessError = true
+    this.status = status
+    this.result = result
+    this.scriptName = scriptName
+  }
+}
+
 export function ensurePythonServiceOk(result, scriptName = 'python service') {
   if (['missing', 'error', 'failed'].includes(result?.status)) {
     const detail = result.message || result.reason || result.modules?.join(', ') || result.missing?.join(', ')
-    throw new Error(detail || `${scriptName} returned ${result.status}`)
+    throw new PythonServiceBusinessError(
+      detail || `${scriptName} returned ${result.status}`,
+      { status: result.status, result, scriptName }
+    )
   }
   return result
 }
@@ -269,6 +283,14 @@ export class PythonWorkerPool {
       settled = true
       cleanup()
       if (err) {
+        if (err.isBusinessError === true) {
+          // Worker returned a valid JSON business error and remains healthy; keep hot process alive.
+          worker.busy = false
+          worker.resetTimer()
+          this._processQueue()
+          reject(err)
+          return
+        }
         this._retireWorker(worker, { kill: true })
         this._processQueue()
         reject(err)

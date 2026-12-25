@@ -67,6 +67,7 @@ describe('workspace accident cache', () => {
     expect(second).toEqual(first)
     expect(second).not.toBe(first)
     second.push({ id: 99, 事故名称: '不应进入缓存' })
+    second[0].事故名称 = '浅拷贝污染测试'
     expect(repository.getAllAccidents()).toEqual(first)
 
     const unchanged = repository.saveAccidents([

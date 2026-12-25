@@ -1,5 +1,7 @@
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
+export const UNREGISTERED_ROUTE_PERMISSION = '__unregistered_route_denied__'
+
 const RULES = [
   ['GET', /^\/api\/health$/, null, true],
   ['POST', /^\/api\/auth\/login$/, null, true],
@@ -8,11 +10,15 @@ const RULES = [
   ['POST', /^\/api\/auth\/(logout|change-password)$/, null],
   ['POST', /^\/api\/auth\/recovery\/challenge$/, null],
 
-  [null, /^\/api\/users(?:\/|$)/, 'users.manage'],
+  ['GET', /^\/api\/users$/, 'users.manage'],
+  ['POST', /^\/api\/users$/, 'users.manage'],
+  ['PATCH', /^\/api\/users\/[^/]+$/, 'users.manage'],
+  ['POST', /^\/api\/users\/[^/]+\/(reset-password|revoke-sessions)$/, 'users.manage'],
   ['GET', /^\/api\/audit-logs$/, 'audit.read'],
 
   ['GET', /^\/api\/workbench\/(trust|overview|accidents)$/, 'workbench.read'],
   ['GET', /^\/api\/workbench\/telemetry\/(capabilities|snapshot|history)$/, 'monitor.read'],
+  ['POST', /^\/api\/workbench\/telemetry\/replay$/, 'warning.manage'],
   ['GET', /^\/api\/workbench\/warnings$/, 'monitor.read'],
   ['POST', /^\/api\/workbench\/warnings\/[^/]+\/ack$/, 'warning.ack'],
   ['POST', /^\/api\/workbench\/warnings\/[^/]+\/actions$/, 'warning.manage'],
@@ -49,14 +55,19 @@ const RULES = [
 
   ['GET', /^\/api\/lec\/config$/, 'workbench.read'],
   ['PUT', /^\/api\/lec\/config$/, 'model.manage'],
-  [null, /^\/api\/ai\/config$/, 'model.manage'],
+  ['GET', /^\/api\/ai\/config$/, 'model.manage'],
+  ['PUT', /^\/api\/ai\/config$/, 'model.manage'],
   ['POST', /^\/api\/ai\/(trace|predict|solution)$/, 'analysis.run'],
 
   ['GET', /^\/api\/agent\/(sessions|sessions\/[^/]+\/messages|runs\/[^/]+|runs\/[^/]+\/events|artifacts\/[^/]+)$/, 'agent.use'],
   ['POST', /^\/api\/agent\/(sessions|sessions\/[^/]+\/messages|runs\/[^/]+\/(cancel|confirmations))$/, 'agent.use'],
   ['PATCH', /^\/api\/agent\/sessions\/[^/]+$/, 'agent.use'],
   ['DELETE', /^\/api\/agent\/sessions\/[^/]+$/, 'agent.use'],
-  [null, /^\/api\/ai\/providers(?:\/|$)/, 'model.manage'],
+  ['GET', /^\/api\/ai\/providers$/, 'model.manage'],
+  ['POST', /^\/api\/ai\/providers$/, 'model.manage'],
+  ['PATCH', /^\/api\/ai\/providers\/[^/]+$/, 'model.manage'],
+  ['DELETE', /^\/api\/ai\/providers\/[^/]+$/, 'model.manage'],
+  ['POST', /^\/api\/ai\/providers\/[^/]+\/test$/, 'model.manage'],
 
   ['POST', /^\/api\/reports\/parse$/, 'data.import'],
   ['GET', /^\/api\/trace\/full\/[^/]+$/, 'analysis.run'],
@@ -94,7 +105,7 @@ const RULES = [
   ['POST', /^\/api\/validation\/projects\/[^/]+\/(freeze|run)$/, 'validation.run'],
   ['POST', /^\/api\/validation\/projects$/, 'validation.run'],
   ['POST', /^\/api\/validation\/reports\/[^/]+\/release$/, 'validation.release'],
-  ['GET', /^\/api\/validation(?:\/|$)/, 'validation.read']
+  ['GET', /^\/api\/validation\/(projects|projects\/[^/]+\/cases(?:\/[^/]+)?|reports\/[^/]+)$/, 'validation.read']
 ]
 
 export function resolveAccessPolicy(method, pathname) {
@@ -109,10 +120,17 @@ export function resolveAccessPolicy(method, pathname) {
       csrf: !isPublic && STATE_CHANGING_METHODS.has(normalizedMethod)
     }
   }
+  if (normalizedPath.startsWith('/api/')) {
+    return {
+      public: false,
+      permission: UNREGISTERED_ROUTE_PERMISSION,
+      csrf: STATE_CHANGING_METHODS.has(normalizedMethod)
+    }
+  }
   return {
-    public: !normalizedPath.startsWith('/api/'),
+    public: true,
     permission: null,
-    csrf: normalizedPath.startsWith('/api/') && STATE_CHANGING_METHODS.has(normalizedMethod)
+    csrf: false
   }
 }
 

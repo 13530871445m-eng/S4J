@@ -156,7 +156,6 @@ function requireEvent(db, eventId) {
 }
 
 export function saveTelemetrySnapshot(db, snapshot) {
-  initializeTelemetrySchema(db)
   const normalized = validateTelemetrySnapshot(snapshot)
   const storedAt = nowIso()
   const result = db.prepare(`
@@ -174,7 +173,6 @@ export function saveTelemetrySnapshot(db, snapshot) {
 }
 
 export function listTelemetryHistory(db, { providerId = '', from = '', to = '', limit = DEFAULT_LIMIT } = {}) {
-  initializeTelemetrySchema(db)
   const clauses = []
   const params = []
   if (String(providerId).trim()) {
@@ -200,7 +198,6 @@ export function listTelemetryHistory(db, { providerId = '', from = '', to = '', 
 }
 
 export function saveWarningEvent(db, event) {
-  initializeTelemetrySchema(db)
   const eventKey = String(event?.eventKey || '').trim()
   if (!eventKey) throw new Error('WarningEvent.eventKey is required')
   const timestamp = nowIso()
@@ -244,7 +241,6 @@ export function saveWarningEvent(db, event) {
 }
 
 export function saveWarningEvents(db, events = []) {
-  initializeTelemetrySchema(db)
   const input = Array.isArray(events) ? events : []
   const saved = []
   db.exec('BEGIN')
@@ -259,7 +255,6 @@ export function saveWarningEvents(db, events = []) {
 }
 
 export function listWarningEvents(db, { providerId = '', state = '', limit = DEFAULT_LIMIT } = {}) {
-  initializeTelemetrySchema(db)
   const clauses = []
   const params = []
   if (String(providerId).trim()) {
@@ -296,7 +291,6 @@ function insertWarningAction(db, eventId, action, createdAt = nowIso()) {
 }
 
 export function acknowledgeWarning(db, eventId, actorId, note = '') {
-  initializeTelemetrySchema(db)
   const row = requireEvent(db, eventId)
   const timestamp = nowIso()
   db.exec('BEGIN')
@@ -316,13 +310,11 @@ export function acknowledgeWarning(db, eventId, actorId, note = '') {
 }
 
 export function addWarningAction(db, eventId, action = {}) {
-  initializeTelemetrySchema(db)
   const row = requireEvent(db, eventId)
   return insertWarningAction(db, row.id, action)
 }
 
 export function listWarningActions(db, eventId) {
-  initializeTelemetrySchema(db)
   const row = requireEvent(db, eventId)
   return db.prepare('SELECT * FROM warning_actions WHERE event_id = ? ORDER BY created_at ASC, id ASC')
     .all(Number(row.id)).map(rowToAction)

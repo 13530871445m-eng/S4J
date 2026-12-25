@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { SECONDARY_CAUSES } from '../../../shared/config/accimapLevels.js'
+import { DEFAULT_AI_CONFIG } from '../../../shared/config/aiConfig.js'
 import { SCENARIO_ANALYSIS_CONFIG } from '../../../shared/config/scenarioAnalysisConfig.js'
 import { hasPermission } from '../../auth/permissions.js'
 import { buildReverseTrace } from '../../reverseTraceService.js'
@@ -31,6 +32,8 @@ import { buildHistoricalRiskSummary } from '../workbench/historicalRisk.js'
 import { createWorkbenchReportDocx } from '../workbench/reportExport.js'
 import { getWorkbenchTrustRuntime as loadWorkbenchTrustRuntime } from '../workbench/trustRuntime.js'
 import { buildBaseBundle, buildDeepVerifiedBundle } from '../workbench/analysisBundle.js'
+import { createSimulationProvider } from '../workbench/telemetry/simulationProvider.js'
+import { listWarningEvents as queryWarningEvents } from '../workbench/telemetryRepository.js'
 
 export function composeAgentFoundation({
   db,
@@ -45,17 +48,31 @@ export function composeAgentFoundation({
   accidentCuration,
   inspectGnnInference,
   runGnnInference,
-  findSimilarAccimapCases
+  findSimilarAccimapCases,
+  env = process.env,
+  egressMode = env?.S4J_EGRESS_MODE || 'cloud-redacted',
+  fetchImpl = typeof fetch !== 'undefined' ? fetch : null
 }) {
   const AGENT_ARTIFACT_DIR = artifactDir
-  const agentMasterKey = process.env.S4J_MASTER_KEY || ''
-  const agentSecretStore = createSecretStore({ db, masterKey: agentMasterKey, env: process.env })
+  const agentMasterKey = env?.S4J_MASTER_KEY || ''
+  const agentSecretStore = createSecretStore({ db, masterKey: agentMasterKey, env })
   const agentSessionRepo = createAgentSessionRepository(db, { randomUUID, now: () => new Date().toISOString() })
   const agentProviderRepo = createProviderProfileRepository(db, {
     secretStore: agentSecretStore,
     now: () => new Date().toISOString(),
     randomUUID
   })
+  if (agentMasterKey) {
+    try {
+      const migrated = agentProviderRepo.migrateLegacyAiConfigSecret(DEFAULT_AI_CONFIG)
+      if (migrated) {
+        console.log('[agent] migrated legacy ai_config secret into encrypted agent_provider_profiles')
+      }
+    } catch (error) {
+      console.warn('[agent] skipped legacy ai_config secret migration:', error?.message || error)
+    }
+  }
+  const agentSimulationProvider = createSimulationProvider()
   const agentToolRegistry = createToolRegistry()
 
   // Phase 4 受控操作：制品文件存储（统一 save/read/delete 接口）。
@@ -89,16 +106,24 @@ export function composeAgentFoundation({
     },
     getAnalysisJobStatus: (args, _ctx) => null,
     evaluateScenarioTrace: async (args, _ctx) => {
-      const { evaluateTrace } = await import('../scenarioAnalysis/traceProjection.js')
-      return evaluateTrace({ payload: args, accidents: getAllAccidents() })
+      const { evaluateTrace } = await import('../scenarioAnalysis/reconstruction.js')
+      return evaluateTrace({
+        payload: args,
+        accidents: getAllAccidents(),
+        caseLibrarySignature: getDatasetSignature()
+      })
     },
     evaluateScenarioWarning: async (args, _ctx) => {
       const { evaluateWarning } = await import('../scenarioAnalysis/warningPrediction.js')
-      return evaluateWarning({ payload: args, accidents: getAllAccidents() })
+      return evaluateWarning({
+        payload: args,
+        accidents: getAllAccidents(),
+        caseLibrarySignature: getDatasetSignature()
+      })
     },
     evaluateScenarioBarrier: async (args, _ctx) => {
       const { evaluateBarrier } = await import('../scenarioAnalysis/barrierAssessment.js')
-      return evaluateBarrier({ payload: args, accidents: getAllAccidents() })
+      return evaluateBarrier(args?.inputs ? { ...args.inputs, potentialAccidentType: args.inputs.potentialAccidentType || args.scenarioType } : args)
     },
     getScenarioCatalog: (_ctx) => SCENARIO_ANALYSIS_CONFIG,
     getWorkbenchTrustRuntime: (_ctx) => {
@@ -116,9 +141,24 @@ export function composeAgentFoundation({
         }))
       }
     },
-    getTelemetryCapabilities: (_ctx) => ({ providers: [], simulation: true }),
-    getTelemetrySnapshot: (_ctx) => ({ timestamp: new Date().toISOString(), sensors: [], simulation: true }),
-    listWarningEvents: (_args, _ctx) => [],
+    getTelemetryCapabilities: async (_ctx) => {
+      const simCaps = await agentSimulationProvider.getCapabilities()
+      return { providers: [simCaps], simulation: true }
+    },
+    getTelemetrySnapshot: async (_ctx) => {
+      const snap = await agentSimulationProvider.readSnapshot({ scenarioId: 'normal', tick: 0 })
+      return { timestamp: snap.timestamp, sensors: snap.signals || [], simulation: true }
+    },
+    listWarningEvents: (args, _ctx) => {
+      try {
+        return queryWarningEvents(db, {
+          providerId: args?.providerId || '',
+          limit: args?.limit || 100
+        })
+      } catch {
+        return []
+      }
+    },
     // 研究工具依赖：包装 Python 服务，失败时返回结构化错误而非抛出
     runCausalCounterfactual: async (args, _ctx) => {
       try {
@@ -336,17 +376,11 @@ export function composeAgentFoundation({
     tokenEstimator: (text) => Math.max(1, Math.ceil(String(text).length / 4))
   })
   const agentMockProvider = createMockProvider({ script: [] })
-  let agentProfiles = []
-  try {
-    agentProfiles = agentProviderRepo.listProfiles({ includeDisabled: false })
-  } catch (error) {
-    // 表尚未初始化或数据库不可用时回退到空列表，Resolver 将回退到 Mock
-    agentProfiles = []
-  }
   const agentProviderResolverInstance = createProviderResolver({
-    profiles: agentProfiles,
+    profileRepository: agentProviderRepo,
     secretStore: agentSecretStore,
-    fetchImpl: typeof fetch !== 'undefined' ? fetch : null
+    fetchImpl,
+    defaultEgressMode: egressMode
   })
   // 运行时注入的 Provider 必须来自 Resolver，而非路由直接读取 base URL 或密钥。
   // 没有可用 profile 或出网策略拒绝时，回退到 Mock 以保持只读工作区可用。
@@ -354,10 +388,10 @@ export function composeAgentFoundation({
     try {
       const { provider } = agentProviderResolverInstance.resolve({
         requiredCapabilities: [],
-        egressMode: 'cloud-redacted'
+        egressMode
       })
       return provider
-    } catch (error) {
+    } catch {
       return agentMockProvider
     }
   }

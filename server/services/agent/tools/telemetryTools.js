@@ -21,7 +21,7 @@ export function registerTelemetryTools(registry, deps) {
     availability: 'production',
     handler: async (_input, context) => {
       try {
-        const capabilities = deps.getTelemetryCapabilities(context)
+        const capabilities = await deps.getTelemetryCapabilities(context)
         const limitations = capabilities?.simulation ? ['simulation-data'] : []
         return ok({
           providers: capabilities?.providers || [],
@@ -54,7 +54,7 @@ export function registerTelemetryTools(registry, deps) {
     availability: 'production',
     handler: async (_input, context) => {
       try {
-        const snapshot = deps.getTelemetrySnapshot(context)
+        const snapshot = await deps.getTelemetrySnapshot(context)
         const limitations = snapshot?.simulation ? ['simulation-data'] : []
         return ok({
           timestamp: snapshot?.timestamp || null,
@@ -94,7 +94,7 @@ export function registerTelemetryTools(registry, deps) {
     handler: async ({ providerId, limit }, context) => {
       try {
         const safeLimit = Math.min(Math.max(Number(limit) || 100, 1), 100)
-        const events = deps.listWarningEvents({ providerId, limit: safeLimit }, context) || []
+        const events = (await deps.listWarningEvents({ providerId, limit: safeLimit }, context)) || []
         return ok({ items: events })
       } catch (error) {
         return unavailable(error)

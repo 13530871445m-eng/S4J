@@ -9,6 +9,90 @@ const ALLOWED_EVENT_TYPES = new Set([
   'provider_error'
 ])
 
+const ALLOWED_CLAIM_KINDS = new Set(['fact', 'inference', 'recommendation'])
+
+export function parseLooseJson(text) {
+  if (typeof text !== 'string') return null
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    const fenced = trimmed.match(/```json\s*([\s\S]*?)```/i) || trimmed.match(/```\s*([\s\S]*?)```/i)
+    if (fenced?.[1]) {
+      try {
+        return JSON.parse(fenced[1].trim())
+      } catch {
+        // continue to brace extraction
+      }
+    }
+    const firstBrace = trimmed.indexOf('{')
+    const lastBrace = trimmed.lastIndexOf('}')
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      try {
+        return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1))
+      } catch {
+        return null
+      }
+    }
+    return null
+  }
+}
+
+export function normalizeAnswerEnvelope(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  if (typeof raw.answer !== 'string') return null
+
+  const claims = Array.isArray(raw.claims)
+    ? raw.claims
+      .filter((claim) => claim && typeof claim === 'object' && typeof claim.text === 'string')
+      .map((claim, index) => {
+        const normalized = {
+          id: typeof claim.id === 'string' && claim.id.trim() ? claim.id.trim() : `c${index + 1}`,
+          text: claim.text,
+          kind: ALLOWED_CLAIM_KINDS.has(claim.kind) ? claim.kind : 'fact',
+          evidenceRefs: Array.isArray(claim.evidenceRefs)
+            ? claim.evidenceRefs.map((ref) => String(ref)).filter(Boolean)
+            : []
+        }
+        if (typeof claim.method === 'string' && claim.method.trim()) normalized.method = claim.method.trim()
+        if (typeof claim.model === 'string' && claim.model.trim()) normalized.model = claim.model.trim()
+        return normalized
+      })
+    : []
+
+  const limitations = Array.isArray(raw.limitations)
+    ? raw.limitations.map((item) => String(item)).filter(Boolean)
+    : []
+
+  return {
+    answer: raw.answer,
+    claims,
+    limitations,
+    advisory: Boolean(raw.advisory)
+  }
+}
+
+export function parseAnswerEnvelope(rawText, { allowPlainTextFallback = false } = {}) {
+  if (typeof rawText !== 'string') return null
+  const trimmed = rawText.trim()
+  if (!trimmed) return null
+
+  const parsed = parseLooseJson(trimmed)
+  const normalized = normalizeAnswerEnvelope(parsed)
+  if (normalized) return normalized
+
+  if (allowPlainTextFallback) {
+    return {
+      answer: trimmed,
+      claims: [],
+      limitations: ['provider-output-unstructured'],
+      advisory: true
+    }
+  }
+  return null
+}
+
 export function assertProviderEvent(event) {
   if (!event || typeof event !== 'object') {
     throw new TypeError('Provider event must be a non-null object.')
