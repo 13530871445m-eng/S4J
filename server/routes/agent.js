@@ -421,6 +421,7 @@ export default function registerAgent(router, ctx) {
         isFallback: Boolean(body.isFallback),
         enabled: body.enabled !== false
       })
+      agent.providerResolverInstance?.invalidate?.()
       sendJson(res, 201, providerRepo.toPublicProfile(profile))
     } catch (error) {
       sendAgentError(res, error, sendJson)
@@ -444,6 +445,7 @@ export default function registerAgent(router, ctx) {
         isFallback: body.isFallback === undefined ? undefined : Boolean(body.isFallback),
         enabled: body.enabled === undefined ? undefined : Boolean(body.enabled)
       })
+      agent.providerResolverInstance?.invalidate?.()
       sendJson(res, 200, providerRepo.toPublicProfile(updated))
     } catch (error) {
       sendAgentError(res, error, sendJson)
@@ -459,6 +461,7 @@ export default function registerAgent(router, ctx) {
         sendJson(res, 404, { code: AGENT_ERROR_CODES.SESSION_NOT_FOUND, message: 'Provider Profile 不存在。' })
         return
       }
+      agent.providerResolverInstance?.invalidate?.()
       sendNoContent(res)
     } catch (error) {
       sendAgentError(res, error, sendJson)
@@ -496,8 +499,10 @@ export default function registerAgent(router, ctx) {
       sendJson(res, 200, {
         reachable: Boolean(result.reachable),
         providerId: result.profileId,
+        providerType: profile.providerType,
         model: result.model,
         capabilities: result.capabilities,
+        hasSecret: Boolean(profile.secretRef),
         latencyMs
       })
     } catch (error) {

@@ -27,9 +27,17 @@ function mqttPacket(type, payload) {
 }
 
 describe('industrial telemetry adapters', () => {
-  it('stays unconfigured when no endpoint is provided', () => {
-    expect(readTelemetryAdapterConfig({})).toMatchObject({ configured: false })
+  it('stays frozen and unconfigured by default unless S4J_ENABLE_LEGACY_INDUSTRIAL_ADAPTERS=1', () => {
+    expect(readTelemetryAdapterConfig({})).toMatchObject({ configured: false, frozen: true })
     expect(createConfiguredTelemetryAdapter({})).toBeNull()
+    expect(readTelemetryAdapterConfig({
+      S4J_TELEMETRY_TRANSPORT: 'mqtt',
+      S4J_TELEMETRY_ENDPOINT: 'mqtt://127.0.0.1:1883'
+    })).toMatchObject({ configured: false, frozen: true, enabled: false })
+    expect(createConfiguredTelemetryAdapter({
+      S4J_TELEMETRY_TRANSPORT: 'mqtt',
+      S4J_TELEMETRY_ENDPOINT: 'mqtt://127.0.0.1:1883'
+    })).toBeNull()
   })
 
   it('rejects unsupported endpoint protocols', () => {
@@ -53,6 +61,7 @@ describe('industrial telemetry adapters', () => {
     })
     const port = await listen(server)
     const adapter = createConfiguredTelemetryAdapter({
+      S4J_ENABLE_LEGACY_INDUSTRIAL_ADAPTERS: '1',
       S4J_TELEMETRY_TRANSPORT: 'mqtt',
       S4J_TELEMETRY_ENDPOINT: `mqtt://127.0.0.1:${port}`,
       S4J_TELEMETRY_MQTT_TOPIC: 's4j/telemetry'
@@ -78,6 +87,7 @@ describe('industrial telemetry adapters', () => {
     })
     const port = await listen(server)
     const adapter = createConfiguredTelemetryAdapter({
+      S4J_ENABLE_LEGACY_INDUSTRIAL_ADAPTERS: '1',
       S4J_TELEMETRY_TRANSPORT: 'modbus',
       S4J_TELEMETRY_ENDPOINT: `127.0.0.1:${port}`,
       S4J_TELEMETRY_SIGNAL_MAP: JSON.stringify([
@@ -92,6 +102,7 @@ describe('industrial telemetry adapters', () => {
 
   it('does not fall back to simulation when a configured OPC UA endpoint is unreachable', async () => {
     const adapter = createConfiguredTelemetryAdapter({
+      S4J_ENABLE_LEGACY_INDUSTRIAL_ADAPTERS: '1',
       S4J_TELEMETRY_TRANSPORT: 'opcua',
       S4J_TELEMETRY_ENDPOINT: 'opc.tcp://127.0.0.1:1',
       S4J_TELEMETRY_SIGNAL_MAP: JSON.stringify([

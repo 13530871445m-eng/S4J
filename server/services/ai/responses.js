@@ -2,6 +2,9 @@ import { shouldUseReasoningEffort } from '../../../shared/config/aiConfig.js'
 import { normalizeText } from '../../../shared/utils/dataFormat.js'
 import { buildAccidentFromReportText } from '../../reportImportService.js'
 import { callLegacyLlm } from '../agent/provider/legacyLlmFacade.js'
+import { resolveTransportEgressMode, sanitizeForProvider } from '../agent/egressSanitizer.js'
+
+const DEFAULT_AI_FETCH_TIMEOUT_MS = 60000
 
 export function createAiResponses({
   getAllAccidents,
@@ -9,7 +12,10 @@ export function createAiResponses({
   getAiConfig,
   normalizeCauseRecords,
   runPythonService,
-  getLegacyProviderResolver
+  getLegacyProviderResolver,
+  egressMode,
+  fetchImpl,
+  timeoutMs
 }) {
 function collectTopValues(accidents, field, limit = 5) {
   const counter = new Map()
@@ -95,18 +101,44 @@ function parseJsonLoose(text, fallback) {
   }
 }
 
-async function callResponsesApi({ systemPrompt, userPrompt }) {
+async function callResponsesApi({ systemPrompt, userPrompt, userPayload }) {
+  const effectiveFetch = fetchImpl || (typeof fetch !== 'undefined' ? fetch : null)
+  const effectiveTimeoutMs = Number.isFinite(Number(timeoutMs ?? process.env.S4J_LLM_TIMEOUT_MS)) && Number(timeoutMs ?? process.env.S4J_LLM_TIMEOUT_MS) > 0
+    ? Number(timeoutMs ?? process.env.S4J_LLM_TIMEOUT_MS)
+    : DEFAULT_AI_FETCH_TIMEOUT_MS
+
+  const serializePrompt = (mode) => {
+    const cleanSystem = sanitizeForProvider(systemPrompt, { mode })
+    if (userPayload !== undefined) {
+      const cleanPayload = sanitizeForProvider(userPayload, { mode })
+      return {
+        systemPrompt: cleanSystem,
+        userPrompt: JSON.stringify(cleanPayload, null, 2)
+      }
+    }
+    return {
+      systemPrompt: cleanSystem,
+      userPrompt: sanitizeForProvider(userPrompt, { mode })
+    }
+  }
+
   // 优先走新 Provider 适配器；无真实 profile 时 callLegacyLlm 返回 null，
   // 自动回退到下方旧直连路径，保持 /api/ai/* 兼容性。
-  if (getLegacyProviderResolver()) {
+  if (typeof getLegacyProviderResolver === 'function' && getLegacyProviderResolver()) {
     try {
+      const provider = getLegacyProviderResolver()()
+      const adapterMode = provider?.local ? 'local-raw' : (egressMode === 'cloud-blocked' ? 'cloud-blocked' : 'cloud-redacted')
+      const prepared = serializePrompt(adapterMode)
       const text = await callLegacyLlm({
-        systemPrompt,
-        userPrompt,
-        providerResolver: getLegacyProviderResolver()
+        systemPrompt: prepared.systemPrompt,
+        userPrompt: prepared.userPrompt,
+        providerResolver: () => provider
       })
       if (text) return text
     } catch (error) {
+      if (error?.code === 'AGENT_EGRESS_BLOCKED') {
+        throw error
+      }
       // 落到旧直连兜底
     }
   }
@@ -115,32 +147,60 @@ async function callResponsesApi({ systemPrompt, userPrompt }) {
   if (!config.apiKey || !config.model) {
     return null
   }
+  if (typeof effectiveFetch !== 'function') {
+    throw new Error('fetch is unavailable')
+  }
 
-  const response = await fetch(`${config.baseUrl.replace(/\/$/, '')}/responses`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-
-      Authorization: `Bearer ${config.apiKey}`
-    },
-    body: JSON.stringify({
-      model: config.model,
-      input: [
-        {
-          role: 'system',
-          content: [{ type: 'input_text', text: systemPrompt }]
-        },
-        {
-          role: 'user',
-          content: [{ type: 'input_text', text: userPrompt }]
-        }
-      ],
-      // v1.2（C5）：reasoning_effort 仅对 OpenAI o 系列推理模型有效，避免在 gpt-4o 等模型上误传
-      reasoning: config.reasoningEffort && shouldUseReasoningEffort(config.model)
-        ? { effort: config.reasoningEffort }
-        : undefined
-    })
+  const directMode = resolveTransportEgressMode({
+    providerType: config.provider || 'openai',
+    baseUrl: config.baseUrl || '',
+    requestedMode: egressMode
   })
+  const prepared = serializePrompt(directMode)
+
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, effectiveTimeoutMs)
+  if (typeof timer.unref === 'function') timer.unref()
+
+  let response
+  try {
+    response = await effectiveFetch(`${config.baseUrl.replace(/\/$/, '')}/responses`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey}`
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: config.model,
+        input: [
+          {
+            role: 'system',
+            content: [{ type: 'input_text', text: prepared.systemPrompt }]
+          },
+          {
+            role: 'user',
+            content: [{ type: 'input_text', text: prepared.userPrompt }]
+          }
+        ],
+        // v1.2（C5）：reasoning_effort 仅对 OpenAI o 系列推理模型有效，避免在 gpt-4o 等模型上误传
+        reasoning: config.reasoningEffort && shouldUseReasoningEffort(config.model)
+          ? { effort: config.reasoningEffort }
+          : undefined
+      })
+    })
+  } catch (error) {
+    if (timedOut) {
+      throw new Error(`LLM request timed out after ${effectiveTimeoutMs}ms`)
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
 
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) {
@@ -176,7 +236,7 @@ async function createTraceAiResponse(body) {
   try {
     const llmText = await callResponsesApi({
       systemPrompt: 'You are a chemical safety analysis assistant. Respond with JSON only.',
-      userPrompt: JSON.stringify({
+      userPayload: {
         task: 'trace',
         query: body.accidentName || body.accidentId || '',
         accident: accident || null,
@@ -187,7 +247,7 @@ async function createTraceAiResponse(body) {
           recommendations: ['string'],
           confidenceNote: 'string'
         }
-      }, null, 2)
+      }
     })
 
     const parsed = parseJsonLoose(llmText, null)
@@ -232,7 +292,7 @@ async function createPredictAiResponse(body) {
   try {
     const llmText = await callResponsesApi({
       systemPrompt: 'You are a chemical accident prediction assistant. Respond with JSON only.',
-      userPrompt: JSON.stringify({
+      userPayload: {
         task: 'predict',
         keyword: body.keyword || '',
         localPrediction: body.localResult || null,
@@ -242,7 +302,7 @@ async function createPredictAiResponse(body) {
           recommendations: ['string'],
           confidenceNote: 'string'
         }
-      }, null, 2)
+      }
     })
 
     const parsed = parseJsonLoose(llmText, null)
@@ -295,7 +355,7 @@ async function createSolutionAiResponse(body) {
   try {
     const llmText = await callResponsesApi({
       systemPrompt: 'You are a chemical safety solution assistant. Respond with JSON only.',
-      userPrompt: JSON.stringify({
+      userPayload: {
         task: 'solution',
         keyword: body.keyword || '',
         localPrediction: body.localPrediction || null,
@@ -307,7 +367,7 @@ async function createSolutionAiResponse(body) {
           managementControls: ['string'],
           emergencyActions: ['string']
         }
-      }, null, 2)
+      }
     })
 
     const parsed = parseJsonLoose(llmText, null)
@@ -361,7 +421,7 @@ async function createReportImportResponse(body) {
   try {
     const llmText = await callResponsesApi({
       systemPrompt: 'You extract structured chemical accident report fields. Return JSON only.',
-      userPrompt: JSON.stringify({
+      userPayload: {
         task: 'report_import',
         fileName,
         reportText,
@@ -386,7 +446,7 @@ async function createReportImportResponse(body) {
           unitOperation: 'string',
           processOperation: 'string'
         }
-      }, null, 2)
+      }
     })
 
     const parsed = parseJsonLoose(llmText, null)

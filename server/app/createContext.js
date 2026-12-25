@@ -1,7 +1,7 @@
-import { createApplicationContext as createRuntimeContext } from '../applicationRuntime.js'
+import { createRuntime } from '../applicationRuntime.js'
 
 export function createApplicationContext(options = {}) {
-  if (options.db) {
+  if (options.db && (options.hooks || options.apiRouter || options.handleRequest)) {
     options.hooks?.onAuthSchema?.()
     options.hooks?.onValidationSchema?.()
     return {
@@ -11,5 +11,5 @@ export function createApplicationContext(options = {}) {
       close: options.close || (() => {})
     }
   }
-  return createRuntimeContext(options)
+  return createRuntime({ ...(options.config || {}), ...options })
 }

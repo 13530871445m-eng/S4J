@@ -13,7 +13,9 @@ import {
 import { createJobManager } from '../services/workbench/jobManager.js'
 import { createWorkbenchReportDocx as defaultCreateWorkbenchReportDocx } from '../services/workbench/reportExport.js'
 import { getWorkbenchTrustRuntime } from '../services/workbench/trustRuntime.js'
+import { isLegacyIndustrialAdaptersEnabled } from '../app/config.js'
 import { hasPermission } from '../auth/permissions.js'
+import { validateTelemetrySnapshot } from '../services/workbench/telemetry/contract.js'
 import { createRealTelemetryProvider } from '../services/workbench/telemetry/realProvider.js'
 import { createSimulationProvider } from '../services/workbench/telemetry/simulationProvider.js'
 import { createConfiguredTelemetryAdapter } from '../services/workbench/telemetry/adapters/configuredAdapter.js'
@@ -67,15 +69,25 @@ export default function registerWorkbench(router, ctx) {
     deepJobs = createJobManager({ concurrency: 1 }),
     telemetryProvider = null,
     telemetryProviders = {},
-    analysisRateLimiter = null
+    analysisRateLimiter = null,
+    enableLegacyIndustrialAdapters,
+    env = process.env
   } = ctx
 
   if (db && typeof db.exec === 'function') initializeTelemetrySchema(db)
 
+  const legacyIndustrialEnabled = typeof enableLegacyIndustrialAdapters === 'boolean'
+    ? enableLegacyIndustrialAdapters
+    : isLegacyIndustrialAdaptersEnabled(env)
+  const realAdapter = telemetryProviders.realAdapter
+    || (legacyIndustrialEnabled ? createConfiguredTelemetryAdapter(env) : null)
+
   const providers = {
     simulation: telemetryProviders.simulation || telemetryProvider || createSimulationProvider(),
     real: telemetryProviders.real || createRealTelemetryProvider({
-      adapter: telemetryProviders.realAdapter || createConfiguredTelemetryAdapter()
+      adapter: realAdapter,
+      frozen: !legacyIndustrialEnabled,
+      env
     }),
     replay: telemetryProviders.replay || null
   }
@@ -167,6 +179,50 @@ export default function registerWorkbench(router, ctx) {
         previousEvents,
         accidents: getAllAccidents()
       })
+      const limitations = [
+        ...(Array.isArray(snapshot.limitations) ? snapshot.limitations : []),
+        snapshot.sourceType === 'simulation' ? '当前为固定种子仿真数据，不代表现场观测或实时设备状态。' : '',
+        snapshot.quality === 'stale' || snapshot.quality === 'invalid' ? '当前快照数据质量不足，不应作为正常运行读数使用。' : ''
+      ].filter(Boolean)
+      sendJson(res, 200, {
+        snapshot: { ...snapshot, storedId: null },
+        readOnly: true,
+        sourceType: snapshot.sourceType,
+        quality: snapshot.quality,
+        warnings: evaluation.events,
+        transitions: evaluation.transitions,
+        limitations
+      })
+    } catch (error) {
+      sendTelemetryError(res, error)
+    }
+  })
+
+  router.post('/api/workbench/telemetry/replay', async (req, res) => {
+    if (!requireTelemetryPermission(req, res, 'warning.manage')) return
+    try {
+      const body = await (readJsonBody ? readJsonBody(req) : Promise.resolve({}))
+      let snapshot
+      if (body && body.snapshot && typeof body.snapshot === 'object') {
+        snapshot = validateTelemetrySnapshot({
+          ...body.snapshot,
+          sourceType: body.snapshot.sourceType || 'replay'
+        })
+      } else {
+        const sourceType = String(body?.sourceType || 'simulation')
+        const provider = getTelemetryProvider(sourceType)
+        const tick = Number(body?.tick)
+        snapshot = await provider.readSnapshot({
+          scenarioId: body?.scenarioId || 'normal',
+          tick: Number.isFinite(tick) ? tick : 0,
+          deviceId: body?.deviceId || undefined
+        })
+      }
+      const previousEvents = warningHistory(snapshot.providerId)
+      const evaluation = evaluateWarningEvents(snapshot, {
+        previousEvents,
+        accidents: getAllAccidents()
+      })
       const warnings = persistWarnings(evaluation.events)
       let storedId = null
       if (db && typeof db.exec === 'function') storedId = saveTelemetrySnapshot(db, snapshot)
@@ -176,7 +232,7 @@ export default function registerWorkbench(router, ctx) {
         snapshot.sourceType === 'simulation' ? '当前为固定种子仿真数据，不代表现场观测或实时设备状态。' : '',
         snapshot.quality === 'stale' || snapshot.quality === 'invalid' ? '当前快照数据质量不足，不应作为正常运行读数使用。' : ''
       ].filter(Boolean)
-      sendJson(res, 200, {
+      sendJson(res, 201, {
         snapshot: { ...snapshot, storedId },
         sourceType: snapshot.sourceType,
         quality: snapshot.quality,

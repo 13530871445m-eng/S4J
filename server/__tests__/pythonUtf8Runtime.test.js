@@ -88,7 +88,28 @@ describe('Python UTF-8 process boundary', () => {
     pool.shutdown()
   })
 
-  it('kills a worker after a failed result', async () => {
+  it('keeps the hot worker alive after a business error result and reuses it for subsequent calls', async () => {
+    const child = fakeChild()
+    const spawnImpl = vi.fn(() => child)
+    const pool = new PythonWorkerPool({
+      scriptName: 'worker.py',
+      scriptDir: 'server',
+      getPythonExecutable: () => 'python',
+      spawnImpl
+    })
+    const pending = pool.request({ cmd: 'bad' })
+    child.stdout.emit('data', '{"status":"error","message":"boom"}\n')
+    await expect(pending).rejects.toThrow(/boom/)
+    expect(child.kill).not.toHaveBeenCalled()
+
+    const nextPending = pool.request({ cmd: 'good' })
+    child.stdout.emit('data', '{"status":"ok","value":42}\n')
+    await expect(nextPending).resolves.toEqual({ status: 'ok', value: 42 })
+    expect(spawnImpl).toHaveBeenCalledTimes(1)
+    pool.shutdown()
+  })
+
+  it('retires and kills a worker when the process crashes unexpectedly', async () => {
     const child = fakeChild()
     const pool = new PythonWorkerPool({
       scriptName: 'worker.py',
@@ -96,9 +117,10 @@ describe('Python UTF-8 process boundary', () => {
       getPythonExecutable: () => 'python',
       spawnImpl: () => child
     })
-    const pending = pool.request({ cmd: 'x' })
-    child.stdout.emit('data', '{"status":"error","message":"boom"}\n')
-    await expect(pending).rejects.toThrow(/boom/)
+    const pending = pool.request({ cmd: 'crash' })
+    child.stderr.emit('data', 'Segmentation fault')
+    child.emit('close', 139)
+    await expect(pending).rejects.toThrow(/Segmentation fault/)
     expect(child.kill).toHaveBeenCalledWith('SIGKILL')
     pool.shutdown()
   })

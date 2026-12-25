@@ -11,7 +11,7 @@ const COMPATIBLE_DEFAULT_CAPABILITIES = {
   maxContextTokens: 32768
 }
 
-export function createOpenAiCompatibleProvider({ profile, apiKey, fetchImpl, capabilities } = {}) {
+export function createOpenAiCompatibleProvider({ profile, apiKey, fetchImpl, capabilities, egressMode, timeoutMs } = {}) {
   if (!profile) throw new TypeError('profile is required')
   const mergedCapabilities = {
     ...COMPATIBLE_DEFAULT_CAPABILITIES,
@@ -22,6 +22,8 @@ export function createOpenAiCompatibleProvider({ profile, apiKey, fetchImpl, cap
     profile,
     apiKey,
     fetchImpl,
-    capabilities: mergedCapabilities
+    capabilities: mergedCapabilities,
+    egressMode,
+    timeoutMs
   })
 }

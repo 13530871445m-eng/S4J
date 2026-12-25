@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveAccessPolicy } from '../auth/accessPolicy.js'
+import { resolveAccessPolicy, UNREGISTERED_ROUTE_PERMISSION } from '../auth/accessPolicy.js'
 import { createRequestSecurity } from '../middleware/requestSecurity.js'
+import { buildApiRouter } from '../routes/index.js'
+import { AUTH_PERMISSIONS } from '../auth/schema.js'
 
 const POLICY_CASES = [
   ['GET', '/api/health', true, null, false],
@@ -28,6 +30,7 @@ const POLICY_CASES = [
   ['POST', '/api/workbench/report/docx', false, 'report.export', true],
   ['GET', '/api/workbench/telemetry/capabilities', false, 'monitor.read', false],
   ['GET', '/api/workbench/telemetry/snapshot', false, 'monitor.read', false],
+  ['POST', '/api/workbench/telemetry/replay', false, 'warning.manage', true],
   ['GET', '/api/workbench/telemetry/history', false, 'monitor.read', false],
   ['GET', '/api/workbench/warnings', false, 'monitor.read', false],
   ['POST', '/api/workbench/warnings/1/ack', false, 'warning.ack', true],
@@ -149,9 +152,65 @@ describe('global API access policy', () => {
     expect(resolveAccessPolicy(method, pathname)).toEqual({ public: isPublic, permission, csrf })
   })
 
-  it('requires authentication and CSRF for unknown state-changing API paths before 404', () => {
-    expect(resolveAccessPolicy('GET', '/api/not-yet-defined')).toEqual({ public: false, permission: null, csrf: false })
-    expect(resolveAccessPolicy('POST', '/api/not-yet-defined')).toEqual({ public: false, permission: null, csrf: true })
+  it('fails closed for unknown API paths even for authenticated admins', async () => {
+    expect(resolveAccessPolicy('GET', '/api/not-yet-defined')).toEqual({
+      public: false,
+      permission: UNREGISTERED_ROUTE_PERMISSION,
+      csrf: false
+    })
+    expect(resolveAccessPolicy('POST', '/api/not-yet-defined')).toEqual({
+      public: false,
+      permission: UNREGISTERED_ROUTE_PERMISSION,
+      csrf: true
+    })
+
+    const responses = []
+    const adminAuth = {
+      user: {
+        id: 'admin-1',
+        username: 'admin',
+        permissions: AUTH_PERMISSIONS.map(([key]) => key)
+      },
+      session: { id: 'session-admin' }
+    }
+    const guard = createRequestSecurity({
+      sessionService: { authenticate: () => adminAuth, verifyCsrf: () => true },
+      sendJson: (_res, statusCode, body) => responses.push({ statusCode, body }),
+      audit: { write: () => {} }
+    })
+
+    const denied = await guard.guard({ method: 'GET', headers: {} }, {}, '/api/not-yet-defined')
+    expect(denied.allowed).toBe(false)
+    expect(responses.at(-1)).toMatchObject({ statusCode: 403, body: { code: 'PERMISSION_DENIED' } })
+  })
+
+  it('covers every route registered on the unified API router without falling through to fail-closed deny', () => {
+    const noop = () => null
+    const ctx = new Proxy({
+      sendJson: noop,
+      sendNoContent: noop,
+      sendAttachment: noop,
+      readJsonBody: async () => ({}),
+      getAllAccidents: () => [],
+      getAllRiskPoints: () => [],
+      getDatasetSignature: () => 'sig',
+      getCaseLibrarySignature: () => 'sig',
+      getLecConfig: () => ({}),
+      getAiConfig: () => ({}),
+      summarizeAccimapValidation: () => ({}),
+      specialGasReviewService: { listReviewCases: () => [], getReviewPacket: () => null, saveReview: async () => ({}) },
+      specialGasValidationRunner: { freezeProject: async () => ({}), startRun: async () => ({}), getRun: () => null, getLatestReport: () => null },
+      agent: { sessionRepo: {}, providerRepo: {}, coordinator: {}, eventBus: {}, confirmations: {}, artifacts: {}, executor: {}, uiIntentRegistry: {} }
+    }, {
+      get(target, key) { return key in target ? target[key] : noop }
+    })
+    const router = buildApiRouter(ctx)
+    expect(router.routes.length).toBeGreaterThan(60)
+    for (const route of router.routes) {
+      const samplePath = route.pattern.replace(/:[^/]+/g, 'sample-id')
+      const policy = resolveAccessPolicy(route.method, samplePath)
+      expect(policy.permission, `Unregistered policy for ${route.method} ${route.pattern}`).not.toBe(UNREGISTERED_ROUTE_PERMISSION)
+    }
   })
 
   it('allows only public requests or authenticated requests satisfying permission and CSRF checks', async () => {

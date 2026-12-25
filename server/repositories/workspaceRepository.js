@@ -74,7 +74,7 @@ function getAllAccidents() {
       .all()
       .map((row) => JSON.parse(row.payload))
   }
-  return cachedAccidents.slice()
+  return structuredClone(cachedAccidents)
 }
 
 function getAccidentName(accident) {
@@ -129,7 +129,7 @@ function getAllRiskPoints() {
 
 function getLecConfig() {
   const row = db.prepare('SELECT payload FROM lec_config WHERE id = 1').get()
-  return row ? JSON.parse(row.payload) : DEFAULT_LEC_CONFIG
+  return row ? JSON.parse(row.payload) : structuredClone(DEFAULT_LEC_CONFIG)
 }
 
 function getAiConfig(includeSecrets = false) {
@@ -177,6 +177,18 @@ function getAccidentById(accidentId) {
   return getAccidentByExternalId(accidentId)
 }
 
+function runInTransaction(fn) {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = fn()
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
 function updateAccident(accidentId, patch = {}) {
   const current = getAccidentByExternalId(accidentId)
   if (!current) return null
@@ -186,25 +198,29 @@ function updateAccident(accidentId, patch = {}) {
     id: current.id ?? accidentId
   }
   const importedAt = new Date().toISOString()
-  db.prepare(`
-    INSERT INTO accidents (external_id, source_name, payload, imported_at)
-    VALUES (?, ?, ?, ?)
-    ON CONFLICT(external_id) DO UPDATE SET
-      payload = excluded.payload,
-      imported_at = excluded.imported_at
-  `).run(String(accidentId), 'manual-edit', JSON.stringify(next), importedAt)
+  runInTransaction(() => {
+    db.prepare(`
+      INSERT INTO accidents (external_id, source_name, payload, imported_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(external_id) DO UPDATE SET
+        payload = excluded.payload,
+        imported_at = excluded.imported_at
+    `).run(String(accidentId), 'manual-edit', JSON.stringify(next), importedAt)
+    clearAnalysisCache()
+  })
   invalidateAccidentCache()
-  clearAnalysisCache()
   invalidateAnalysisState()
-  return next
+  return structuredClone(next)
 }
 
 function deleteAccident(accidentId) {
   const current = getAccidentByExternalId(accidentId)
   if (!current) return false
-  db.prepare('DELETE FROM accidents WHERE external_id = ?').run(String(accidentId))
+  runInTransaction(() => {
+    db.prepare('DELETE FROM accidents WHERE external_id = ?').run(String(accidentId))
+    clearAnalysisCache()
+  })
   invalidateAccidentCache()
-  clearAnalysisCache()
   invalidateAnalysisState()
   return true
 }
@@ -212,9 +228,8 @@ function deleteAccident(accidentId) {
 function saveAccidents(accidents, sourceName = 'manual-import') {
   assertNoHeuristicBackfill(accidents, '导入数据')
   const importedAt = new Date().toISOString()
-  let totalChanges = 0
-  db.exec('BEGIN')
-  try {
+  const totalChanges = runInTransaction(() => {
+    let changes = 0
     const stmt = db.prepare(`
       INSERT INTO accidents (external_id, source_name, payload, imported_at)
       VALUES (?, ?, ?, ?)
@@ -228,17 +243,16 @@ function saveAccidents(accidents, sourceName = 'manual-import') {
     accidents.forEach((accident, index) => {
       const externalId = String(accident.id ?? index + 1)
       const runResult = stmt.run(externalId, sourceName, JSON.stringify(accident), importedAt)
-      totalChanges += runResult?.changes ?? 0
+      changes += runResult?.changes ?? 0
     })
-    db.exec('COMMIT')
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
-  }
+    if (changes > 0) {
+      clearAnalysisCache()
+    }
+    return changes
+  })
 
   if (totalChanges > 0) {
     invalidateAccidentCache()
-    clearAnalysisCache()
     invalidateAnalysisState()
   }
 
@@ -277,10 +291,12 @@ function deleteRiskPoint(id) {
 }
 
 function clearWorkspaceData() {
-  db.exec('DELETE FROM accidents')
-  db.exec('DELETE FROM risk_points')
+  runInTransaction(() => {
+    db.exec('DELETE FROM accidents')
+    db.exec('DELETE FROM risk_points')
+    clearAnalysisCache()
+  })
   invalidateAccidentCache()
-  clearAnalysisCache()
   invalidateAnalysisState()
 }
 

@@ -1,7 +1,10 @@
 import { normalizeCapabilities } from './capabilities.js'
+import { parseAnswerEnvelope } from './normalize.js'
+import { sanitizeMessagesForTransport } from '../egressSanitizer.js'
 import { AgentError, AGENT_ERROR_CODES } from '../errors.js'
 
 const DEFAULT_FETCH = typeof fetch !== 'undefined' ? fetch : null
+export const DEFAULT_PROVIDER_TIMEOUT_MS = 60000
 
 const PROVIDER_DEFAULT_CAPABILITIES = {
   nativeToolCalling: true,
@@ -47,7 +50,19 @@ function parseSSEData(line) {
   }
 }
 
-export function createOpenAiChatCompletionsProvider({ profile, apiKey, fetchImpl, capabilities } = {}) {
+function resolveTimeoutMs(timeoutMs) {
+  const candidate = Number(timeoutMs ?? process.env.S4J_LLM_TIMEOUT_MS ?? DEFAULT_PROVIDER_TIMEOUT_MS)
+  return Number.isFinite(candidate) && candidate > 0 ? candidate : DEFAULT_PROVIDER_TIMEOUT_MS
+}
+
+export function createOpenAiChatCompletionsProvider({
+  profile,
+  apiKey,
+  fetchImpl,
+  capabilities,
+  egressMode,
+  timeoutMs
+} = {}) {
   if (!profile) throw new TypeError('profile is required')
   const fetchFn = fetchImpl || DEFAULT_FETCH
   if (typeof fetchFn !== 'function') throw new TypeError('fetchImpl is required')
@@ -58,13 +73,19 @@ export function createOpenAiChatCompletionsProvider({ profile, apiKey, fetchImpl
     return caps
   }
 
-  async function* createResponse({ messages = [], tools = [], signal, metadata = {} } = {}) {
+  async function* createResponse({ messages = [], tools = [], signal, metadata = {}, egressMode: callEgressMode, timeoutMs: callTimeoutMs } = {}) {
     if (signal?.aborted) {
       throw new AgentError(AGENT_ERROR_CODES.RUN_CANCELLED, '运行已被取消。', { statusCode: 499 })
     }
 
+    const sanitizedMessages = sanitizeMessagesForTransport(messages, {
+      providerType: profile.providerType,
+      baseUrl: profile.baseUrl,
+      egressMode: callEgressMode ?? egressMode
+    })
+
     const url = `${profile.baseUrl.replace(/\/$/, '')}/chat/completions`
-    const translatedMessages = messages.map(translateMessage).filter(Boolean)
+    const translatedMessages = sanitizedMessages.map(translateMessage).filter(Boolean)
     const body = {
       model: profile.model,
       messages: translatedMessages,
@@ -78,18 +99,51 @@ export function createOpenAiChatCompletionsProvider({ profile, apiKey, fetchImpl
     const headers = { 'Content-Type': 'application/json' }
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`
 
+    const effectiveTimeoutMs = resolveTimeoutMs(callTimeoutMs ?? timeoutMs)
+    const requestController = new AbortController()
+    let timedOut = false
+    const onCallerAbort = () => requestController.abort()
+    if (signal) {
+      signal.addEventListener('abort', onCallerAbort, { once: true })
+    }
+    const timer = setTimeout(() => {
+      timedOut = true
+      requestController.abort()
+    }, effectiveTimeoutMs)
+    if (typeof timer.unref === 'function') timer.unref()
+
+    const cleanupTimeout = () => {
+      clearTimeout(timer)
+      if (signal) signal.removeEventListener('abort', onCallerAbort)
+    }
+
     let response
     try {
-      response = await fetchFn(url, { method: 'POST', headers, body: JSON.stringify(body), signal })
+      response = await fetchFn(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal: requestController.signal
+      })
     } catch (error) {
+      cleanupTimeout()
       if (signal?.aborted) {
         throw new AgentError(AGENT_ERROR_CODES.RUN_CANCELLED, '运行已被取消。', { statusCode: 499 })
+      }
+      if (timedOut) {
+        yield {
+          type: 'provider_error',
+          code: 'AGENT_PROVIDER_UNAVAILABLE',
+          message: `Provider request timed out after ${effectiveTimeoutMs}ms`
+        }
+        return
       }
       yield { type: 'provider_error', code: 'AGENT_PROVIDER_UNAVAILABLE', message: error?.message || 'Network error' }
       return
     }
 
     if (!response.ok) {
+      cleanupTimeout()
       let message = `Provider returned ${response.status}`
       try {
         const errorBody = await response.json()
@@ -100,6 +154,7 @@ export function createOpenAiChatCompletionsProvider({ profile, apiKey, fetchImpl
     }
 
     if (!response.body) {
+      cleanupTimeout()
       yield { type: 'provider_error', code: 'AGENT_PROVIDER_UNAVAILABLE', message: 'No response body' }
       return
     }
@@ -109,25 +164,43 @@ export function createOpenAiChatCompletionsProvider({ profile, apiKey, fetchImpl
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
+    let accumulatedText = ''
+    let completedEmitted = false
     const toolCallAccumulators = new Map()
-    let emittedStartedFor = new Set()
+    const emittedStartedFor = new Set()
+    const expectEnvelope = metadata?.expectEnvelope === true
+
+    const buildCompletedEvent = (finishReason) => {
+      const envelope = parseAnswerEnvelope(accumulatedText, { allowPlainTextFallback: expectEnvelope })
+      return envelope
+        ? { type: 'response_completed', finishReason, envelope }
+        : { type: 'response_completed', finishReason }
+    }
 
     try {
       while (true) {
         if (signal?.aborted) {
           throw new AgentError(AGENT_ERROR_CODES.RUN_CANCELLED, '运行已被取消。', { statusCode: 499 })
         }
+        if (timedOut) {
+          yield {
+            type: 'provider_error',
+            code: 'AGENT_PROVIDER_UNAVAILABLE',
+            message: `Provider stream timed out after ${effectiveTimeoutMs}ms`
+          }
+          return
+        }
 
         const { done, value } = await reader.read()
         if (done) break
 
         buffer += decoder.decode(value, { stream: true })
-        const frames = buffer.split('\n\n')
+        const frames = buffer.split(/\r?\n\r?\n/)
         buffer = frames.pop() || ''
 
         for (const frameText of frames) {
           if (!frameText.trim()) continue
-          const lines = frameText.split('\n')
+          const lines = frameText.split(/\r?\n/)
           for (const line of lines) {
             if (!line.startsWith('data:')) continue
             const chunk = parseSSEData(line)
@@ -135,7 +208,6 @@ export function createOpenAiChatCompletionsProvider({ profile, apiKey, fetchImpl
 
             const choice = chunk.choices?.[0]
             if (!choice) {
-              // Usage-only chunk (no choices)
               if (chunk.usage) {
                 yield {
                   type: 'usage',
@@ -150,12 +222,11 @@ export function createOpenAiChatCompletionsProvider({ profile, apiKey, fetchImpl
 
             const delta = choice.delta || {}
 
-            // Text content
             if (typeof delta.content === 'string' && delta.content.length > 0) {
+              accumulatedText += delta.content
               yield { type: 'text_delta', delta: delta.content }
             }
 
-            // Tool calls
             if (Array.isArray(delta.tool_calls)) {
               if (!caps.nativeToolCalling) {
                 yield {
@@ -186,15 +257,12 @@ export function createOpenAiChatCompletionsProvider({ profile, apiKey, fetchImpl
               }
             }
 
-            // Finish reason
             if (choice.finish_reason) {
-              // Emit completed for all accumulated tool calls
               if (choice.finish_reason === 'tool_calls') {
-                for (const [idx, acc] of toolCallAccumulators) {
+                for (const [, acc] of toolCallAccumulators) {
                   yield { type: 'tool_call_completed', callId: acc.callId, arguments: acc.argsBuffer }
                 }
               }
-              // Usage may come in the final chunk
               if (chunk.usage) {
                 yield {
                   type: 'usage',
@@ -204,16 +272,33 @@ export function createOpenAiChatCompletionsProvider({ profile, apiKey, fetchImpl
                   }
                 }
               }
-              yield { type: 'response_completed', finishReason: choice.finish_reason }
+              completedEmitted = true
+              yield buildCompletedEvent(choice.finish_reason)
             }
           }
         }
       }
+
+      if (!completedEmitted) {
+        completedEmitted = true
+        yield buildCompletedEvent('stop')
+      }
     } catch (error) {
-      if (error?.code === AGENT_ERROR_CODES.RUN_CANCELLED) throw error
+      if (error?.code === AGENT_ERROR_CODES.RUN_CANCELLED || signal?.aborted) {
+        throw new AgentError(AGENT_ERROR_CODES.RUN_CANCELLED, '运行已被取消。', { statusCode: 499 })
+      }
+      if (timedOut) {
+        yield {
+          type: 'provider_error',
+          code: 'AGENT_PROVIDER_UNAVAILABLE',
+          message: `Provider stream timed out after ${effectiveTimeoutMs}ms`
+        }
+        return
+      }
       yield { type: 'provider_error', code: 'AGENT_PROVIDER_UNAVAILABLE', message: error?.message || 'Stream error' }
       return
     } finally {
+      cleanupTimeout()
       try { reader.releaseLock() } catch { /* already released */ }
     }
   }

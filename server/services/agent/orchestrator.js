@@ -1,6 +1,8 @@
 import { AgentError, AGENT_ERROR_CODES } from './errors.js'
 import { verifyAnswerEnvelope } from './citationVerifier.js'
 import { computeTrustAssessment } from './trustAssessment.js'
+import { sanitizeForProvider } from './egressSanitizer.js'
+import { normalizeAnswerEnvelope, parseAnswerEnvelope } from './provider/normalize.js'
 
 const TRANSITIONS = Object.freeze({
   received: new Set(['routing']),
@@ -189,13 +191,16 @@ export function createAgentOrchestrator({
       })
       const computeNodes = ready.filter((node) => !isReadNode(node))
 
-      // Execute read nodes in groups of up to maxParallelReads
-      const readBatch = readNodes.slice(0, budget.maxParallelReads || 3)
-      const remainingAfterRead = ready.filter((n) => !readBatch.includes(n))
+      // Execute read nodes in parallel up to maxParallelReads within remaining call budget
+      const remainingCallBudget = Math.max(0, (budget.maxToolCalls || 12) - toolCallCount)
+      const readBatch = readNodes.slice(0, Math.min(budget.maxParallelReads || 3, remainingCallBudget))
 
-      for (const node of readBatch) {
-        if (!checkBudget()) { budgetExhausted = true; break }
-        await executeNode(node)
+      if (readBatch.length > 0) {
+        if (!checkBudget()) {
+          budgetExhausted = true
+          break
+        }
+        await Promise.all(readBatch.map((node) => executeNode(node)))
         if (checkAbort()) return makeResult('cancelled')
       }
 
@@ -271,37 +276,69 @@ export function createAgentOrchestrator({
     const maxCorrections = 1
 
     async function requestEnvelope(extraMessages = []) {
+      const effectiveEgressMode = provider?.local ? 'local-raw' : 'cloud-redacted'
       const context = contextBuilder?.build
-        ? await contextBuilder.build({ sessionId: run?.sessionId, userMessage: input, evidenceIndex, toolResults })
+        ? await contextBuilder.build({
+          sessionId: run?.sessionId,
+          userMessage: input,
+          evidenceIndex,
+          toolResults,
+          egressMode: effectiveEgressMode
+        })
         : { messages: [], budget: {} }
+
+      const rawUserPayload = {
+        input,
+        toolResults: toolResults.map((r) => ({
+          status: r.result.status,
+          data: r.result.data,
+          evidenceRefs: r.result.evidenceRefs
+        }))
+      }
+      const userContent = sanitizeForProvider(rawUserPayload, { mode: effectiveEgressMode })
 
       const messages = [
         ...(context.messages || []),
         {
           role: 'system',
           content: {
-            rules: '只引用当前运行证据索引中的证据。事实必须有证据，推断必须有方法和模型。'
+            rules: '只引用当前运行证据索引中的证据。事实必须有证据，推断必须有方法和模型。请仅返回符合 Answer Envelope 结构的 JSON：{"answer": string, "claims": [{"id": string, "text": string, "kind": "fact"|"inference"|"recommendation", "evidenceRefs": string[], "method"?: string, "model"?: string}], "limitations": string[], "advisory": boolean}。'
           }
         },
         {
           role: 'user',
-          content: { input, toolResults: toolResults.map((r) => ({ status: r.result.status, data: r.result.data, evidenceRefs: r.result.evidenceRefs })) }
+          content: userContent
         },
         ...extraMessages
       ]
 
       let collected = null
+      let textBuffer = ''
       try {
         const stream = provider.createResponse({
           messages,
           tools: [],
           signal,
-          metadata: { phase: correctionAttempts > 0 ? 'correction' : 'answer' }
+          metadata: {
+            phase: correctionAttempts > 0 ? 'correction' : 'answer',
+            expectEnvelope: true
+          }
         })
         for await (const event of stream) {
-          if (event?.type === 'response_completed' && event.envelope) {
-            collected = event.envelope
+          if (event?.type === 'text_delta' && typeof event.delta === 'string') {
+            textBuffer += event.delta
+          } else if (event?.type === 'provider_error') {
+            throw new AgentError(
+              event.code || AGENT_ERROR_CODES.PROVIDER_UNAVAILABLE,
+              event.message || 'Provider 请求失败。',
+              { statusCode: 503 }
+            )
+          } else if (event?.type === 'response_completed' && event.envelope) {
+            collected = normalizeAnswerEnvelope(event.envelope) || event.envelope
           }
+        }
+        if (!collected && textBuffer.trim()) {
+          collected = parseAnswerEnvelope(textBuffer, { allowPlainTextFallback: true })
         }
       } catch (error) {
         if (isCancelled(signal)) {

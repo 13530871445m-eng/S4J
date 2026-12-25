@@ -29,7 +29,7 @@ import { createUserRepository } from './auth/userRepository.js'
 import { createSessionService } from './auth/session.js'
 import { createAuditLogger } from './auth/audit.js'
 import { createRequestSecurity } from './middleware/requestSecurity.js'
-import { isLocalMode } from './app/config.js'
+import { loadServerConfig } from './app/config.js'
 import { assertSafeDatabasePath } from './security/dataPaths.js'
 import { ensureLocalModeAdmin } from './auth/localMode.js'
 import { loginRateLimiter, recoveryRateLimiter, analysisRateLimiter } from './middleware/rateLimit.js'
@@ -39,6 +39,8 @@ import { createGnnRuntime } from './services/gnn/runtime.js'
 import { createAiResponses } from './services/ai/responses.js'
 import { createAnalysisWarmup } from './services/analysisWarmup.js'
 import { composeAgentFoundation } from './services/agent/composeFoundation.js'
+import { initializeAgentSchema } from './services/agent/schema.js'
+import { initializeTelemetrySchema } from './services/workbench/telemetryRepository.js'
 import { seedBundledWorkspaceAccidentsIfNeeded } from './workspaceBootstrap.js'
 import {
   buildSnapshotStatus,
@@ -69,34 +71,7 @@ import { createSpecialGasValidationRunner } from './domains/specialGas/validatio
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
-const DATA_DIR = path.join(__dirname, 'data')
-const WORKSPACE_ACCIDENTS_PATH = process.env.S4J_WORKSPACE_SNAPSHOT_PATH
-  ? path.resolve(process.env.S4J_WORKSPACE_SNAPSHOT_PATH)
-  : path.join(__dirname, 'workspace', 'accidents.json')
-const GNN_RUNS_DIR = path.join(DATA_DIR, 'gnn-runs')
-const AGENT_ARTIFACT_DIR = path.join(DATA_DIR, 'agent-artifacts')
-const PYTHON_CACHE_DIR = path.join(DATA_DIR, 'python-cache')
-const HUGGINGFACE_CACHE_DIR = path.join(PYTHON_CACHE_DIR, 'huggingface')
-const VALIDATION_SNAPSHOT_ROOT = process.env.S4J_VALIDATION_SNAPSHOT_ROOT
-  ? path.resolve(process.env.S4J_VALIDATION_SNAPSHOT_ROOT)
-  : path.join(__dirname, 'validation', 'snapshots')
-const VALIDATION_WORK_ROOT = process.env.S4J_VALIDATION_WORK_ROOT
-  ? path.resolve(process.env.S4J_VALIDATION_WORK_ROOT)
-  : path.join(__dirname, 'validation', 'work')
-const VALIDATION_REPORT_ROOT = process.env.S4J_VALIDATION_REPORT_ROOT
-  ? path.resolve(process.env.S4J_VALIDATION_REPORT_ROOT)
-  : path.join(__dirname, 'validation', 'reports')
-const DB_PATH = assertSafeDatabasePath(process.env.S4J_DB_PATH
-  ? path.resolve(process.env.S4J_DB_PATH)
-  : path.join(DATA_DIR, 's4j.sqlite'))
-const PORT = Number(process.env.S4J_BACKEND_PORT || 3030)
-const DEFAULT_ANALYSIS_PREWARM_LIMIT = Math.max(0, Number(process.env.S4J_ANALYSIS_PREWARM_LIMIT || 50))
-const BUNDLED_RUNTIME_PYTHON_CANDIDATES = [
-  process.env.S4J_BUNDLED_PYTHON,
-  path.join(__dirname, '..', '_runtime', 'python', 'python.exe'),
-  path.join(__dirname, '..', '_runtime', 'python', 'Scripts', 'python.exe'),
-  path.join(__dirname, '..', '_runtime', 'python', 'bin', 'python')
-].filter(Boolean)
+
 const PYTHON_SCRIPT_REQUIREMENTS = {
   'bn_service.py': ['pgmpy', 'numpy', 'pandas'],
   'causal_service.py': ['pgmpy'],
@@ -109,98 +84,167 @@ const PYTHON_SCRIPT_REQUIREMENTS = {
   'trend_service.py': ['statsmodels', 'pandas']
 }
 
-const DEFAULT_GNN_SOURCE_DIR = process.env.S4J_GNN_SOURCE_DIR || path.join(__dirname, '..', 'accimap_gnn')
-const DEFAULT_PYTHON_CANDIDATES = [
-  process.env.S4J_PYTHON_PATH,
-
-  path.join(__dirname, '..', '.venv_runtime', 'Scripts', 'python.exe'),
-  ...BUNDLED_RUNTIME_PYTHON_CANDIDATES,
-  path.join(__dirname, '..', '.venv', 'Scripts', 'python.exe'),
-  'python'
-].filter(Boolean)
-
-if (!process.env.S4J_PYTHON_PATH) {
-  const bundledPython = DEFAULT_PYTHON_CANDIDATES.find((candidate) =>
-    candidate && candidate !== 'python' && existsSync(candidate)
-  )
-  if (bundledPython) {
-    process.env.S4J_PYTHON_PATH = bundledPython
-  }
-}
-
-if (!existsSync(DATA_DIR)) {
-  mkdirSync(DATA_DIR, { recursive: true })
-}
-if (!existsSync(GNN_RUNS_DIR)) {
-  mkdirSync(GNN_RUNS_DIR, { recursive: true })
-}
-if (!existsSync(AGENT_ARTIFACT_DIR)) {
-  mkdirSync(AGENT_ARTIFACT_DIR, { recursive: true })
-}
-if (!existsSync(PYTHON_CACHE_DIR)) {
-  mkdirSync(PYTHON_CACHE_DIR, { recursive: true })
-}
-if (!existsSync(HUGGINGFACE_CACHE_DIR)) {
-  mkdirSync(HUGGINGFACE_CACHE_DIR, { recursive: true })
-}
-
-const db = new DatabaseSync(DB_PATH)
-db.prepare('PRAGMA journal_mode = WAL').get()
 const ANALYSIS_CACHE_TYPES = {
   traceFull: 'trace_full',
   reverseTrace: 'reverse_trace',
   forwardPredict: 'forward_predict'
 }
 
-let datasetSignatureMetaKey = ''
-let datasetSignatureValue = ''
-initializeDatabase()
-initializeAuthSchema(db)
-initializeValidationSchema(db)
-initializeSpecialGasSchema(db)
-initializeSpecialGasValidationSchema(db)
-initializeSpecialGasReportsSchema(db)
-initializeAccidentCurationSchema(db)
-const accidentCuration = createAccidentCurationRepository(db)
-const validationRuntime = createValidationRuntime(db, {
+export const SQLITE_BUSY_TIMEOUT_MS = 5000
 
-  snapshotRoot: VALIDATION_SNAPSHOT_ROOT,
-  workRoot: VALIDATION_WORK_ROOT,
-  reportRoot: VALIDATION_REPORT_ROOT,
-  modelRecords: JSON.parse(readFileSync(path.join(DATA_DIR, 'workbenchModels.json'), 'utf8'))
-})
-const validationService = createValidationService(db, {
-  freezeProject: (projectId) => freezeValidationDataset(
-    db,
-    projectId,
-    path.join(VALIDATION_SNAPSHOT_ROOT, projectId)
-  ),
-  runProject: validationRuntime.runProject,
-  releaseReport: validationRuntime.releaseReport
-})
-const userRepository = createUserRepository(db)
-const sessionService = createSessionService(db)
-const auditLogger = createAuditLogger(db)
-const localModeState = { user: null, token: '', cookie: '' }
-if (isLocalMode()) {
-  localModeState.user = await ensureLocalModeAdmin({ users: userRepository, db })
-  console.log('[local-mode] bound to 127.0.0.1; browser session signs in as local-admin')
-}
-const requestSecurity = createRequestSecurity({
-  sessionService,
-  sendJson,
-  audit: auditLogger,
-  localMode: localModeState.user ? localModeState : null
-})
-const workspaceBootstrap = seedBundledWorkspaceAccidentsIfNeeded({
-  db,
-  workspacePath: WORKSPACE_ACCIDENTS_PATH
-})
-if (workspaceBootstrap.seeded) {
-  console.log(`[workspace-bootstrap] seeded ${workspaceBootstrap.count} accidents from ${WORKSPACE_ACCIDENTS_PATH}`)
+function sendJson(res, statusCode, payload) {
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'private, no-cache',
+    ...corsHeaders()
+  }
+  res.writeHead(statusCode, headers)
+  res.end(JSON.stringify(payload))
 }
 
-function initializeDatabase() {
+function attachmentContentType(filename) {
+  const lower = String(filename || '').toLowerCase()
+  if (lower.endsWith('.pdf')) return 'application/pdf'
+  if (lower.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  return 'application/octet-stream'
+}
+
+function sendAttachment(res, filename, buffer) {
+  const safeName = String(filename || 'download.bin')
+  res.writeHead(200, {
+    'Content-Type': attachmentContentType(safeName),
+    'Content-Disposition': `attachment; filename="${safeName.replace(/[^\x20-\x7E]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+    'Cache-Control': 'private, no-cache',
+    ...corsHeaders()
+  })
+  res.end(buffer)
+}
+
+function sendNoContent(res) {
+  res.writeHead(204, {
+    'Cache-Control': 'private, no-cache',
+    ...corsHeaders()
+  })
+  res.end()
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let size = 0
+    let settled = false
+    const fail = (error) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > 1024 * 1024) {
+        req.destroy()
+        fail(new Error('请求体超过 1024KB 限制。'))
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      if (settled) return
+      try {
+        const payload = parseUtf8JsonChunks(chunks)
+        settled = true
+        resolve(payload)
+      } catch (error) {
+        fail(error)
+      }
+    })
+    req.on('error', fail)
+  })
+}
+
+function readJsonFile(filePath, fallback = null) {
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf8'))
+  } catch {
+    return fallback
+  }
+}
+
+function writeJsonFile(filePath, payload) {
+  writeFileSync(filePath, JSON.stringify(payload, null, 2), 'utf8')
+}
+
+function stableStringify(value) {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(',')}]`
+  }
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+  }
+  return JSON.stringify(value)
+}
+
+function hashText(value) {
+  return createHash('sha1').update(String(value ?? '')).digest('hex')
+}
+
+function normalizeAccimapCauseList(value) {
+  return [...new Set(
+    (Array.isArray(value) ? value : [])
+      .map((item) => Number(item))
+      .filter((item) => Number.isFinite(item))
+  )].sort((a, b) => a - b)
+}
+
+function normalizeScenarioInput(input = {}) {
+  return {
+    accidentName: normalizeText(input.事故名称 || input.accidentName || ''),
+    accidentType: normalizeText(input.事故类型 || input.accidentType || ''),
+    processEquip: normalizeText(input.工艺设备 || input.processEquip || ''),
+    processOperation: normalizeText(input.工艺操作 || input.processOperation || ''),
+    unitOperation: normalizeText(input.单元操作 || input.unitOperation || ''),
+    operationStage: normalizeText(input.运营阶段 || input.operationStage || ''),
+    chemProcess: normalizeText(input.化工工艺 || input.chemProcess || ''),
+    accidentLevel: normalizeText(input.事故等级 || input.accidentLevel || ''),
+    industry: normalizeText(input.行业 || input.industry || ''),
+    directCause: normalizeText(input.直接原因 || input.directCause || ''),
+    indirectCause: normalizeText(input.间接原因 || input.indirectCause || ''),
+    economicLoss: normalizeText(input.经济损失 || input.economicLoss || ''),
+    deaths: Number.isFinite(Number(input.死亡人数 ?? input.deaths)) ? Number(input.死亡人数 ?? input.deaths) : 0,
+    injuries: Number.isFinite(Number(input.受伤人数 ?? input.injuries)) ? Number(input.受伤人数 ?? input.injuries) : 0,
+    accimapCauses: normalizeAccimapCauseList(input.accimapCauses)
+  }
+}
+
+function buildScenarioInputFromBody(body = {}) {
+  return normalizeScenarioInput({
+    事故名称: body.事故名称 || body.accidentName || '',
+    事故类型: body.事故类型 || body.accidentType || '',
+    工艺设备: body.工艺设备 || body.processEquip || '',
+    工艺操作: body.工艺操作 || body.processOperation || '',
+    单元操作: body.单元操作 || body.unitOperation || '',
+    运营阶段: body.运营阶段 || body.operationStage || '',
+    化工工艺: body.化工工艺 || body.chemProcess || '',
+    事故等级: body.事故等级 || body.accidentLevel || '',
+    行业: body.行业 || body.industry || '',
+    直接原因: body.直接原因 || body.directCause || '',
+    间接原因: body.间接原因 || body.indirectCause || '',
+    经济损失: body.经济损失 || body.economicLoss || '',
+    死亡人数: body.死亡人数 || body.deaths || 0,
+    受伤人数: body.受伤人数 || body.injuries || 0,
+    accimapCauses: body.accimapCauses
+  })
+}
+
+function buildTraceFullCacheKey(accidentId, fields = []) {
+  const normalizedFields = [...new Set((Array.isArray(fields) ? fields : []).map((item) => String(item).trim()).filter(Boolean))].sort()
+  return `${ANALYSIS_CACHE_TYPES.traceFull}:${accidentId}:${normalizedFields.join(',') || 'all'}`
+}
+
+function buildScenarioCacheKey(cacheType, input) {
+  return `${cacheType}:${hashText(stableStringify(normalizeScenarioInput(input)))}`
+}
+
+function initializeWorkspaceTables(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS accidents (
       external_id TEXT PRIMARY KEY,
@@ -269,357 +313,319 @@ function initializeDatabase() {
   }
 }
 
-const CACHEABLE_STATIC_ENDPOINTS = new Set([
-  '/api/workbench/overview',
-  '/api/workbench/accidents',
-  '/api/workbench/trust'
-])
-
-function sendJson(res, statusCode, payload) {
-  const headers = {
-    'Content-Type': 'application/json; charset=utf-8',
-    ...corsHeaders()
+function ensureDirectory(dirPath) {
+  if (!existsSync(dirPath)) {
+    mkdirSync(dirPath, { recursive: true })
   }
-  if (
-    statusCode === 200 &&
-    res.req &&
-    (res.req.method === 'GET' || res.req.method === 'HEAD') &&
-    CACHEABLE_STATIC_ENDPOINTS.has((res.req.url || '').split('?')[0])
-  ) {
-    headers['Cache-Control'] = 'public, max-age=60'
-  }
-  res.writeHead(statusCode, headers)
-  res.end(JSON.stringify(payload))
 }
 
-function attachmentContentType(filename) {
-  const lower = String(filename || '').toLowerCase()
-  if (lower.endsWith('.pdf')) return 'application/pdf'
-  if (lower.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  return 'application/octet-stream'
-}
+export function createRuntime(config = {}) {
+  const env = config.env || process.env
+  const baseConfig = loadServerConfig(env)
+  const effectiveConfig = { ...baseConfig, ...config }
 
-function sendAttachment(res, filename, buffer) {
-  const safeName = String(filename || 'download.bin')
-  res.writeHead(200, {
-    'Content-Type': attachmentContentType(safeName),
-    'Content-Disposition': `attachment; filename="${safeName.replace(/[^\x20-\x7E]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
-    ...corsHeaders()
-  })
-  res.end(buffer)
-}
+  const DATA_DIR = effectiveConfig.dataDir || path.join(__dirname, 'data')
+  const WORKSPACE_ACCIDENTS_PATH = effectiveConfig.workspaceSnapshotPath || path.join(__dirname, 'workspace', 'accidents.json')
+  const GNN_RUNS_DIR = effectiveConfig.gnnRunsDir || path.join(DATA_DIR, 'gnn-runs')
+  const AGENT_ARTIFACT_DIR = effectiveConfig.agentArtifactDir || path.join(DATA_DIR, 'agent-artifacts')
+  const PYTHON_CACHE_DIR = effectiveConfig.pythonCacheDir || path.join(DATA_DIR, 'python-cache')
+  const HUGGINGFACE_CACHE_DIR = effectiveConfig.huggingfaceCacheDir || path.join(PYTHON_CACHE_DIR, 'huggingface')
+  const VALIDATION_SNAPSHOT_ROOT = effectiveConfig.validationSnapshotRoot || path.join(__dirname, 'validation', 'snapshots')
+  const VALIDATION_WORK_ROOT = effectiveConfig.validationWorkRoot || path.join(__dirname, 'validation', 'work')
+  const VALIDATION_REPORT_ROOT = effectiveConfig.validationReportRoot || path.join(__dirname, 'validation', 'reports')
+  const DB_PATH = effectiveConfig.databasePath
+    ? assertSafeDatabasePath(path.resolve(effectiveConfig.databasePath))
+    : baseConfig.databasePath
+  const DEFAULT_ANALYSIS_PREWARM_LIMIT = Math.max(0, Number(effectiveConfig.analysisPrewarmLimit ?? 50))
+  const DEFAULT_GNN_SOURCE_DIR = effectiveConfig.gnnSourceDir || path.join(__dirname, '..', 'accimap_gnn')
 
-function sendNoContent(res) {
-  res.writeHead(204, corsHeaders())
-  res.end()
-}
+  const BUNDLED_RUNTIME_PYTHON_CANDIDATES = [
+    env.S4J_BUNDLED_PYTHON,
+    path.join(__dirname, '..', '_runtime', 'python', 'python.exe'),
+    path.join(__dirname, '..', '_runtime', 'python', 'Scripts', 'python.exe'),
+    path.join(__dirname, '..', '_runtime', 'python', 'bin', 'python')
+  ].filter(Boolean)
 
-function readJsonBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = []
-    let size = 0
-    let settled = false
-    const fail = (error) => {
-      if (settled) return
-      settled = true
-      reject(error)
+  const DEFAULT_PYTHON_CANDIDATES = [
+    env.S4J_PYTHON_PATH,
+    path.join(__dirname, '..', '.venv_runtime', 'Scripts', 'python.exe'),
+    ...BUNDLED_RUNTIME_PYTHON_CANDIDATES,
+    path.join(__dirname, '..', '.venv', 'Scripts', 'python.exe'),
+    'python'
+  ].filter(Boolean)
+
+  if (!env.S4J_PYTHON_PATH) {
+    const bundledPython = DEFAULT_PYTHON_CANDIDATES.find((candidate) =>
+      candidate && candidate !== 'python' && existsSync(candidate)
+    )
+    if (bundledPython && env === process.env) {
+      process.env.S4J_PYTHON_PATH = bundledPython
     }
-    req.on('data', (chunk) => {
-      size += chunk.length
-      if (size > 1024 * 1024) {
-        req.destroy()
-        fail(new Error('请求体超过 1024KB 限制。'))
-        return
-      }
-      chunks.push(chunk)
-    })
-    req.on('end', () => {
-      if (settled) return
-      try {
-        const payload = parseUtf8JsonChunks(chunks)
-        settled = true
-        resolve(payload)
-      } catch (error) {
-        fail(error)
-      }
-    })
-    req.on('error', fail)
+  }
+
+  ensureDirectory(DATA_DIR)
+  ensureDirectory(path.dirname(DB_PATH))
+  ensureDirectory(GNN_RUNS_DIR)
+  ensureDirectory(AGENT_ARTIFACT_DIR)
+  ensureDirectory(PYTHON_CACHE_DIR)
+  ensureDirectory(HUGGINGFACE_CACHE_DIR)
+
+  const ownsDb = !effectiveConfig.db
+  const db = effectiveConfig.db || new DatabaseSync(DB_PATH)
+  db.prepare('PRAGMA journal_mode = WAL').get()
+  db.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`)
+
+  let datasetSignatureMetaKey = ''
+  let datasetSignatureValue = ''
+
+  initializeWorkspaceTables(db)
+  initializeAuthSchema(db)
+  initializeValidationSchema(db)
+  initializeAgentSchema(db)
+  initializeTelemetrySchema(db)
+  initializeSpecialGasSchema(db)
+  initializeSpecialGasValidationSchema(db)
+  initializeSpecialGasReportsSchema(db)
+  initializeAccidentCurationSchema(db)
+
+  const accidentCuration = createAccidentCurationRepository(db)
+  const workbenchModelsPath = path.join(__dirname, 'data', 'workbenchModels.json')
+  const validationRuntime = createValidationRuntime(db, {
+    snapshotRoot: VALIDATION_SNAPSHOT_ROOT,
+    workRoot: VALIDATION_WORK_ROOT,
+    reportRoot: VALIDATION_REPORT_ROOT,
+    modelRecords: JSON.parse(readFileSync(workbenchModelsPath, 'utf8'))
   })
-}
+  const validationService = createValidationService(db, {
+    freezeProject: (projectId) => freezeValidationDataset(
+      db,
+      projectId,
+      path.join(VALIDATION_SNAPSHOT_ROOT, projectId)
+    ),
+    runProject: validationRuntime.runProject,
+    releaseReport: validationRuntime.releaseReport
+  })
+  const userRepository = createUserRepository(db)
+  const sessionService = createSessionService(db)
+  const auditLogger = createAuditLogger(db)
+  const localModeState = { user: null, token: '', cookie: '' }
+  const localModeEnabled = Boolean(effectiveConfig.localMode)
+  const localModeReady = localModeEnabled
+    ? ensureLocalModeAdmin({ users: userRepository, db }).then((user) => {
+      localModeState.user = user
+      console.log('[local-mode] bound to 127.0.0.1; browser session signs in as local-admin')
+      return user
+    })
+    : Promise.resolve(null)
 
-function readJsonFile(filePath, fallback = null) {
-  try {
-    return JSON.parse(readFileSync(filePath, 'utf8'))
-  } catch {
-    return fallback
+  const requestSecurity = createRequestSecurity({
+    sessionService,
+    sendJson,
+    audit: auditLogger,
+    localMode: localModeEnabled ? localModeState : null
+  })
+
+  if (effectiveConfig.skipBootstrapSeed !== true) {
+    const workspaceBootstrap = seedBundledWorkspaceAccidentsIfNeeded({
+      db,
+      workspacePath: WORKSPACE_ACCIDENTS_PATH
+    })
+    if (workspaceBootstrap.seeded) {
+      console.log(`[workspace-bootstrap] seeded ${workspaceBootstrap.count} accidents from ${WORKSPACE_ACCIDENTS_PATH}`)
+    }
   }
-}
 
-function writeJsonFile(filePath, payload) {
-  writeFileSync(filePath, JSON.stringify(payload, null, 2), 'utf8')
-}
-
-function stableStringify(value) {
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => stableStringify(item)).join(',')}]`
+  function invalidateAnalysisState() {
+    datasetSignatureMetaKey = ''
+    datasetSignatureValue = ''
+    clearTraceCache()
   }
-  if (value && typeof value === 'object') {
-    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
-  }
-  return JSON.stringify(value)
-}
 
-function hashText(value) {
-  return createHash('sha1').update(String(value ?? '')).digest('hex')
-}
+  function getDatasetSignature() {
+    const meta = db.prepare(`
+      SELECT COUNT(*) AS count, COALESCE(MAX(imported_at), '') AS maxImportedAt
+      FROM accidents
+    `).get()
+    const metaKey = `${meta.count}:${meta.maxImportedAt}`
+    if (metaKey === datasetSignatureMetaKey && datasetSignatureValue) {
+      return datasetSignatureValue
+    }
 
-function invalidateAnalysisState() {
-  datasetSignatureMetaKey = ''
-  datasetSignatureValue = ''
-  clearTraceCache()
-}
-
-function getDatasetSignature() {
-  const meta = db.prepare(`
-    SELECT COUNT(*) AS count, COALESCE(MAX(imported_at), '') AS maxImportedAt
-    FROM accidents
-  `).get()
-  const metaKey = `${meta.count}:${meta.maxImportedAt}`
-  if (metaKey === datasetSignatureMetaKey && datasetSignatureValue) {
+    const rows = db.prepare(`
+      SELECT external_id, source_name, imported_at
+      FROM accidents
+      ORDER BY external_id ASC
+    `).all()
+    datasetSignatureMetaKey = metaKey
+    datasetSignatureValue = `${meta.count}:${hashText(JSON.stringify(rows))}`
     return datasetSignatureValue
   }
 
-  const rows = db.prepare(`
-    SELECT external_id, source_name, imported_at
-    FROM accidents
-    ORDER BY external_id ASC
-
-  `).all()
-  datasetSignatureMetaKey = metaKey
-  datasetSignatureValue = `${meta.count}:${hashText(JSON.stringify(rows))}`
-  return datasetSignatureValue
-}
-
-function normalizeAccimapCauseList(value) {
-  return [...new Set(
-    (Array.isArray(value) ? value : [])
-      .map((item) => Number(item))
-      .filter((item) => Number.isFinite(item))
-  )].sort((a, b) => a - b)
-}
-
-function normalizeScenarioInput(input = {}) {
-  return {
-    accidentName: normalizeText(input.事故名称 || input.accidentName || ''),
-    accidentType: normalizeText(input.事故类型 || input.accidentType || ''),
-    processEquip: normalizeText(input.工艺设备 || input.processEquip || ''),
-    processOperation: normalizeText(input.工艺操作 || input.processOperation || ''),
-    unitOperation: normalizeText(input.单元操作 || input.unitOperation || ''),
-    operationStage: normalizeText(input.运营阶段 || input.operationStage || ''),
-    chemProcess: normalizeText(input.化工工艺 || input.chemProcess || ''),
-    accidentLevel: normalizeText(input.事故等级 || input.accidentLevel || ''),
-    industry: normalizeText(input.行业 || input.industry || ''),
-    directCause: normalizeText(input.直接原因 || input.directCause || ''),
-    indirectCause: normalizeText(input.间接原因 || input.indirectCause || ''),
-    economicLoss: normalizeText(input.经济损失 || input.economicLoss || ''),
-    deaths: Number.isFinite(Number(input.死亡人数 ?? input.deaths)) ? Number(input.死亡人数 ?? input.deaths) : 0,
-    injuries: Number.isFinite(Number(input.受伤人数 ?? input.injuries)) ? Number(input.受伤人数 ?? input.injuries) : 0,
-    accimapCauses: normalizeAccimapCauseList(input.accimapCauses)
-  }
-}
-
-function buildScenarioInputFromBody(body = {}) {
-  return normalizeScenarioInput({
-    事故名称: body.事故名称 || body.accidentName || '',
-    事故类型: body.事故类型 || body.accidentType || '',
-    工艺设备: body.工艺设备 || body.processEquip || '',
-    工艺操作: body.工艺操作 || body.processOperation || '',
-    单元操作: body.单元操作 || body.unitOperation || '',
-    运营阶段: body.运营阶段 || body.operationStage || '',
-    化工工艺: body.化工工艺 || body.chemProcess || '',
-    事故等级: body.事故等级 || body.accidentLevel || '',
-    行业: body.行业 || body.industry || '',
-    直接原因: body.直接原因 || body.directCause || '',
-    间接原因: body.间接原因 || body.indirectCause || '',
-    经济损失: body.经济损失 || body.economicLoss || '',
-    死亡人数: body.死亡人数 || body.deaths || 0,
-    受伤人数: body.受伤人数 || body.injuries || 0,
-    accimapCauses: body.accimapCauses
-  })
-}
-
-function buildTraceFullCacheKey(accidentId, fields = []) {
-  const normalizedFields = [...new Set((Array.isArray(fields) ? fields : []).map((item) => String(item).trim()).filter(Boolean))].sort()
-  return `${ANALYSIS_CACHE_TYPES.traceFull}:${accidentId}:${normalizedFields.join(',') || 'all'}`
-}
-
-function buildScenarioCacheKey(cacheType, input) {
-
-  return `${cacheType}:${hashText(stableStringify(normalizeScenarioInput(input)))}`
-}
-
-const {
-  getCachedAnalysis,
-  saveAnalysisCache,
-  clearAnalysisCache,
-  getAllAccidents,
-  getAccidentById,
-  updateAccident,
-  deleteAccident,
-  resolveAccidentReference,
-  getAllRiskPoints,
-  getLecConfig,
-  getAiConfig,
-  saveAiConfig,
-  saveAccidents,
-  saveRiskPoint,
-  deleteRiskPoint,
-  clearWorkspaceData,
-  logAiRun
-} = createWorkspaceRepository({
-  db,
-  hashText,
-  stableStringify,
-  invalidateAnalysisState
-})
-
-
-
-
-
-
-const {
-  runPythonService,
-  runPythonJson,
-  getPythonExecutable,
-  hasPythonRuntimeForScript,
-  pythonServiceRegistry
-} = createPythonServices({
-  serverDir: __dirname,
-  huggingfaceCacheDir: HUGGINGFACE_CACHE_DIR,
-  candidates: DEFAULT_PYTHON_CANDIDATES,
-  scriptRequirements: PYTHON_SCRIPT_REQUIREMENTS
-})
-
-const scenarioAnalysisCache = createScenarioLru({
-  maxEntries: SCENARIO_ANALYSIS_CONFIG.cacheMaxEntries,
-  ttlMs: SCENARIO_ANALYSIS_CONFIG.cacheTtlMs
-})
-
-const workbenchCache = createWorkbenchCache({ db })
-const workbenchBaseJobs = createJobManager({ concurrency: 2 })
-
-const workbenchDeepJobs = createJobManager({ concurrency: 1 })
-
-const specialGasCatalogRegistry = createSpecialGasCatalogRegistry()
-const specialGasRepository = createSpecialGasRepository(db)
-const specialGasService = createSpecialGasService({
-  repository: specialGasRepository,
-  catalogRegistry: specialGasCatalogRegistry,
-  pythonRegistry: pythonServiceRegistry,
-  jobManager: createJobManager({ concurrency: 1 })
-})
-const specialGasReviewService = createSpecialGasReviewService({ db })
-const specialGasValidationRunner = createSpecialGasValidationRunner({ repository: specialGasRepository, specialGasService })
-
-const API_CAPABILITIES = [
-  'accidents',
-  'risk-points',
-  'lec-config',
-  'bn-infer',
-  'bn-intervene',
-  'bn-mpe',
-  'sensor-refresh',
-  'gnn-similar',
-  'validation-summary',
-  'gnn-export',
-  'gnn-train',
-  'ai-config',
-  'ai-llm',
-  'report-import',
-  'workbench-overview',
-  'workbench-accidents',
-  'workbench-analysis',
-  'workbench-report-docx',
-  'trace-reverse',
-  'predict-forward',
-  'semantic-similarity',
-  'trend-forecast',
-  'causal-counterfactual',
-  'deps-check',
-  'special-gas'
-]
-
-const {
-  calculateSeverityScore,
-  normalizeCauseRecords,
-  buildGnnExportPayload,
-  startGnnTraining,
-  listGnnRuns,
-  readRunStatus,
-  checkGnnDependencies,
-  inspectGnnInference,
-  runGnnInference
-} = createGnnRuntime({
-  getAllAccidents,
-  getPythonExecutable,
-  runPythonJson,
-  gnnRunsDir: GNN_RUNS_DIR,
-  serverDir: __dirname,
-  huggingfaceCacheDir: HUGGINGFACE_CACHE_DIR,
-  defaultSourceDir: DEFAULT_GNN_SOURCE_DIR,
-  writeJsonFile,
-  readJsonFile
-})
-
-let legacyProviderResolver = null
-const {
-  createTraceAiResponse,
-  createPredictAiResponse,
-  createSolutionAiResponse,
-  createReportImportResponse
-} = createAiResponses({
-  getAllAccidents,
-  getAllRiskPoints,
-  getAiConfig,
-  normalizeCauseRecords,
-  runPythonService,
-  getLegacyProviderResolver: () => legacyProviderResolver
-})
-
-const analysisWarmup = createAnalysisWarmup({
-  defaultLimit: DEFAULT_ANALYSIS_PREWARM_LIMIT,
-  getAllAccidents,
-  calculateSeverityScore,
-  getDatasetSignature,
-  algorithmVersion: WORKBENCH_ALGORITHM_VERSION,
-  buildBaseBundle,
-  cache: workbenchCache
-})
-const { scheduleAnalysisWarmup } = analysisWarmup
-
-const AGENT_ENABLED = process.env.AGENT_ENABLED !== '0'
-let agentFoundation = null
-if (AGENT_ENABLED) {
-  const composed = composeAgentFoundation({
-    db,
-    audit: auditLogger,
+  const {
+    getCachedAnalysis,
+    saveAnalysisCache,
+    clearAnalysisCache,
     getAllAccidents,
-    resolveAccidentReference,
-    runPythonService,
-    getDatasetSignature,
-    artifactDir: AGENT_ARTIFACT_DIR,
+    getAccidentById,
     updateAccident,
+    deleteAccident,
+    resolveAccidentReference,
+    getAllRiskPoints,
+    getLecConfig,
+    getAiConfig,
+    saveAiConfig,
+    saveAccidents,
     saveRiskPoint,
-    accidentCuration,
-    inspectGnnInference,
-    runGnnInference,
-    findSimilarAccimapCases
+    deleteRiskPoint,
+    clearWorkspaceData,
+    logAiRun
+  } = createWorkspaceRepository({
+    db,
+    hashText,
+    stableStringify,
+    invalidateAnalysisState
   })
-  agentFoundation = composed.agentFoundation
-  legacyProviderResolver = composed.legacyProviderResolver
-  API_CAPABILITIES.push('agent')
-}
+
+  const {
+    runPythonService,
+    runPythonJson,
+    getPythonExecutable,
+    hasPythonRuntimeForScript,
+    pythonServiceRegistry
+  } = createPythonServices({
+    serverDir: __dirname,
+    huggingfaceCacheDir: HUGGINGFACE_CACHE_DIR,
+    candidates: DEFAULT_PYTHON_CANDIDATES,
+    scriptRequirements: PYTHON_SCRIPT_REQUIREMENTS
+  })
+
+  const scenarioAnalysisCache = createScenarioLru({
+    maxEntries: SCENARIO_ANALYSIS_CONFIG.cacheMaxEntries,
+    ttlMs: SCENARIO_ANALYSIS_CONFIG.cacheTtlMs
+  })
+
+  const workbenchCache = createWorkbenchCache({ db })
+  const workbenchBaseJobs = createJobManager({ concurrency: 2 })
+  const workbenchDeepJobs = createJobManager({ concurrency: 1 })
+
+  const specialGasCatalogRegistry = createSpecialGasCatalogRegistry()
+  const specialGasRepository = createSpecialGasRepository(db)
+  const specialGasService = createSpecialGasService({
+    repository: specialGasRepository,
+    catalogRegistry: specialGasCatalogRegistry,
+    pythonRegistry: pythonServiceRegistry,
+    jobManager: createJobManager({ concurrency: 1 })
+  })
+  const specialGasReviewService = createSpecialGasReviewService({ db })
+  const specialGasValidationRunner = createSpecialGasValidationRunner({ repository: specialGasRepository, specialGasService })
+
+  const API_CAPABILITIES = [
+    'accidents',
+    'risk-points',
+    'lec-config',
+    'bn-infer',
+    'bn-intervene',
+    'bn-mpe',
+    'sensor-refresh',
+    'gnn-similar',
+    'validation-summary',
+    'ai-config',
+    'ai-llm',
+    'report-import',
+    'workbench-overview',
+    'workbench-accidents',
+    'workbench-analysis',
+    'workbench-report-docx',
+    'trace-reverse',
+    'predict-forward',
+    'semantic-similarity',
+    'trend-forecast',
+    'causal-counterfactual',
+    'deps-check',
+    'special-gas'
+  ]
+  if (effectiveConfig.enableGnnResearch) {
+    API_CAPABILITIES.push('gnn-export', 'gnn-train')
+  }
+
+  const gnnRuntime = createGnnRuntime({
+    getAllAccidents,
+    getPythonExecutable,
+    runPythonJson,
+    gnnRunsDir: GNN_RUNS_DIR,
+    serverDir: __dirname,
+    huggingfaceCacheDir: HUGGINGFACE_CACHE_DIR,
+    defaultSourceDir: DEFAULT_GNN_SOURCE_DIR,
+    writeJsonFile,
+    readJsonFile,
+    enableResearch: effectiveConfig.enableGnnResearch,
+    env
+  })
+  const {
+    calculateSeverityScore,
+    normalizeCauseRecords,
+    buildGnnExportPayload,
+    startGnnTraining,
+    listGnnRuns,
+    readRunStatus,
+    checkGnnDependencies,
+    inspectGnnInference,
+    runGnnInference
+  } = gnnRuntime
+
+  let legacyProviderResolver = null
+  const {
+    createTraceAiResponse,
+    createPredictAiResponse,
+    createSolutionAiResponse,
+    createReportImportResponse
+  } = createAiResponses({
+    getAllAccidents,
+    getAllRiskPoints,
+    getAiConfig,
+    normalizeCauseRecords,
+    runPythonService,
+    getLegacyProviderResolver: () => legacyProviderResolver,
+    egressMode: effectiveConfig.egressMode,
+    fetchImpl: effectiveConfig.fetchImpl
+  })
+
+  const analysisWarmup = createAnalysisWarmup({
+    defaultLimit: DEFAULT_ANALYSIS_PREWARM_LIMIT,
+    getAllAccidents,
+    calculateSeverityScore,
+    getDatasetSignature,
+    algorithmVersion: WORKBENCH_ALGORITHM_VERSION,
+    buildBaseBundle,
+    cache: workbenchCache
+  })
+  const { scheduleAnalysisWarmup } = analysisWarmup
+
+  const AGENT_ENABLED = effectiveConfig.agentEnabled !== false
+  let agentFoundation = null
+  if (AGENT_ENABLED) {
+    const composed = composeAgentFoundation({
+      db,
+      audit: auditLogger,
+      getAllAccidents,
+      resolveAccidentReference,
+      runPythonService,
+      getDatasetSignature,
+      artifactDir: AGENT_ARTIFACT_DIR,
+      updateAccident,
+      saveRiskPoint,
+      accidentCuration,
+      inspectGnnInference,
+      runGnnInference,
+      findSimilarAccimapCases,
+      env,
+      egressMode: effectiveConfig.egressMode,
+      fetchImpl: effectiveConfig.fetchImpl
+    })
+    agentFoundation = composed.agentFoundation
+    legacyProviderResolver = composed.legacyProviderResolver
+    API_CAPABILITIES.push('agent')
+  }
 
 const apiRouter = buildApiRouter({
   db,
@@ -640,6 +646,7 @@ const apiRouter = buildApiRouter({
   getCaseLibrarySignature: getDatasetSignature,
   sendJson,
   sendAttachment,
+  sendNoContent,
   readJsonBody,
   scheduleAnalysisWarmup,
   saveAccidents,
@@ -670,6 +677,7 @@ const apiRouter = buildApiRouter({
   checkGnnDependencies,
   inspectGnnInference,
   runGnnInference,
+  isGnnResearchEnabled: () => Boolean(effectiveConfig.enableGnnResearch),
   DEFAULT_GNN_SOURCE_DIR,
   getLecConfig,
   getAiConfig,
@@ -704,65 +712,77 @@ const apiRouter = buildApiRouter({
   buildBaseBundle,
   buildDeepVerifiedBundle,
   createWorkbenchReportDocx,
-  buildReverseTrace,
-  buildForwardPredict,
-  runPythonService,
   specialGasService,
   specialGasReviewService,
   specialGasValidationRunner,
   loginRateLimiter,
   recoveryRateLimiter,
   analysisRateLimiter,
+  enableLegacyIndustrialAdapters: Boolean(effectiveConfig.enableLegacyIndustrialAdapters),
+  env,
   agent: agentFoundation
 })
 
-async function handleRequest(req, res) {
-  const url = new URL(req.url, `http://${req.headers.host}`)
-  const { pathname } = url
+  async function handleRequest(req, res) {
+    const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`)
+    const { pathname } = url
 
-  if (req.method === 'OPTIONS') {
-    sendNoContent(res)
-    return
-  }
-
-  try {
-    const securityResult = await requestSecurity.guard(req, res, pathname)
-    if (!securityResult.allowed) return
-
-    const match = apiRouter.resolve(req.method, pathname)
-    if (match) {
-      await match.handler(req, res, url, match.params)
+    if (req.method === 'OPTIONS') {
+      sendNoContent(res)
       return
     }
 
-    sendJson(res, 404, { message: '接口不存在。' })
-  } catch (error) {
-    // v1.2（B2）：错误信息脱敏 + traceId 关联日志
-    // - 不再把 error.message 直接回前端（可能暴露 SQL 错误、文件路径、Python 子进程堆栈）
-    // - 用 traceId 把前端反馈与后端日志关联，便于排查
-    const traceId = randomUUID()
-    console.error(`[traceId=${traceId}]`, error?.stack || error?.message || String(error))
-    sendJson(res, 500, {
-      message: '服务器内部错误，请稍后重试；如需排查请提供 traceId。',
-      traceId,
-      code: 'INTERNAL_ERROR'
-    })
-  }
-}
+    try {
+      await localModeReady
+      const securityResult = await requestSecurity.guard(req, res, pathname)
+      if (!securityResult.allowed) return
 
-export function createApplicationContext() {
+      const match = apiRouter.resolve(req.method, pathname)
+      if (match) {
+        await match.handler(req, res, url, match.params)
+        return
+      }
+
+      sendJson(res, 404, { message: '接口不存在。' })
+    } catch (error) {
+      // v1.2（B2）：错误信息脱敏 + traceId 关联日志
+      // - 不再把 error.message 直接回前端（可能暴露 SQL 错误、文件路径、Python 子进程堆栈）
+      // - 用 traceId 把前端反馈与后端日志关联，便于排查
+      const traceId = randomUUID()
+      console.error(`[traceId=${traceId}]`, error?.stack || error?.message || String(error))
+      sendJson(res, 500, {
+        message: '服务器内部错误，请稍后重试；如需排查请提供 traceId。',
+        traceId,
+        code: 'INTERNAL_ERROR'
+      })
+    }
+  }
+
+  let closed = false
   return {
     db,
+    config: effectiveConfig,
     apiRouter,
+    agentFoundation,
     specialGasRepository,
     specialGasService,
     specialGasValidationRunner,
+    ready: localModeReady,
     handleRequest,
     scheduleAnalysisWarmup,
     close() {
+      if (closed) return
+      closed = true
       analysisWarmup.stop()
+      gnnRuntime.shutdown?.()
       pythonServiceRegistry.shutdown()
-      db.close()
+      if (ownsDb) {
+        db.close()
+      }
     }
   }
+}
+
+export function createApplicationContext(options = {}) {
+  return createRuntime({ ...(options.config || {}), ...options })
 }
