@@ -142,13 +142,22 @@ function thresholdCrossingMetric(reference, actual) {
     actual?.concentration?.thresholdCrossings
   )
   if (!expected && !observed) return 0
-  if (!expected || !observed || expected.length !== observed.length) return null
+  if (!expected || !observed) return null
+  if (expected.length === 0) {
+    const anyCrossed = observed.some((item) => item?.crossed === true || crossingTime(item) !== null)
+    return anyCrossed ? null : 0
+  }
   const observedByKey = new Map(observed.map((item, index) => [crossingKey(item, index), item]))
   const errors = []
   for (const [index, item] of expected.entries()) {
     const counterpart = observedByKey.get(crossingKey(item, index))
+    if (!counterpart) return null
     const left = crossingTime(item)
     const right = crossingTime(counterpart)
+    if (left === null && right === null) {
+      errors.push(0)
+      continue
+    }
     if (left === null || right === null) return null
     errors.push(Math.abs(right - left))
   }
@@ -221,8 +230,20 @@ function lopaMetric(reference, actual) {
   const observed = lopaViolations(actual?.lopa || actual)
   if (!expected || !observed) return null
   if (expected.length === 0) return observed.length === 0 ? 1 : 0
-  const observedKeys = new Set(observed.map((item) => JSON.stringify(item)))
-  const matched = expected.filter((item) => observedKeys.has(JSON.stringify(item))).length
+  const observedKeys = new Set()
+  for (const item of observed) {
+    observedKeys.add(JSON.stringify(item))
+    if (item && typeof item === 'object' && item.group) {
+      observedKeys.add(JSON.stringify(String(item.group)))
+    }
+  }
+  const matched = expected.filter((item) => {
+    if (observedKeys.has(JSON.stringify(item))) return true
+    if (item && typeof item === 'object' && item.group) {
+      return observedKeys.has(JSON.stringify(String(item.group)))
+    }
+    return false
+  }).length
   return matched / expected.length
 }
 
