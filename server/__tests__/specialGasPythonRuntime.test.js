@@ -1,14 +1,23 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import path from 'node:path'
-import { PythonWorkerPool } from '../pythonRuntime.js'
+import {
+  PythonWorkerPool,
+  buildPythonCandidates,
+  createPythonExecutableResolver
+} from '../pythonRuntime.js'
 import { createPythonServiceRegistry } from '../runtime/pythonServiceRegistry.js'
 
+const serverDir = path.resolve('server')
+const getPythonExecutable = createPythonExecutableResolver({
+  candidates: buildPythonCandidates({ serverDir })
+})
+
 const registry = createPythonServiceRegistry({
-  serverDir: path.resolve('server'),
+  serverDir,
   poolFactory: ({ definition }) => new PythonWorkerPool({
     scriptName: definition.scriptName,
-    scriptDir: path.resolve('server'),
-    getPythonExecutable: () => 'py',
+    scriptDir: serverDir,
+    getPythonExecutable,
     poolSize: 1
   })
 })
