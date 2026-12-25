@@ -37,17 +37,17 @@ describe('workbench readable layout contract', () => {
     expect(source).toMatch(/font-size:\s*13px/)
   })
 
-  it('uses a single-line workbench header and a bounded graph dialog body', () => {
+  it('uses a single-line workbench header with copilot trigger and a bounded graph dialog body', () => {
     const header = readFileSync('src/components/workbench/WorkbenchHeader.vue', 'utf8')
     const page = readFileSync('src/views/WorkbenchPage.vue', 'utf8')
-    expect(header).toContain("defineEmits(['apply-filters', 'refresh', 'toggle-mobile-nav'])")
+    expect(header).toContain("defineEmits(['apply-filters', 'refresh', 'toggle-mobile-nav', 'open-copilot'])")
     expect(header).toMatch(/min-height:\s*72px/)
     expect(page).toContain('s4j.workbench.navigationCollapsed')
     expect(page).toContain('class="graph-dialog-body"')
     expect(page).toMatch(/\.graph-dialog-body\s*\{[^}]*min-height:\s*0/s)
   })
 
-  it('uses the historical risk cockpit as the overview entry point', () => {
+  it('uses the historical risk cockpit inside the historical accidents evidence view', () => {
     const page = readFileSync('src/views/WorkbenchPage.vue', 'utf8')
     expect(page).toContain("import RiskCockpitPanel from '@/components/workbench/RiskCockpitPanel.vue'")
     expect(page).toContain('<RiskCockpitPanel')
@@ -63,36 +63,21 @@ describe('workbench readable layout contract', () => {
     expect(page).toContain(':bubble-data="bubbleData"')
   })
 
-  it('provides a dedicated monitoring and warning workspace', () => {
+  it('hides real-time industrial monitoring from default workbench navigation and page', () => {
     const page = readFileSync('src/views/WorkbenchPage.vue', 'utf8')
     const navigation = readFileSync('src/components/workbench/WorkbenchNavigation.vue', 'utf8')
-    expect(page).toContain("import('@/components/workbench/MonitoringWarningPanel.vue')")
-    expect(page).toContain('<MonitoringWarningPanel')
-    expect(page).not.toContain("import MonitoringWarningPanel from")
-    expect(page).toContain("activeView === 'monitoring'")
-    expect(navigation).toContain("key: 'monitoring'")
-  })
-
-  it('wires the monitoring scenario selector to the telemetry store', () => {
-    const page = readFileSync('src/views/WorkbenchPage.vue', 'utf8')
     const header = readFileSync('src/components/workbench/WorkbenchHeader.vue', 'utf8')
-    expect(page).toContain(':capabilities="telemetry.capabilities"')
-    expect(page).toContain('@scenario-change="selectMonitoringScenario"')
-    expect(page).toContain('telemetry.selectScenario(scenarioId)')
+    expect(page).toContain("const activeView = ref('special-gas')")
+    expect(page).not.toContain('<MonitoringWarningPanel')
+    expect(navigation).not.toContain("key: 'monitoring'")
     expect(header).toContain('S4J 安全分析')
     expect(header).not.toContain('S4J SAFETY ANALYTICS')
   })
 
-  it('wires simulation playback controls to telemetry and pauses on view exit', () => {
+  it('embeds risk point workbench inline inside the ledger view without static heavyweight import', () => {
     const page = readFileSync('src/views/WorkbenchPage.vue', 'utf8')
-    expect(page).toContain(':simulation-tick="telemetry.simulationTick"')
-    expect(page).toContain(':playback-state="telemetry.playbackState"')
-    expect(page).toContain(':simulation-error="telemetry.simulationError"')
-    expect(page).toContain('@simulation-play="playMonitoringSimulation"')
-    expect(page).toContain('@simulation-pause="pauseMonitoringSimulation"')
-    expect(page).toContain('@simulation-advance="advanceMonitoringSimulation"')
-    expect(page).toContain('@simulation-reset="resetMonitoringSimulation"')
-    expect(page).toContain('telemetry.pauseSimulation()')
+    expect(page).toContain("const RiskPointWorkbenchPanel = defineAsyncComponent(() => import('@/components/workbench/RiskPointWorkbenchPanel.vue'))")
+    expect(page).toContain("activeView === 'ledger'")
   })
 
   it('resets the document scroll position whenever the main workbench view changes', () => {

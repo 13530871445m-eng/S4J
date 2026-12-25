@@ -12,6 +12,7 @@ import S4jConfirmDialog from '@/components/ui/S4jConfirmDialog.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
+  inline: { type: Boolean, default: false },
   canEdit: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:modelValue', 'open-accident', 'queue-session'])
@@ -93,11 +94,11 @@ onMounted(load)
 </script>
 
 <template>
-  <div v-if="modelValue" class="tool-overlay" @click.self="emit('update:modelValue', false)">
+  <div v-if="modelValue || inline" :class="inline ? 'tool-inline' : 'tool-overlay'" @click.self="!inline && emit('update:modelValue', false)">
     <section class="tool-dialog" aria-labelledby="curation-queue-title">
       <header>
-        <div><span>高级工具</span><h2 id="curation-queue-title">事故档案补全队列</h2></div>
-        <button type="button" aria-label="关闭补全队列" @click="emit('update:modelValue', false)">×</button>
+        <div><span>专家复核与验证</span><h2 id="curation-queue-title">事故档案补全队列</h2></div>
+        <button v-if="!inline" type="button" aria-label="关闭补全队列" @click="emit('update:modelValue', false)">×</button>
       </header>
       <p>列出缺少四层 AcciMap 覆盖、间接原因，或 GB 6441 归入“其他”的事故。覆盖率按运行库真实层级统计，不按原因编码个数。</p>
       <div class="progress-grid" aria-label="补全进度">
@@ -170,7 +171,9 @@ onMounted(load)
 
 <style scoped>
 .tool-overlay { position: fixed; inset: 0; z-index: var(--z-index-system-panel); background: var(--s4j-scrim); display: grid; place-items: center; padding: 24px; }
+.tool-inline { width: 100%; padding: 20px 24px 28px; }
 .tool-dialog { width: min(760px, 100%); max-height: 86vh; overflow: auto; background: var(--s4j-surface); border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); padding: 18px; }
+.tool-inline .tool-dialog { width: 100%; max-width: 1120px; max-height: none; overflow: visible; margin: 0 auto; box-shadow: var(--s4j-shadow-card); }
 .tool-dialog header { display: flex; justify-content: space-between; align-items: center; }
 .tool-dialog ul { list-style: none; padding: 0; display: grid; gap: 8px; }
 .tool-dialog li button { width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); background: var(--s4j-surface-overlay); color: inherit; cursor: pointer; }

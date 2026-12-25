@@ -4,15 +4,17 @@ import AppInlineIcon from '@/components/AppInlineIcon.vue'
 import { useTheme } from '@/composables/useTheme'
 
 const props = defineProps({
-  title: { type: String, default: '工作台总览' },
+  title: { type: String, default: '特气诊断' },
   filters: { type: Object, default: () => ({ equipment: '', riskLevel: '' }) },
   roleLabel: { type: String, default: '' },
   filterable: { type: Boolean, default: true },
   mobileNav: { type: Boolean, default: false },
-  subtitle: { type: String, default: '' }
+  subtitle: { type: String, default: '' },
+  showCopilot: { type: Boolean, default: false },
+  copilotActive: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['apply-filters', 'refresh', 'toggle-mobile-nav'])
+const emit = defineEmits(['apply-filters', 'refresh', 'toggle-mobile-nav', 'open-copilot'])
 const draft = reactive({ equipment: '', riskLevel: '' })
 const { theme, toggleTheme } = useTheme()
 
@@ -74,6 +76,17 @@ function clearFilters() {
     <div v-else class="header-trailing">
       <span v-if="roleLabel" class="role-chip"><i class="role-chip__dot" aria-hidden="true" />{{ roleLabel }}</span>
     </div>
+    <button
+      v-if="showCopilot"
+      type="button"
+      :class="['copilot-trigger', { active: copilotActive }]"
+      :aria-pressed="copilotActive"
+      data-action="toggle-copilot"
+      @click="emit('open-copilot')"
+    >
+      <AppInlineIcon name="smart_toy" class="copilot-trigger__icon" />
+      <span>{{ copilotActive ? '返回工作台' : 'AI 副驾' }}</span>
+    </button>
     <button type="button" class="theme-toggle" :aria-label="`切换到${theme === 'dark' ? '亮色' : '暗色'}主题`" @click="toggleTheme">
       <AppInlineIcon :name="theme === 'dark' ? 'moon' : 'sun'" class="theme-toggle__icon" />
       <span>{{ theme === 'dark' ? '暗色' : '亮色' }}</span>
@@ -202,6 +215,30 @@ function clearFilters() {
 }
 .role-chip__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--s4j-accent); }
 .header-trailing { display: flex; align-items: center; gap: 8px; }
+.copilot-trigger {
+  flex: 0 0 auto;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--s4j-accent-border);
+  border-radius: 999px;
+  padding: 0 13px;
+  background: var(--s4j-accent-bg);
+  color: var(--s4j-accent-soft);
+  font-size: var(--s4j-text-sm);
+  font-weight: var(--s4j-font-weight-medium);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--s4j-duration-fast) var(--s4j-ease-expo), border-color var(--s4j-duration-fast) var(--s4j-ease-expo), background var(--s4j-duration-fast) var(--s4j-ease-expo);
+}
+.copilot-trigger:hover, .copilot-trigger.active {
+  border-color: var(--s4j-accent);
+  background: var(--s4j-accent);
+  color: var(--s4j-accent-contrast);
+}
+.copilot-trigger:focus-visible { outline: none; box-shadow: var(--s4j-focus-ring); }
+.copilot-trigger__icon { width: 15px; height: 15px; }
 .theme-toggle {
   flex: 0 0 auto;
   min-height: 38px;

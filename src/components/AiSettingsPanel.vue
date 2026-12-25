@@ -10,6 +10,10 @@ const props = defineProps({
   modelValue: {
     type: Boolean,
     default: false
+  },
+  inline: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -174,7 +178,7 @@ function capabilityChips(profile) {
 }
 
 watch(
-  () => props.modelValue,
+  () => props.modelValue || props.inline,
   (visible) => {
     if (visible) {
       loadConfig()
@@ -186,11 +190,11 @@ watch(
 </script>
 
 <template>
-  <div v-if="modelValue" class="panel-overlay" @click.self="close">
+  <div v-if="modelValue || inline" :class="inline ? 'panel-inline' : 'panel-overlay'" @click.self="!inline && close()">
     <div class="panel-card">
       <div class="panel-header">
         <span>AI 配置</span>
-        <button class="close-btn" @click="close">×</button>
+        <button v-if="!inline" class="close-btn" @click="close">×</button>
       </div>
 
       <div class="panel-body">
@@ -345,6 +349,11 @@ watch(
   backdrop-filter: blur(6px);
 }
 
+.panel-inline {
+  width: 100%;
+  padding: 20px 24px 28px;
+}
+
 .panel-card {
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 40px);
@@ -355,6 +364,14 @@ watch(
   background: var(--s4j-white);
   border: 1px solid color-mix(in srgb, var(--s4j-text-soft) 90%, transparent);
   box-shadow: 0 24px 48px color-mix(in srgb, var(--s4j-surface) 20%, transparent);
+}
+
+.panel-inline .panel-card {
+  width: 100%;
+  max-width: 960px;
+  max-height: none;
+  margin: 0 auto;
+  box-shadow: var(--s4j-shadow-card);
 }
 
 .panel-header {

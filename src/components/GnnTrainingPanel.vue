@@ -7,6 +7,10 @@ const props = defineProps({
   modelValue: {
     type: Boolean,
     default: false
+  },
+  inline: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -89,7 +93,7 @@ function startPolling() {
 }
 
 watch(
-  () => props.modelValue,
+  () => props.modelValue || props.inline,
   async (visible) => {
     if (visible) {
       await refreshData()
@@ -102,7 +106,7 @@ watch(
 )
 
 watch(hasRunningJob, (running) => {
-  if (running && props.modelValue) {
+  if (running && (props.modelValue || props.inline)) {
     startPolling()
   } else if (!running) {
     stopPolling()
@@ -115,11 +119,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="modelValue" class="panel-overlay" @click.self="close">
+  <div v-if="modelValue || inline" :class="inline ? 'panel-inline' : 'panel-overlay'" @click.self="!inline && close()">
     <div class="panel-card">
       <div class="panel-header">
-        <span>GNN 训练</span>
-        <button class="close-btn" @click="close">×</button>
+        <span>GNN 研究对照管理</span>
+        <button v-if="!inline" class="close-btn" @click="close">×</button>
       </div>
 
       <div class="panel-body">
@@ -228,6 +232,11 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(6px);
 }
 
+.panel-inline {
+  width: 100%;
+  padding: 20px 24px 28px;
+}
+
 .panel-card {
   width: min(760px, calc(100vw - 32px));
   max-height: calc(100vh - 40px);
@@ -238,6 +247,14 @@ onBeforeUnmount(() => {
   background: var(--s4j-white);
   border: 1px solid color-mix(in srgb, var(--s4j-text-soft) 90%, transparent);
   box-shadow: 0 24px 48px color-mix(in srgb, var(--s4j-surface) 20%, transparent);
+}
+
+.panel-inline .panel-card {
+  width: 100%;
+  max-width: 1040px;
+  max-height: none;
+  margin: 0 auto;
+  box-shadow: var(--s4j-shadow-card);
 }
 
 .panel-header {

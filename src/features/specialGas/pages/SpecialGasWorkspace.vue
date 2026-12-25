@@ -17,7 +17,11 @@ import { useSpecialGasWorkspaceStore } from '../stores/specialGasWorkspace.js'
 const store = useSpecialGasWorkspaceStore()
 const evidenceOpen = ref(false)
 const selectedEvidence = ref('')
-const simulationSnapshot = { provider: 'simulation', sourceType: 'simulation', quality: 'synthetic', scenarioId: 'connection-leak', seed: 20260714, generatedAt: '2026-07-14T00:00:00.000Z', signals: [] }
+const defaultSimulationSignals = [
+  { recordedAt: '2026-07-14T00:00:00.000Z', status: 'normal', signals: { cabinetPpm: 0.4, roomPpm: 0, exhaustFlowM3h: 720 } },
+  { recordedAt: '2026-07-14T00:00:10.000Z', status: 'warning', signals: { cabinetPpm: 18.5, roomPpm: 1.2, exhaustFlowM3h: 715 } }
+]
+const simulationSnapshot = { provider: 'simulation', sourceType: 'simulation', quality: 'synthetic', scenarioId: 'connection-leak', seed: 20260714, generatedAt: '2026-07-14T00:00:00.000Z', signals: defaultSimulationSignals }
 const defaultDraft = { materialId: 'hydrogen-v1', equipmentTemplateId: 'gas-cabinet-v1', leak: { diameter: { value: 2, unit: 'mm' }, upstreamPressure: { value: 0.8, unit: 'MPa' }, downstreamPressure: { value: 101325, unit: 'Pa' }, temperature: { value: 25, unit: 'C' }, dischargeCoefficient: 0.72 }, environment: { cabinetVolume: { value: 1.2, unit: 'm3' }, roomVolume: { value: 80, unit: 'm3' }, exhaustFlow: { value: 720, unit: 'm3/h' } }, telemetry: simulationSnapshot, barriers: { detectorDelaySeconds: 2, shutdownDelaySeconds: 3, tailGasRemovalEfficiency: 0.8 } }
 const series = computed(() => { const result = store.run?.result?.concentration || {}; return (result.timeSeconds || []).map((time, index) => ({ timeSeconds: time, cabinetPpm: result.cabinetPpm?.[index] || 0, roomPpm: result.roomPpm?.[index] || 0 })) })
 const telemetrySnapshot = computed(() => store.telemetryReplay || simulationSnapshot)
@@ -34,11 +38,67 @@ onMounted(() => {
   store.setDraft(defaultDraft)
   store.loadCatalog().catch((error) => notifyCaught(error, '特气目录加载失败'))
 })
-async function saveScenario() { const scenario = await store.saveScenario(); if (scenario?.id) await store.runAnalysis(scenario.id) }
-async function openEvidence(reference) { selectedEvidence.value = reference || ''; await store.openEvidence(); evidenceOpen.value = true }
-async function validateReplay() {
+async function saveScenario() {
   try {
-    await store.validateTelemetryReplay(telemetrySnapshot.value.signals || [])
+    const scenario = await store.saveScenario()
+    if (!scenario?.id) return
+    const finalRun = await store.runAnalysis(scenario.id)
+    if (finalRun && finalRun.status !== 'failed') {
+      store.step = 'consequence'
+    }
+  } catch (error) {
+    notifyCaught(error, store.error || '特气场景分析失败')
+  }
+}
+async function openEvidence(reference) { selectedEvidence.value = reference || ''; await store.openEvidence(); evidenceOpen.value = true }
+function loadSimulationTelemetry() {
+  const nextSnapshot = {
+    ...simulationSnapshot,
+    generatedAt: new Date().toISOString(),
+    signals: defaultSimulationSignals.map((item) => ({ ...item, signals: { ...item.signals } }))
+  }
+  store.telemetryReplay = nextSnapshot
+  store.telemetryStatus = 'idle'
+  store.telemetryError = ''
+  if (store.draft) {
+    store.setDraft({ ...store.draft, telemetry: nextSnapshot })
+  }
+  notifySuccess('已载入仿真遥测样本')
+}
+async function loadFileReplayTelemetry(payload) {
+  const filename = payload?.filename || '本地回放文件'
+  const samples = Array.isArray(payload?.samples) ? payload.samples : []
+  const nextSnapshot = {
+    provider: filename,
+    sourceType: 'file-replay',
+    quality: 'unverified',
+    scenarioId: filename,
+    seed: null,
+    generatedAt: new Date().toISOString(),
+    signals: samples,
+    samples
+  }
+  store.telemetryReplay = nextSnapshot
+  if (store.draft) {
+    store.setDraft({ ...store.draft, telemetry: nextSnapshot })
+  }
+  await validateReplay(samples, nextSnapshot)
+}
+async function validateReplay(overrideSamples, baseSnapshot = telemetrySnapshot.value) {
+  const samples = Array.isArray(overrideSamples)
+    ? overrideSamples
+    : (baseSnapshot?.samples || baseSnapshot?.signals || [])
+  try {
+    const validated = await store.validateTelemetryReplay(samples)
+    if (validated) {
+      store.telemetryReplay = {
+        ...baseSnapshot,
+        ...validated,
+        quality: validated.provenanceStatus || baseSnapshot?.quality || 'unverified',
+        signals: validated.samples || samples,
+        samples: validated.samples || samples
+      }
+    }
     notifySuccess('遥测回放校验完成')
   } catch (error) {
     notifyCaught(error, '遥测回放校验失败')
@@ -83,7 +143,16 @@ async function exportReport() {
     <div :class="['special-gas-layout', { 'special-gas-layout--result': resultStep, 'summary-collapsed': resultStep && summaryCollapsed }]">
       <aside v-if="!resultStep" class="special-gas-input">
         <SpecialGasScenarioForm v-if="store.step === 'scenario'" :draft="store.draft || defaultDraft" :materials="store.catalog.materials" :equipment="store.catalog.equipment" @update:draft="store.setDraft" @save="saveScenario" />
-        <SpecialGasTelemetryPanel v-else :snapshot="telemetrySnapshot" :loading="store.loading" :replay-status="store.telemetryStatus" :replay-error="store.telemetryError" @replay="validateReplay" />
+        <SpecialGasTelemetryPanel
+          v-else
+          :snapshot="telemetrySnapshot"
+          :loading="store.loading"
+          :replay-status="store.telemetryStatus"
+          :replay-error="store.telemetryError"
+          @load-simulation="loadSimulationTelemetry"
+          @load-file-replay="loadFileReplayTelemetry"
+          @replay="validateReplay()"
+        />
       </aside>
       <aside v-else class="special-gas-summary" aria-label="当前工况参数摘要">
         <button type="button" @click="summaryCollapsed = !summaryCollapsed">{{ summaryCollapsed ? '展开工况摘要' : '收起工况摘要' }}</button>

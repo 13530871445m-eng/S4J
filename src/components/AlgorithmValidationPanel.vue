@@ -5,7 +5,10 @@ import { RESULT_STATUS } from '@shared/config/workbenchTrust.js'
 import { STATUS_LABELS, displayLabel, releaseStatusTone } from '@/config/workbenchDisplayText.js'
 import S4jLoading from '@/components/ui/S4jLoading.vue'
 
-const props = defineProps({ modelValue: { type: Boolean, default: false } })
+const props = defineProps({
+  modelValue: { type: Boolean, default: false },
+  inline: { type: Boolean, default: false }
+})
 const emit = defineEmits(['update:modelValue'])
 const loading = ref(false)
 const error = ref('')
@@ -26,13 +29,13 @@ async function loadTrust() {
   finally { loading.value = false }
 }
 
-watch(() => props.modelValue, (visible) => { if (visible) loadTrust() }, { immediate: true })
+watch(() => props.modelValue || props.inline, (visible) => { if (visible) loadTrust() }, { immediate: true })
 </script>
 
 <template>
-  <div v-if="modelValue" class="panel-overlay" @click.self="close">
+  <div v-if="modelValue || inline" :class="inline ? 'panel-inline' : 'panel-overlay'" @click.self="!inline && close()">
     <section class="panel-card" aria-labelledby="validation-title">
-      <header><div><span>证据门控</span><h2 id="validation-title">算法、模型与来源</h2></div><button type="button" aria-label="关闭" @click="close">×</button></header>
+      <header><div><span>证据门控</span><h2 id="validation-title">算法、模型与来源</h2></div><button v-if="!inline" type="button" aria-label="关闭" @click="close">×</button></header>
       <div class="panel-body">
         <S4jLoading v-if="loading" text="正在加载模型注册信息…" />
         <p v-else-if="error" role="alert">{{ error }}</p>
@@ -62,7 +65,9 @@ watch(() => props.modelValue, (visible) => { if (visible) loadTrust() }, { immed
 
 <style scoped>
 .panel-overlay { position: fixed; inset: 0; z-index: var(--z-index-system-panel); display: grid; place-items: center; padding: 20px; background: var(--s4j-scrim); }
+.panel-inline { width: 100%; padding: 20px 24px 28px; }
 .panel-card { width: min(920px,96vw); max-height: 90vh; display: flex; flex-direction: column; border: 1px solid var(--s4j-border); border-radius: 18px; color: var(--s4j-text-primary); background: var(--s4j-surface); box-shadow: var(--s4j-shadow-panel); }
+.panel-inline .panel-card { width: 100%; max-width: 1120px; max-height: none; margin: 0 auto; box-shadow: var(--s4j-shadow-card); }
 header { display: flex; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--s4j-border); } header span { color: var(--s4j-accent-hover); font-size:var(--s4j-text-base); } h2 { margin: 4px 0 0; font-size:var(--s4j-text-2xl); } header button { min-width: 40px; height: 40px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); color: inherit; background: transparent; font-size:var(--s4j-text-2xl); }
 .panel-body { padding: 20px; overflow: auto; font-size:var(--s4j-text-md); }.status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }.status-grid article,.record-card { border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); background: var(--s4j-surface-overlay); }.status-grid article { padding: 15px; }.status-grid strong,.status-grid span { display: block; }.status-grid strong { font-size:var(--s4j-text-3xl); }.status-grid span,.record-card p,.record-card small { margin-top: 5px; color: var(--s4j-text-secondary); font-size:var(--s4j-text-base); line-height: 1.55; }
 h3 { margin: 22px 0 10px; font-size:var(--s4j-text-lg); }.record-card { padding: 14px; margin-bottom: 10px; }.record-card>div { display: flex; justify-content: space-between; gap: 12px; }.record-card p { margin-bottom: 5px; }.record-card span[data-status='disabled'], .tone-danger { color: var(--risk-high); }.record-card span[data-status='research'], .tone-caution { color: var(--risk-medium); }.record-card span[data-status='qualified'], .tone-qualified { color: var(--s4j-accent-soft); }.tone-internal { color: var(--s4j-text-secondary); }
