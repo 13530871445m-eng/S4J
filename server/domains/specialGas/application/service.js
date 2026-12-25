@@ -13,6 +13,19 @@ import { createSpecialGasReportDocx } from '../reports/reportExport.js'
 
 function hash(value) { return createHash('sha256').update(JSON.stringify(value)).digest('hex') }
 
+function resolveDefaultDetectorThresholdPpm(material) {
+  const refs = material?.properties?.thresholdReferences || []
+  const positiveThresholds = refs
+    .map((item) => Number(item?.valuePpm))
+    .filter((value) => Number.isFinite(value) && value > 0)
+  if (positiveThresholds.length > 0) return Math.min(...positiveThresholds)
+  const exposureRef = Number(material?.properties?.exposure?.referencePpm)
+  if (Number.isFinite(exposureRef) && exposureRef > 0) return exposureRef
+  const lflFraction = Number(material?.properties?.flammability?.lowerVolumeFraction)
+  if (Number.isFinite(lflFraction) && lflFraction > 0) return lflFraction * 1_000_000 * 0.25
+  return undefined
+}
+
 export function createSpecialGasService({ repository, catalogRegistry, pythonRegistry, jobManager = createJobManager({ concurrency: 1 }), now = () => new Date().toISOString(), randomUUID = systemRandomUUID } = {}) {
   if (!repository || !catalogRegistry || !pythonRegistry) throw new TypeError('special gas service dependencies are required')
 
@@ -61,6 +74,7 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
       try {
         const si = input.si
         const { leakDiameterM, ...releaseSi } = si
+        const barriersSi = si.barriers || {}
         const pythonPayload = {
           command: 'analyze',
           releasePayload: { ...releaseSi, diameterM: leakDiameterM, gamma: material.properties?.gamma, molarMassKgMol: material.properties?.molarMassKgMol },
@@ -73,22 +87,80 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
             timeStepSeconds: Number(input.original?.timeStepSeconds || 1),
             molarMassKgMol: material.properties?.molarMassKgMol,
             temperatureK: si.temperatureK,
-            pressurePa: si.downstreamPressurePa
+            pressurePa: si.downstreamPressurePa,
+            detectorDelaySeconds: Number(barriersSi.detectorDelaySeconds ?? 0),
+            shutdownDelaySeconds: Number(barriersSi.shutdownDelaySeconds ?? 0),
+            tailGasRemovalEfficiency: Number(barriersSi.tailGasRemovalEfficiency ?? 0)
           }
         }
         const pythonResult = await pythonRegistry.run('special-gas', pythonPayload, 120000)
         const calculations = pythonResult.result || pythonResult
         const concentration = calculations.concentration || {}
-        const series = (concentration.timeSeconds || []).map((time, index) => ({ timeSeconds: time, cabinetPpm: concentration.cabinetPpm?.[index] || 0, roomPpm: concentration.roomPpm?.[index] || 0 }))
-        const interlock = evaluateInterlock({ series, ...(input.original?.interlock || {}), detector: input.original?.interlock?.detector || {}, shutdown: input.original?.interlock?.shutdown || {}, ventilation: input.original?.interlock?.ventilation || {} })
-        const fmea = buildFmea({ equipment, scenario: input })
-        const hazop = buildHazop({ equipment, scenario: input, guidewords: input.original?.hazopGuidewords })
+        const series = (concentration.timeSeconds || []).map((time, index) => ({
+          timeSeconds: time,
+          cabinetPpm: concentration.cabinetPpm?.[index] || 0,
+          roomPpm: concentration.roomPpm?.[index] || 0
+        }))
+
+        const interlockInput = input.original?.interlock || {}
+        const defaultThresholdPpm = resolveDefaultDetectorThresholdPpm(material)
+        const detectorConfig = {
+          thresholdPpm: defaultThresholdPpm,
+          responseDelaySeconds: Number(barriersSi.detectorDelaySeconds ?? 0),
+          ...(interlockInput.detector || {})
+        }
+        if (detectorConfig.thresholdPpm === undefined || detectorConfig.thresholdPpm === null || detectorConfig.thresholdPpm === '') {
+          detectorConfig.thresholdPpm = defaultThresholdPpm
+        }
+        const shutdownConfig = {
+          delaySeconds: Number(barriersSi.shutdownDelaySeconds ?? 0),
+          completionDelaySeconds: 0,
+          available: true,
+          ...(interlockInput.shutdown || {})
+        }
+        const ventilationConfig = {
+          available: si.exhaustFlowM3S > 0,
+          exhaustFlowM3S: si.exhaustFlowM3S,
+          tailGasRemovalEfficiency: Number(barriersSi.tailGasRemovalEfficiency ?? 0),
+          ...(interlockInput.ventilation || {})
+        }
+        const interlock = evaluateInterlock({
+          series,
+          ...interlockInput,
+          detector: detectorConfig,
+          shutdown: shutdownConfig,
+          ventilation: ventilationConfig
+        })
+
+        const catalogSourceIds = [...new Set([...(material.references || []), ...(equipment.references || [])])]
+        const resolvedSources = catalogSourceIds.length > 0 ? catalogRegistry.requireSources(catalogSourceIds) : []
+        const scenarioWithEvidence = {
+          ...input,
+          evidence: Array.isArray(input.original?.evidence) && input.original.evidence.length > 0
+            ? input.original.evidence
+            : resolvedSources.map((src) => ({ id: src.id, sourceRef: src.id, sourceLocator: src.locator || src.title })),
+          evidenceRefs: catalogSourceIds
+        }
+
+        const fmea = buildFmea({ equipment, scenario: scenarioWithEvidence })
+        const hazop = buildHazop({ equipment, scenario: scenarioWithEvidence, guidewords: input.original?.hazopGuidewords })
         const lopa = evaluateLopa(input.original?.lopa || {})
-        const consequencePayload = { materialId: input.materialId, concentrationPpm: Math.max(...(concentration.roomPpm || [0])), thresholdReferences: material.properties?.thresholdReferences || [] }
+
+        const consequenceZone = input.original?.consequenceZone || 'room'
+        const zoneSeriesValues = consequenceZone === 'cabinet'
+          ? (concentration.cabinetPpm || [0])
+          : (concentration.roomPpm || [0])
+        const consequencePayload = {
+          materialId: input.materialId,
+          zone: consequenceZone,
+          series,
+          concentrationPpm: Math.max(...(zoneSeriesValues.length ? zoneSeriesValues : [0])),
+          thresholdReferences: input.original?.thresholdReferences || material.properties?.thresholdReferences || []
+        }
         const consequence = pythonResult.consequence || (await pythonRegistry.run('special-gas', { command: 'consequence', payload: consequencePayload })).result
         const evidence = buildEvidenceRecords(run.id, { release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence }, { randomUUID })
         for (const item of evidence) repository.addEvidence(item)
-        const graph = buildSpecialGasCausalGraph({ scenario: input, fmea, hazop, lopa, consequence, evidence })
+        const graph = buildSpecialGasCausalGraph({ scenario: input, interlock, fmea, hazop, lopa, consequence, evidence })
         const result = { status: 'research', modelVersion: 'special-gas-v1', sourceType: input.telemetry?.sourceType || 'simulation', release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence, graph, evidenceRefs: evidence.map((item) => item.id), limitations: ['研究级工程分析，结果不代表现场验证或 qualified 发布'] }
         const resultHash = hash(result)
         return repository.updateAnalysisRun(run.id, { status: 'complete', result, resultHash, completedAt: now() })

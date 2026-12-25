@@ -1,10 +1,14 @@
 """
 BN 结构学习与推理 —— 被 bn_service.py 和 bn_worker.py 导入，也可直接执行。
 
-结构学习策略:
-  - 样本量 >= SMALL_SAMPLE_THRESHOLDS['bn']（默认 200）: HillClimbSearch + BicScore 数据驱动学习 (pgmpy)
-  - 样本量  < 阈值: 专家先验链式结构 L6→L5→L4→L3→L2→L1
-  - pgmpy 不可用:  降级为专家先验
+结构学习策略（P0 科学纠偏）:
+  - 去除原恒为 1 的常数目标列 accident，改以事故严重度等级 severity（国务院 493 号令四级:
+    0=一般事故, 1=较大事故, 2=重大事故, 3=特别重大事故）作为条件结局节点
+  - 结构学习与参数拟合前过滤无 AcciMap 编码的全空记录
+  - 样本量 >= SMALL_SAMPLE_THRESHOLDS['bn']（默认 200）:
+    HillClimbSearch + BIC 数据驱动学习 (pgmpy)，施加 AcciMap 层级黑白名单
+    （严禁底层→高层逆向边、严禁 C→L 确定性 OR 回路、严禁 severity 出边）
+  - 样本量  < 阈值 或 pgmpy 不可用: 专家先验链式结构 L6→L5→L4→L3→L2→L1→severity
   阈值集中管理见 algo_thresholds.py（v1.2 A7）。
 
 参考:
@@ -13,8 +17,11 @@ BN 结构学习与推理 —— 被 bn_service.py 和 bn_worker.py 导入，也�
   - HillClimbSearch: https://pgmpy.org/structure_estimator/hill_climb_search.html
 """
 import hashlib
+import inspect
+import re
 import sys
 import json
+import warnings
 import importlib.util
 from collections import OrderedDict
 
@@ -23,11 +30,22 @@ from algo_thresholds import get_threshold
 
 REQUIRED = ["pgmpy", "numpy", "pandas"]
 
-# build_training_data() 把每条记录的 accident 写成 1。在这个常量列上，
-# 结构学习不会连向 accident，拟合出的条件概率由先验伪计数决定。
-ACCIDENT_TARGET_LIMITATION = (
-    '目标节点 accident 在现有样本中恒为 1，条件概率由先验伪计数决定，不能解释为事故发生概率。'
+TARGET_NODE = 'severity'
+SEVERITY_STATES = [0, 1, 2, 3]
+SEVERITY_LABELS = {
+    0: '一般事故',
+    1: '较大事故',
+    2: '重大事故',
+    3: '特别重大事故',
+}
+
+# 条件后果严重度口径声明（取代原常数列 accident=1 的口径警告）
+CONDITIONAL_SEVERITY_LIMITATION = (
+    'BN 目标节点为事故严重度等级（severity，493 号令四级），输出代表历史事故样本内的条件后果严重度分布，'
+    '不能解释为事故发生先验概率。'
 )
+# 向后兼容旧导入名
+ACCIDENT_TARGET_LIMITATION = CONDITIONAL_SEVERITY_LIMITATION
 
 # ACCIMAP 层级
 ACCIMAP_LEVELS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6']
@@ -85,9 +103,12 @@ def _normalize_cause(c):
     num = c.get('num')
     if isinstance(num, str) and num.isdigit():
         num = int(num)
+    level_id = c.get('levelId')
+    if isinstance(level_id, str) and level_id.isdigit():
+        level_id = int(level_id)
     return {
         'num': num,
-        'levelId': c.get('levelId'),
+        'levelId': level_id,
         'label': c.get('label', f'原因{num}'),
     }
 
@@ -128,46 +149,288 @@ def _lookup_level(cn, cause_config_list):
     return None
 
 
-def build_training_data(accidents, cause_config_list):
+def _parse_cause_num(item):
+    """从 int / str / 'C12' / dict 中提取原因编号"""
+    if isinstance(item, bool) or item is None:
+        return None
+    if isinstance(item, int):
+        return item
+    if isinstance(item, float) and item.is_integer():
+        return int(item)
+    if isinstance(item, str):
+        text = item.strip()
+        if text.upper().startswith('C') and text[1:].isdigit():
+            return int(text[1:])
+        if text.isdigit():
+            return int(text)
+        return None
+    if isinstance(item, dict):
+        return _parse_cause_num(item.get('num') if item.get('num') is not None else item.get('id'))
+    return None
+
+
+def _parse_non_negative_number(value):
+    if value is None or isinstance(value, bool):
+        return 0.0
+    if isinstance(value, (int, float)):
+        return max(0.0, float(value)) if value == value else 0.0
+    match = re.search(r'(\d+(?:\.\d+)?)', str(value))
+    return float(match.group(1)) if match else 0.0
+
+
+def _parse_economic_loss_wan(value):
+    """将经济损失统一解析为万元"""
+    if value is None or isinstance(value, bool):
+        return 0.0
+    if isinstance(value, (int, float)):
+        return max(0.0, float(value)) if value == value else 0.0
+    text = str(value).strip()
+    match = re.search(r'(\d+(?:\.\d+)?)', text)
+    if not match:
+        return 0.0
+    amount = float(match.group(1))
+    if '亿' in text:
+        return amount * 10000.0
+    if '千' in text and '万' not in text:
+        return amount * 0.1
+    if '元' in text and '万' not in text:
+        return amount / 10000.0
+    return amount
+
+
+def infer_severity_grade(acc):
     """
-    构建训练数据记录列表。
-    动态确定原因列 (从 cause_config_list), 不再固定 30 个原因。
+    依据国务院 493 号令推断事故严重度等级（条件结局节点 severity）:
+      0 = 一般事故 (<3 死, <10 伤, <1000 万元)
+      1 = 较大事故 (3-9 死, 或 10-49 伤, 或 1000-4999 万元)
+      2 = 重大事故 (10-29 死, 或 50-99 伤, 或 5000-9999 万元)
+      3 = 特别重大事故 (>=30 死, 或 >=100 伤, 或 >=1 亿元)
+    """
+    if not isinstance(acc, dict):
+        return 0
+
+    raw_sev = acc.get('severity')
+    if isinstance(raw_sev, (int, float)) and not isinstance(raw_sev, bool):
+        sev_int = int(raw_sev)
+        if 0 <= sev_int <= 3:
+            return sev_int
+
+    for field in ('事故等级', 'accidentLevel', 'grade', 'severity'):
+        val = acc.get(field)
+        if isinstance(val, str) and val.strip():
+            text = val.strip()
+            if '特别重大' in text or text.upper() == 'D':
+                return 3
+            if '重大' in text or text.upper() == 'C':
+                return 2
+            if '较大' in text or text.upper() == 'B':
+                return 1
+            if '一般' in text or text.upper() == 'A':
+                return 0
+
+    deaths = _parse_non_negative_number(acc.get('死亡人数', acc.get('deaths', 0)))
+    injuries = _parse_non_negative_number(acc.get('受伤人数', acc.get('injuries', 0)))
+    loss_wan = _parse_economic_loss_wan(acc.get('经济损失', acc.get('economic_loss', acc.get('economicLoss', 0))))
+
+    if deaths >= 30 or injuries >= 100 or loss_wan >= 10000:
+        return 3
+    if deaths >= 10 or injuries >= 50 or loss_wan >= 5000:
+        return 2
+    if deaths >= 3 or injuries >= 10 or loss_wan >= 1000:
+        return 1
+    return 0
+
+
+def _extract_accident_codes(acc, cause_config_list):
+    """提取单条事故的有效 AcciMap 原因编号与层级编号（兼容 accimapCauses 与 accimapCauseRecords）"""
+    if not isinstance(acc, dict):
+        return set(), set()
+    valid_nums = {c['num'] for c in cause_config_list}
+    cause_nums = set()
+    level_ids = set()
+
+    for item in (acc.get('accimapCauses') or []):
+        num = _parse_cause_num(item)
+        if num is not None and num in valid_nums:
+            cause_nums.add(num)
+            lvl = _lookup_level(num, cause_config_list)
+            if lvl in (1, 2, 3, 4, 5, 6):
+                level_ids.add(int(lvl))
+
+    for rec in (acc.get('accimapCauseRecords') or []):
+        if not isinstance(rec, dict):
+            continue
+        num = _parse_cause_num(rec.get('num') if rec.get('num') is not None else rec.get('causeNum'))
+        if num is not None and num in valid_nums:
+            cause_nums.add(num)
+        lid = rec.get('levelId')
+        if lid is not None and str(lid).isdigit():
+            lid_int = int(lid)
+            if 1 <= lid_int <= 6:
+                level_ids.add(lid_int)
+        elif num is not None:
+            lvl = _lookup_level(num, cause_config_list)
+            if lvl in (1, 2, 3, 4, 5, 6):
+                level_ids.add(int(lvl))
+
+    return cause_nums, level_ids
+
+
+def filter_coded_accidents(accidents, cause_config_list):
+    """过滤无有效 AcciMap 编码的全空记录，返回 (有效记录列表, 被过滤记录数)"""
+    coded = []
+    filtered = 0
+    for acc in (accidents or []):
+        cause_nums, level_ids = _extract_accident_codes(acc, cause_config_list)
+        if cause_nums or level_ids:
+            coded.append(acc)
+        else:
+            filtered += 1
+    return coded, filtered
+
+
+def build_training_data(accidents, cause_config_list, filter_empty=True):
+    """
+    构建训练数据记录列表:
+      - 去除原恒为 1 的 accident 常数列，改以事故严重度等级 severity 作为条件结局节点
+      - 默认过滤全空 AcciMap 编码记录
+      - 动态确定原因列 (从 cause_config_list)
     """
     cause_nums = [c['num'] for c in cause_config_list]
+    source_accidents = filter_coded_accidents(accidents, cause_config_list)[0] if filter_empty else (accidents or [])
     data = []
-    for acc in accidents:
-        record = {'accident': 1}
+    for acc in source_accidents:
+        record = {TARGET_NODE: infer_severity_grade(acc)}
         for lvl in ACCIMAP_LEVELS:
             record[lvl] = 0
         for num in cause_nums:
             record[f'C{num}'] = 0
-        causes = acc.get('accimapCauses', []) or []
-        seen = set()
-        for cn in causes:
-            key = f'C{cn}'
+        extracted_causes, extracted_levels = _extract_accident_codes(acc, cause_config_list)
+        for num in extracted_causes:
+            key = f'C{num}'
             if key in record:
                 record[key] = 1
-            level = _lookup_level(cn, cause_config_list)
-            if level and level not in seen:
-                record[f'L{level}'] = 1
-                seen.add(level)
+        for lid in extracted_levels:
+            lvl_key = f'L{lid}'
+            if lvl_key in record:
+                record[lvl_key] = 1
         data.append(record)
     return data
 
 
-def learn_structure_data_driven(data):
+def build_accimap_edge_constraints(cause_config_list, target_node=TARGET_NODE):
     """
-    样本量 >= 200: HillClimbSearch + BicScore 数据驱动学习。
+    构建 AcciMap 分层黑白名单约束:
+      - 层级排序: L6(6) -> L5(5) -> L4(4) -> L3(3) -> L2(2) -> L1(1) -> severity(0)
+      - 白名单 (允许候选边):
+        1. 高层 -> 低层层级边 (L_hi -> L_lo, hi > lo)
+        2. 同层层级 -> 对应原因边 (L{lvl} -> C{num})
+        3. 高层/同层原因 -> 低层/同层原因边 (C_a -> C_b, level(a) >= level(b), a != b)
+        4. 层级/原因 -> 严重度结局边 (L{lvl} -> severity, C{num} -> severity)
+      - 黑名单 (严禁边):
+        1. 任意底层 -> 高层逆向边 (tier(u) < tier(v))
+        2. 任意 C -> L 边（彻底切断 C <-> L 确定性 OR 循环）
+        3. 任意跨层 L_m -> C_k (m != level(C_k))
+        4. 任意 severity -> * 出边
+    返回 (white_list, black_list)。
+    """
+    cause_levels = {}
+    for c in cause_config_list:
+        num = c['num']
+        lvl = c.get('levelId')
+        if lvl is not None:
+            cause_levels[f'C{num}'] = int(lvl)
+
+    all_nodes = list(ACCIMAP_LEVELS) + [f"C{c['num']}" for c in cause_config_list] + [target_node]
+    white_set = set()
+
+    # 1. 高层 -> 低层层级边
+    for hi in range(6, 1, -1):
+        for lo in range(hi - 1, 0, -1):
+            white_set.add((f'L{hi}', f'L{lo}'))
+
+    # 2. 同层层级 -> 对应原因边
+    for c_node, lvl in cause_levels.items():
+        if 1 <= lvl <= 6:
+            white_set.add((f'L{lvl}', c_node))
+
+    # 3. 高层/同层原因 -> 低层/同层原因边
+    cause_ids = list(cause_levels.keys())
+    for u in cause_ids:
+        for v in cause_ids:
+            if u != v and cause_levels[u] >= cause_levels[v]:
+                white_set.add((u, v))
+
+    # 4. 层级与原因 -> 条件结局节点
+    for lvl in ACCIMAP_LEVELS:
+        white_set.add((lvl, target_node))
+    for c_node in cause_ids:
+        white_set.add((c_node, target_node))
+
+    black_list = [
+        (u, v)
+        for u in all_nodes
+        for v in all_nodes
+        if u != v and (u, v) not in white_set
+    ]
+    white_list = sorted(white_set)
+    return white_list, black_list
+
+
+def _resolve_bic_score(df):
+    """兼容 pgmpy 1.x (BIC) 与旧版 pgmpy (BicScore)"""
+    import pgmpy.estimators as pe
+    if hasattr(pe, 'BIC'):
+        return pe.BIC(df)
+    if hasattr(pe, 'BicScore'):
+        return pe.BicScore(df)
+    try:
+        from pgmpy.structure_score import BIC
+        return BIC(df)
+    except ImportError:
+        return 'bic-d'
+
+
+def learn_structure_data_driven(data, cause_config_list=None):
+    """
+    样本量 >= 200: HillClimbSearch + BIC 数据驱动学习，施加 AcciMap 层级黑白名单。
     返回 (edges, method_description)。
     """
     import pandas as pd
-    from pgmpy.estimators import HillClimbSearch, BicScore
+    import pgmpy.estimators as pe
+    from pgmpy.estimators import HillClimbSearch
 
     df = pd.DataFrame(data)
-    est = HillClimbSearch(df)
-    model = est.estimate(scoring_method=BicScore(df))
-    edges = [(u, v) for u, v in model.edges()]
-    return edges, 'HillClimbSearch + BicScore'
+    cause_cfg = cause_config_list if cause_config_list is not None else [dict(c) for c in DEFAULT_SECONDARY_CAUSES]
+    white_list, black_list = build_accimap_edge_constraints(cause_cfg, target_node=TARGET_NODE)
+    col_set = set(df.columns)
+    filtered_white = [(u, v) for u, v in white_list if u in col_set and v in col_set]
+    filtered_black = [(u, v) for u, v in black_list if u in col_set and v in col_set]
+    white_set = set(filtered_white)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', FutureWarning)
+        est = HillClimbSearch(df)
+        scorer = _resolve_bic_score(df)
+        sig_params = inspect.signature(est.estimate).parameters
+
+        estimate_kwargs = {'scoring_method': scorer}
+        if 'show_progress' in sig_params:
+            estimate_kwargs['show_progress'] = False
+        if 'expert_knowledge' in sig_params and hasattr(pe, 'ExpertKnowledge'):
+            estimate_kwargs['expert_knowledge'] = pe.ExpertKnowledge(
+                forbidden_edges=filtered_black,
+                search_space=filtered_white,
+            )
+        else:
+            if 'black_list' in sig_params:
+                estimate_kwargs['black_list'] = filtered_black
+            if 'white_list' in sig_params:
+                estimate_kwargs['white_list'] = filtered_white
+
+        model = est.estimate(**estimate_kwargs)
+    edges = [(u, v) for u, v in model.edges() if (u, v) in white_set]
+    return edges, 'HillClimbSearch + BIC (AcciMap hierarchy constrained)'
 
 
 def build_expert_prior_edges(cause_config_list):
@@ -175,7 +438,7 @@ def build_expert_prior_edges(cause_config_list):
     专家先验结构:
       L6→L5→L4→L3→L2→L1 (链式)
       L{levelId}→C{num}  (每个原因挂到对应层级)
-      L1→accident        (事故节点)
+      L1→severity        (条件后果严重度结局节点)
     """
     edges = list(EXPERT_PRIOR_EDGES)
     for c in cause_config_list:
@@ -183,29 +446,36 @@ def build_expert_prior_edges(cause_config_list):
         level_id = c.get('levelId')
         if level_id:
             edges.append((f'L{level_id}', f'C{num}'))
-    edges.append(('L1', 'accident'))
+    edges.append(('L1', TARGET_NODE))
     return edges
 
 
 def build_bn_model(accidents, cause_map=None, cause_config=None):
     """
     构建 BN:
-      - 样本量 >= SMALL_SAMPLE_THRESHOLDS['bn']（默认 200）且 pgmpy 可用: HillClimbSearch + BicScore 数据驱动学习
-      - 样本量  < 阈值 或 pgmpy 不可用: 专家先验链式结构
+      - 过滤无 AcciMap 编码的全空记录
+      - 有效样本量 >= SMALL_SAMPLE_THRESHOLDS['bn']（默认 200）且 pgmpy 可用:
+        HillClimbSearch + BIC 数据驱动学习（带 AcciMap 层级黑白名单）
+      - 有效样本量 < 阈值 或 pgmpy 不可用: 专家先验链式结构
 
     返回 dict 包含:
-      status, nodes, edges, cpds, method, structure_source, sample_size
-      (可选) limitations
+      status, nodes, edges, cpds, method, structure_source, sample_size,
+      raw_sample_size, filtered_empty_records, target_node, severity_labels, limitations
     """
     accidents = accidents or []
-    sample_size = len(accidents)
+    raw_sample_size = len(accidents)
     cause_config_list = build_cause_config(cause_map, cause_config)
     cause_nodes = build_cause_nodes(cause_config_list)
-    all_nodes = ACCIMAP_LEVELS + [n['id'] for n in cause_nodes] + ['accident']
+    all_nodes = ACCIMAP_LEVELS + [n['id'] for n in cause_nodes] + [TARGET_NODE]
 
-    limitations = []
-    if sample_size > 0:
-        limitations.append(ACCIDENT_TARGET_LIMITATION)
+    coded_accidents, filtered_empty_records = filter_coded_accidents(accidents, cause_config_list)
+    sample_size = len(coded_accidents)
+
+    limitations = [CONDITIONAL_SEVERITY_LIMITATION]
+    if filtered_empty_records > 0:
+        limitations.append(
+            f'已过滤 {filtered_empty_records} 条无 AcciMap 编码的空记录（有效样本 {sample_size}/{raw_sample_size}）。'
+        )
 
     # 检查 pgmpy 可用性
     pgmpy_available = (
@@ -213,8 +483,6 @@ def build_bn_model(accidents, cause_map=None, cause_config=None):
         and importlib.util.find_spec('pandas') is not None
     )
 
-    # 决定结构来源
-    # v1.2（A7）：阈值从硬编码 200 改为读取 SMALL_SAMPLE_THRESHOLDS['bn']
     bn_threshold = get_threshold("bn")
     use_data_driven = sample_size >= bn_threshold and pgmpy_available
     if sample_size >= bn_threshold and not pgmpy_available:
@@ -223,8 +491,8 @@ def build_bn_model(accidents, cause_map=None, cause_config=None):
     data = None
     if use_data_driven:
         try:
-            data = build_training_data(accidents, cause_config_list)
-            edges, method = learn_structure_data_driven(data)
+            data = build_training_data(coded_accidents, cause_config_list, filter_empty=False)
+            edges, method = learn_structure_data_driven(data, cause_config_list=cause_config_list)
             structure_source = 'data-driven'
         except Exception as e:
             edges = build_expert_prior_edges(cause_config_list)
@@ -244,23 +512,24 @@ def build_bn_model(accidents, cause_map=None, cause_config=None):
         'method': method,
         'structure_source': structure_source,
         'sample_size': sample_size,
+        'raw_sample_size': raw_sample_size,
+        'filtered_empty_records': filtered_empty_records,
+        'target_node': TARGET_NODE,
+        'severity_labels': dict(SEVERITY_LABELS),
     }
 
-    # pgmpy 不可用: 仅返回结构, 不拟合 CPDs
     if not pgmpy_available:
         limitations.append('pgmpy 不可用, 未拟合 CPDs')
         result['limitations'] = limitations
         result['cpds'] = {}
         return result
 
-    # 无训练数据: 返回结构, 不拟合 CPDs
     if sample_size == 0:
-        limitations.append('无训练数据, 未拟合 CPDs')
+        limitations.append('无有效 AcciMap 编码训练数据, 未拟合 CPDs')
         result['limitations'] = limitations
         result['cpds'] = {}
         return result
 
-    # 使用 pgmpy 构建模型并拟合 CPDs
     from pgmpy.models import DiscreteBayesianNetwork
     from pgmpy.estimators import BayesianEstimator
     import pandas as pd
@@ -269,20 +538,22 @@ def build_bn_model(accidents, cause_map=None, cause_config=None):
     model.add_nodes_from(all_nodes)
 
     if data is None:
-        data = build_training_data(accidents, cause_config_list)
+        data = build_training_data(coded_accidents, cause_config_list, filter_empty=False)
 
     df = pd.DataFrame(data)
     state_names = {node: [0, 1] for node in all_nodes}
+    state_names[TARGET_NODE] = list(SEVERITY_STATES)
 
     try:
-        estimator = BayesianEstimator(model, df, state_names=state_names)
-        cpds = estimator.get_parameters(prior_type='BDeu', equivalent_sample_size=10)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', FutureWarning)
+            estimator = BayesianEstimator(model, df, state_names=state_names)
+            cpds = estimator.get_parameters(prior_type='BDeu', equivalent_sample_size=10)
         model.add_cpds(*cpds)
     except Exception as e:
         result['status'] = 'failed'
         result['message'] = f'BN fit failed: {e}'
-        if limitations:
-            result['limitations'] = limitations
+        result['limitations'] = limitations
         result['cpds'] = {}
         return result
 
@@ -297,8 +568,7 @@ def build_bn_model(accidents, cause_map=None, cause_config=None):
             'state_names': {var: list(states) for var, states in cpd.state_names.items()}
         }
     result['cpds'] = cpds_out
-    if limitations:
-        result['limitations'] = limitations
+    result['limitations'] = limitations
     return result
 
 
@@ -315,10 +585,11 @@ def _cpd_from_data(var, cpd_data, action=None):
     from pgmpy.factors.discrete import TabularCPD
     if action and var == action.get('variable'):
         states = cpd_data['states']
+        action_value = action.get('value')
         return TabularCPD(
             var,
             len(states),
-            [[1.0] if index == action.get('value') else [0.0] for index in range(len(states))],
+            [[1.0] if state == action_value else [0.0] for state in states],
             state_names={var: states},
         )
     state_names = cpd_data.get('state_names') or {var: cpd_data['states']}
@@ -357,6 +628,30 @@ def _variable_elimination(model, action=None):
     return engine
 
 
+def _adapt_legacy_target(model, evidence, variables):
+    """
+    向后兼容旧调用方（如 reverseTraceService.js）传入的 'accident' 变量名:
+    当模型已切换为条件结局节点 'severity' 且不含 'accident' 时，将查询变量映射为 'severity'
+    并移除无效的常数证据 'accident'。
+    """
+    model_nodes = set(model.get('nodes', []))
+    remapped = {}
+    safe_evidence = dict(evidence or {})
+    if 'accident' in safe_evidence and 'accident' not in model_nodes:
+        safe_evidence.pop('accident', None)
+    safe_vars = []
+    seen = set()
+    for var in (variables or []):
+        mapped = var
+        if var == 'accident' and 'accident' not in model_nodes and TARGET_NODE in model_nodes:
+            mapped = TARGET_NODE
+            remapped['accident'] = TARGET_NODE
+        if mapped not in seen:
+            safe_vars.append(mapped)
+            seen.add(mapped)
+    return safe_evidence, safe_vars, remapped
+
+
 def query_marginal_posteriors(infer, evidence, query_vars):
     """Query one variable at a time.
 
@@ -376,27 +671,49 @@ def query_marginal_posteriors(infer, evidence, query_vars):
 
 
 def inference(model, evidence, query_vars):
+    safe_evidence, safe_vars, remapped = _adapt_legacy_target(model, evidence, query_vars)
     infer = _variable_elimination(model)
-    return {
+    limitations = [CONDITIONAL_SEVERITY_LIMITATION]
+    if remapped:
+        limitations.append('旧查询变量 accident 已映射至条件结局节点 severity（493 号令事故严重度等级）。')
+    response = {
         "status": "ok",
-        "posteriors": query_marginal_posteriors(infer, evidence, query_vars),
-        "limitations": [ACCIDENT_TARGET_LIMITATION],
+        "posteriors": query_marginal_posteriors(infer, safe_evidence, safe_vars),
+        "target_node": TARGET_NODE if TARGET_NODE in set(model.get('nodes', [])) else None,
+        "limitations": limitations,
     }
+    if remapped:
+        response["remapped_vars"] = remapped
+    return response
 
 
 def intervention(model, evidence, action, query_vars):
+    safe_evidence, safe_vars, remapped = _adapt_legacy_target(model, evidence, query_vars)
     infer = _variable_elimination(model, action)
-    return {
+    limitations = [CONDITIONAL_SEVERITY_LIMITATION]
+    if remapped:
+        limitations.append('旧查询变量 accident 已映射至条件结局节点 severity（493 号令事故严重度等级）。')
+    response = {
         "status": "ok",
-        "posteriors": query_marginal_posteriors(infer, evidence, query_vars),
-        "limitations": [ACCIDENT_TARGET_LIMITATION],
+        "posteriors": query_marginal_posteriors(infer, safe_evidence, safe_vars),
+        "target_node": TARGET_NODE if TARGET_NODE in set(model.get('nodes', [])) else None,
+        "limitations": limitations,
     }
+    if remapped:
+        response["remapped_vars"] = remapped
+    return response
 
 
 def mpe(model, evidence, variables):
-    infer = _variable_elimination(model)
-    result = infer.map_query(variables=variables, evidence=evidence, show_progress=False)
-    return {"status": "ok", "mpe": {k: int(v) for k, v in result.items()}}
+    safe_evidence, safe_vars, _remapped = _adapt_legacy_target(model, evidence, variables)
+    evidence_keys = set(safe_evidence.keys())
+    query_vars = [var for var in safe_vars if var not in evidence_keys]
+    out = {k: int(v) for k, v in safe_evidence.items() if k in safe_vars}
+    if query_vars:
+        infer = _variable_elimination(model)
+        result = infer.map_query(variables=query_vars, evidence=safe_evidence, show_progress=False)
+        out.update({k: int(v) for k, v in result.items()})
+    return {"status": "ok", "mpe": out}
 
 
 def handle(req):
