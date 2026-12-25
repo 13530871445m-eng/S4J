@@ -7,6 +7,7 @@ const excluded = new Set([
   'node_modules',
   'dist',
   '.git',
+  '.venv',
   '.venv_runtime',
   '_runtime',
   'tmp',

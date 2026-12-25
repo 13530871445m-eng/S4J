@@ -349,8 +349,10 @@ export function createRuntime(config = {}) {
   const DEFAULT_PYTHON_CANDIDATES = [
     env.S4J_PYTHON_PATH,
     path.join(__dirname, '..', '.venv_runtime', 'Scripts', 'python.exe'),
+    path.join(__dirname, '..', '.venv_runtime', 'bin', 'python'),
     ...BUNDLED_RUNTIME_PYTHON_CANDIDATES,
     path.join(__dirname, '..', '.venv', 'Scripts', 'python.exe'),
+    path.join(__dirname, '..', '.venv', 'bin', 'python'),
     'python'
   ].filter(Boolean)
 
