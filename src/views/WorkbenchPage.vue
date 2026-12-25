@@ -7,7 +7,6 @@ import { resolveThemeColors } from '@/composables/useThemeColors.js'
 import { useAccount } from '@/stores/account'
 import { useWorkbenchOverview } from '@/stores/workbenchOverview'
 import { useWorkbenchAnalysis } from '@/stores/workbenchAnalysis'
-import { useWorkbenchTelemetry } from '@/stores/workbenchTelemetry'
 import WorkbenchNavigation from '@/components/workbench/WorkbenchNavigation.vue'
 import WorkbenchHeader from '@/components/workbench/WorkbenchHeader.vue'
 import RiskCockpitPanel from '@/components/workbench/RiskCockpitPanel.vue'
@@ -20,8 +19,8 @@ import S4jConfirmDialog from '@/components/ui/S4jConfirmDialog.vue'
 import { downloadWorkbenchReport } from '@/services/workbenchApi.js'
 
 const SelectedAccidentCausalGraph = defineAsyncComponent(() => import('@/components/SelectedAccidentCausalGraph.vue'))
-const MonitoringWarningPanel = defineAsyncComponent(() => import('@/components/workbench/MonitoringWarningPanel.vue'))
 const SafetyScenarioWorkspace = defineAsyncComponent(() => import('@/components/scenario/SafetyScenarioWorkspace.vue'))
+const RiskPointWorkbenchPanel = defineAsyncComponent(() => import('@/components/workbench/RiskPointWorkbenchPanel.vue'))
 const AdvancedToolsWorkspace = defineAsyncComponent(() => import('@/components/workbench/AdvancedToolsWorkspace.vue'))
 const AccidentCurationPanel = defineAsyncComponent(() => import('@/components/workbench/AccidentCurationPanel.vue'))
 const SpecialGasWorkspace = defineAsyncComponent(() => import('@/features/specialGas/pages/SpecialGasWorkspace.vue'))
@@ -31,11 +30,16 @@ const account = useAccount()
 const { theme } = useTheme()
 const overview = useWorkbenchOverview()
 const analysis = useWorkbenchAnalysis()
-const telemetry = useWorkbenchTelemetry()
-const activeView = ref('overview')
+const activeView = ref('special-gas')
+const lastNonAgentView = ref('special-gas')
+const ledgerTab = ref('risk-points')
+const accidentsMode = ref('board')
+const overviewLoaded = ref(false)
 const curationOpen = ref(false)
 const curationQueueIds = ref([])
 const curationQueueIndex = ref(-1)
+const reviewInitialTool = ref('')
+const reviewViewKey = ref(0)
 const toolsInitialTool = ref('')
 const toolsViewKey = ref(0)
 const contentRef = ref(null)
@@ -59,7 +63,6 @@ function syncMobileLayout(event) {
 const resultOpen = ref(false)
 const resultPreview = ref(null)
 const graphRequested = ref(false)
-const overviewMode = ref('board')
 const graphDialogRef = ref(null)
 const exporting = ref(false)
 const logoutConfirmOpen = ref(false)
@@ -98,19 +101,46 @@ function resetViewportScroll() {
 }
 
 const currentTitle = computed(() => {
-  if (activeView.value === 'agent') return 'Agent 副驾'
-  if (activeView.value === 'scenario') return '安全场景'
-  if (activeView.value === 'tools') return '高级工具'
-  if (activeView.value === 'special-gas') return '特气安全'
-  if (activeView.value === 'monitoring') return '监测预警'
-  if (activeView.value === 'search') return overview.selectedAccidentType ? `${overview.selectedAccidentType}事故检索` : '事故检索'
-  return '工作台总览'
+  if (activeView.value === 'agent') return 'AI 副驾'
+  if (activeView.value === 'special-gas') return '特气诊断'
+  if (activeView.value === 'ledger') return '风险台账与整改'
+  if (activeView.value === 'review') return '专家复核与验证'
+  if (activeView.value === 'tools') return '系统与数据管理'
+  if (activeView.value === 'accidents') {
+    if (accidentsMode.value === 'list') {
+      return overview.selectedAccidentType ? `${overview.selectedAccidentType}事故检索` : '历史事故检索'
+    }
+    return '历史事故证据库'
+  }
+  return '特气诊断'
 })
 
+async function ensureOverviewLoaded(force = false) {
+  if (overviewLoaded.value && !force) return
+  overviewLoaded.value = true
+  await overview.loadOverview(overview.filters, { force }).catch((error) => {
+    overviewLoaded.value = false
+    reportWorkbenchError(error, '历史事故库加载失败')
+  })
+}
+
 async function selectType(type) {
-  activeView.value = 'search'
+  activeView.value = 'accidents'
+  accidentsMode.value = 'list'
   resetViewportScroll()
   await overview.selectAccidentType(type)
+}
+
+async function switchAccidentsMode(mode) {
+  accidentsMode.value = mode
+  resetViewportScroll()
+  if (mode === 'list') {
+    overview.backToOverview()
+    await overview.loadAccidents().catch((error) => reportWorkbenchError(error, '事故列表加载失败'))
+  } else {
+    overview.backToOverview()
+    await ensureOverviewLoaded()
+  }
 }
 
 function startCurationQueueSession(session = {}) {
@@ -142,14 +172,15 @@ async function openCurationQueueNeighbor(offset) {
 function closeCurationPanel() {
   curationOpen.value = false
   if (curationQueueIds.value.length) {
-    toolsInitialTool.value = 'curation'
-    toolsViewKey.value += 1
-    activeView.value = 'tools'
+    reviewInitialTool.value = 'curation'
+    reviewViewKey.value += 1
+    activeView.value = 'review'
   }
 }
 
 function openArchiveFromDrawer() {
   clearCurationQueueSession()
+  reviewInitialTool.value = ''
   toolsInitialTool.value = ''
   curationOpen.value = true
 }
@@ -210,49 +241,22 @@ async function refreshAfterCuration() {
 }
 
 async function refreshOverview() {
-  telemetry.pauseSimulation()
   overview.backToOverview()
   analysis.reset()
   resultOpen.value = false
-  activeView.value = 'overview'
+  activeView.value = 'accidents'
+  accidentsMode.value = 'board'
   resetViewportScroll()
-  await overview.loadOverview(overview.filters, { force: true })
+  await ensureOverviewLoaded(true)
 }
 
-async function loadMonitoring() {
-  await telemetry.loadCapabilities().catch((error) => reportWorkbenchError(error, '监测能力加载失败'))
-  await telemetry.selectScenario(telemetry.selectedScenarioId || 'normal').catch((error) => reportWorkbenchError(error, '监测场景加载失败'))
-}
-
-async function selectMonitoringScenario(scenarioId) {
-  await telemetry.selectScenario(scenarioId).catch((error) => reportWorkbenchError(error, '监测场景切换失败'))
-}
-
-async function playMonitoringSimulation() {
-  await telemetry.playSimulation().catch((error) => reportWorkbenchError(error, '监测回放启动失败'))
-}
-
-function pauseMonitoringSimulation() {
-  telemetry.pauseSimulation()
-}
-
-async function advanceMonitoringSimulation() {
-  await telemetry.advanceSimulation().catch((error) => reportWorkbenchError(error, '监测回放推进失败'))
-}
-
-async function resetMonitoringSimulation() {
-  await telemetry.resetSimulation().catch((error) => reportWorkbenchError(error, '监测回放重置失败'))
-}
-
-function monitoringTraceTarget(target) {
-  const accidentId = target?.accidentId || target?.caseId || target?.caseIds?.[0] || target?.supportingCaseIds?.[0]
-  if (accidentId != null) selectAccident(accidentId)
-}
-
-function monitoringGraphTarget(target) {
-  const accidentId = target?.accidentId || target?.caseId || target?.caseIds?.[0] || target?.supportingCaseIds?.[0]
-  if (accidentId != null) {
-    selectAccident(accidentId).then(() => { graphRequested.value = true }).catch((error) => reportWorkbenchError(error, '因果图打开失败'))
+function toggleCopilot() {
+  if (!account.hasPermission('agent.use')) return
+  if (activeView.value === 'agent') {
+    activateView(lastNonAgentView.value || 'special-gas')
+  } else {
+    lastNonAgentView.value = activeView.value
+    activateView('agent')
   }
 }
 
@@ -266,28 +270,50 @@ function toggleNavigation() {
 }
 
 async function activateView(view) {
-  if (activeView.value === 'monitoring' && view !== 'monitoring') telemetry.pauseSimulation()
   mobileNavOpen.value = false
+  if (view !== 'review') reviewInitialTool.value = ''
   if (view !== 'tools') toolsInitialTool.value = ''
-  activeView.value = view
   resultOpen.value = false
   graphRequested.value = false
   resetViewportScroll()
+
   if (view === 'overview') {
+    activeView.value = 'accidents'
+    accidentsMode.value = 'board'
     overview.backToOverview()
-    await overview.loadOverview().catch((error) => reportWorkbenchError(error, '工作台总览加载失败'))
-  } else if (view === 'search') {
+    await ensureOverviewLoaded()
+    return
+  }
+  if (view === 'search') {
+    activeView.value = 'accidents'
+    accidentsMode.value = 'list'
     overview.backToOverview()
     await overview.loadAccidents().catch((error) => reportWorkbenchError(error, '事故列表加载失败'))
-  } else if (view === 'monitoring') {
-    await loadMonitoring()
+    return
+  }
+  if (view === 'scenario') {
+    activeView.value = 'ledger'
+    ledgerTab.value = 'scenario'
+    return
+  }
+
+  activeView.value = view
+  if (view !== 'agent') lastNonAgentView.value = view
+
+  if (view === 'accidents') {
+    if (accidentsMode.value === 'list') {
+      await overview.loadAccidents().catch((error) => reportWorkbenchError(error, '事故列表加载失败'))
+    } else {
+      overview.backToOverview()
+      await ensureOverviewLoaded()
+    }
   }
 }
 
 async function applyFilters(filters = overview.filters) {
   Object.assign(overview.filters, filters)
-  if (activeView.value === 'search') await overview.loadAccidents()
-  else await overview.loadOverview({ ...overview.filters })
+  if (activeView.value === 'accidents' && accidentsMode.value === 'list') await overview.loadAccidents()
+  else await ensureOverviewLoaded(true)
 }
 
 function requestLogout() {
@@ -298,13 +324,8 @@ function confirmLogout() {
   logoutConfirmOpen.value = false
   overview.dispose()
   analysis.reset()
-  telemetry.pauseSimulation()
-  telemetry.reset()
   account.logout()
 }
-
-// 在 setup 阶段即刻请求工作台总览数据，与首屏 DOM 挂载并行
-overview.loadOverview().catch((error) => reportWorkbenchError(error, '工作台总览加载失败'))
 
 onMounted(() => {
   if (mobileQuery) {
@@ -322,7 +343,7 @@ onUnmounted(() => {
     if (typeof mobileQuery.removeEventListener === 'function') mobileQuery.removeEventListener('change', syncMobileLayout)
     else if (typeof mobileQuery.removeListener === 'function') mobileQuery.removeListener(syncMobileLayout)
   }
-  overview.dispose(); analysis.cancel(); telemetry.pauseSimulation(); telemetry.reset()
+  overview.dispose(); analysis.cancel()
 })
 </script>
 
@@ -343,95 +364,102 @@ onUnmounted(() => {
         :title="currentTitle"
         :filters="overview.filters"
         :role-label="account.roleLabel"
-        :filterable="activeView === 'overview' || activeView === 'search'"
+        :filterable="activeView === 'accidents'"
         :mobile-nav="isMobileLayout"
+        :show-copilot="account.hasPermission('agent.use')"
+        :copilot-active="activeView === 'agent'"
         @toggle-mobile-nav="toggleNavigation"
         @apply-filters="applyFilters"
         @refresh="refreshOverview"
+        @open-copilot="toggleCopilot"
       />
 
       <section ref="contentRef" class="workbench-content">
         <Transition name="workbench-view" mode="out-in">
-          <AgentWorkspace v-if="activeView === 'agent'" @open-accident="selectAccident" />
-          <SafetyScenarioWorkspace v-else-if="activeView === 'scenario'" @open-accident="selectAccident" />
+          <SpecialGasWorkspace v-if="activeView === 'special-gas'" />
+          <section v-else-if="activeView === 'ledger'" class="ledger-workspace" aria-label="风险台账与整改">
+            <div class="overview-toolbar">
+              <nav class="overview-switch" aria-label="风险台账视图">
+                <button type="button" :aria-pressed="ledgerTab === 'risk-points'" @click="ledgerTab = 'risk-points'">风险点与防线台账</button>
+                <button type="button" :aria-pressed="ledgerTab === 'scenario'" @click="ledgerTab = 'scenario'">安全场景与屏障评估</button>
+              </nav>
+            </div>
+            <RiskPointWorkbenchPanel
+              v-if="ledgerTab === 'risk-points'"
+              :model-value="true"
+              inline
+              :can-delete="account.hasPermission('data.clear')"
+            />
+            <SafetyScenarioWorkspace v-else @open-accident="selectAccident" />
+          </section>
+          <AdvancedToolsWorkspace
+            v-else-if="activeView === 'review'"
+            :key="`review-${reviewViewKey}`"
+            section="review"
+            :initial-tool="reviewInitialTool"
+            @imported="refreshOverview"
+            @queue-session="startCurationQueueSession"
+            @open-accident="openAccidentArchive"
+          />
           <AdvancedToolsWorkspace
             v-else-if="activeView === 'tools'"
-            :key="toolsViewKey"
+            :key="`system-${toolsViewKey}`"
+            section="system"
             :initial-tool="toolsInitialTool"
             @imported="refreshOverview"
             @queue-session="startCurationQueueSession"
             @open-accident="openAccidentArchive"
           />
-          <SpecialGasWorkspace v-else-if="activeView === 'special-gas'" />
-          <MonitoringWarningPanel
-            v-else-if="activeView === 'monitoring'"
-            :capabilities="telemetry.capabilities"
-            :selected-scenario-id="telemetry.selectedScenarioId"
-            :snapshot="telemetry.snapshot"
-            :history="telemetry.history"
-            :warnings="telemetry.warnings"
-            :loading="telemetry.loading"
-            :error="telemetry.error"
-            :connection-state="telemetry.connectionState"
-            :simulation-tick="telemetry.simulationTick"
-            :playback-state="telemetry.playbackState"
-            :simulation-error="telemetry.simulationError"
-            @acknowledge="telemetry.acknowledge"
-            @scenario-change="selectMonitoringScenario"
-            @simulation-play="playMonitoringSimulation"
-            @simulation-pause="pauseMonitoringSimulation"
-            @simulation-advance="advanceMonitoringSimulation"
-            @simulation-reset="resetMonitoringSimulation"
-            @open-trace="monitoringTraceTarget"
-            @open-graph="monitoringGraphTarget"
-            @retry="loadMonitoring"
-          />
-          <AccidentListPanel
-            v-else-if="activeView === 'search'"
-            :accident-type="overview.selectedAccidentType || '全部'"
-            :items="overview.accidents"
-            :total="overview.total"
-            :has-more="Boolean(overview.nextCursor)"
-            :loading="overview.loadingList"
-            :selected-id="overview.selectedAccidentId"
-            @select="selectAccident"
-            @load-more="overview.loadMore"
-            @back="activateView('overview')"
-          />
+          <AgentWorkspace v-else-if="activeView === 'agent'" @open-accident="selectAccident" />
           <div v-else class="overview-workspace">
             <div class="overview-toolbar">
-              <nav class="overview-switch" aria-label="总览视图">
-                <button type="button" :aria-pressed="overviewMode === 'board'" @click="overviewMode = 'board'">态势与分布</button>
-                <button type="button" :aria-pressed="overviewMode === 'bubbles'" @click="overviewMode = 'bubbles'">全幅类型气泡</button>
+              <nav class="overview-switch" aria-label="历史事故证据库视图">
+                <button type="button" :aria-pressed="accidentsMode === 'board'" @click="switchAccidentsMode('board')">态势与分布</button>
+                <button type="button" :aria-pressed="accidentsMode === 'bubbles'" @click="switchAccidentsMode('bubbles')">全幅类型气泡</button>
+                <button type="button" :aria-pressed="accidentsMode === 'list'" @click="switchAccidentsMode('list')">事故检索列表</button>
               </nav>
             </div>
-            <RiskCockpitPanel
-              v-show="overviewMode === 'board'"
-              :summary="overview.historicalRisk"
-              :groups="overview.groups"
-              :loading="overview.loadingOverview"
-              :error="overview.error"
-              @select-accident="selectAccident"
-              @retry="overview.loadOverview(overview.filters, { force: true })"
+            <AccidentListPanel
+              v-if="accidentsMode === 'list'"
+              :accident-type="overview.selectedAccidentType || '全部'"
+              :items="overview.accidents"
+              :total="overview.total"
+              :has-more="Boolean(overview.nextCursor)"
+              :loading="overview.loadingList"
+              :selected-id="overview.selectedAccidentId"
+              @select="selectAccident"
+              @load-more="overview.loadMore"
+              @back="switchAccidentsMode('board')"
             />
+            <template v-else>
+              <RiskCockpitPanel
+                v-show="accidentsMode === 'board'"
+                :summary="overview.historicalRisk"
+                :groups="overview.groups"
+                :loading="overview.loadingOverview"
+                :error="overview.error"
+                @select-accident="selectAccident"
+                @retry="overview.loadOverview(overview.filters, { force: true })"
+              />
 
-            <section :class="['aggregate-section', { 'aggregate-section--full': overviewMode === 'bubbles' }]" aria-labelledby="accident-type-aggregate-title">
-              <header class="aggregate-section__header">
-                <div>
-                  <span class="section-eyebrow">TYPE-02 · 历史事故库 · 类型分布</span>
-                  <h2 id="accident-type-aggregate-title">事故类型聚合</h2>
+              <section :class="['aggregate-section', { 'aggregate-section--full': accidentsMode === 'bubbles' }]" aria-labelledby="accident-type-aggregate-title">
+                <header class="aggregate-section__header">
+                  <div>
+                    <span class="section-eyebrow">TYPE-02 · 历史事故库 · 类型分布</span>
+                    <h2 id="accident-type-aggregate-title">事故类型聚合</h2>
+                  </div>
+                  <span class="aggregate-section__hint">点击气泡或右侧列表进入类型检索</span>
+                </header>
+                <div class="aggregate-stage">
+                  <BubbleAggregateCanvas :bubble-data="bubbleData" @drilldown="selectType" />
+                  <div v-if="overview.loadingOverview" class="stage-message"><S4jLoading text="正在加载事故类型聚合…" /></div>
+                  <div v-else-if="overview.error" class="stage-error">
+                    <strong>事故类型聚合暂不可用</strong><span>{{ overview.error }}</span><S4jButton size="sm" variant="primary" @click="overview.loadOverview(overview.filters, { force: true })">重新加载</S4jButton>
+                  </div>
+                  <div class="overview-legend"><span>气泡大小 = 事故数量</span><i /><span>颜色 = 风险等级</span><i class="risk" /><span>最多 14 类</span></div>
                 </div>
-                <span class="aggregate-section__hint">点击气泡或右侧列表进入类型检索</span>
-              </header>
-              <div class="aggregate-stage">
-                <BubbleAggregateCanvas :bubble-data="bubbleData" @drilldown="selectType" />
-                <div v-if="overview.loadingOverview" class="stage-message"><S4jLoading text="正在加载事故类型聚合…" /></div>
-                <div v-else-if="overview.error" class="stage-error">
-                  <strong>事故类型聚合暂不可用</strong><span>{{ overview.error }}</span><S4jButton size="sm" variant="primary" @click="overview.loadOverview(overview.filters, { force: true })">重新加载</S4jButton>
-                </div>
-                <div class="overview-legend"><span>气泡大小 = 事故数量</span><i /><span>颜色 = 风险等级</span><i class="risk" /><span>最多 14 类</span></div>
-              </div>
-            </section>
+              </section>
+            </template>
           </div>
         </Transition>
       </section>
@@ -518,7 +546,7 @@ onUnmounted(() => {
 .workbench-view-leave-active { transition: opacity 70ms linear; }
 .workbench-view-enter-from,
 .workbench-view-leave-to { opacity: 0; }
-.overview-workspace { min-height: 100%; padding: var(--s4j-space-4) 0 var(--s4j-space-8); }
+.overview-workspace, .ledger-workspace { min-height: 100%; padding: var(--s4j-space-4) 0 var(--s4j-space-8); }
 .overview-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 0 22px; }
 .overview-switch {
   display: inline-flex;

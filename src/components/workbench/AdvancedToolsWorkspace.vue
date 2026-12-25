@@ -3,7 +3,8 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useAccount } from '@/stores/account'
 
 const props = defineProps({
-  initialTool: { type: String, default: '' }
+  initialTool: { type: String, default: '' },
+  section: { type: String, default: 'all' }
 })
 const emit = defineEmits(['imported', 'open-accident', 'queue-session'])
 const DataImportPanel = defineAsyncComponent(() => import('./DataImportPanel.vue'))
@@ -18,35 +19,112 @@ const GoldCaseReviewPanel = defineAsyncComponent(() => import('./GoldCaseReviewP
 const SourceBackedReviewPanel = defineAsyncComponent(() => import('./SourceBackedReviewPanel.vue'))
 const RiskPointWorkbenchPanel = defineAsyncComponent(() => import('./RiskPointWorkbenchPanel.vue'))
 
+const RESEARCH_MODE_KEY = 's4j.workbench.researchMode'
+
+function hasExperimentalQuery() {
+  if (typeof window === 'undefined') return false
+  try {
+    return new URLSearchParams(window.location.search).get('experimental') === '1'
+  } catch {
+    return false
+  }
+}
+
+function readResearchMode() {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(RESEARCH_MODE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 const account = useAccount()
 const activeTool = ref('')
-const toolGroups = computed(() => [
+const researchMode = ref(readResearchMode())
+const experimentalFromUrl = computed(() => hasExperimentalQuery())
+const showExperimentalTools = computed(() => experimentalFromUrl.value || researchMode.value)
+
+function toggleResearchMode(enabled) {
+  researchMode.value = Boolean(enabled)
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(RESEARCH_MODE_KEY, String(researchMode.value))
+    } catch {
+      /* 浏览器禁用存储时仅保持当前会话状态。 */
+    }
+  }
+}
+
+const allToolGroups = computed(() => [
   {
     key: 'review',
-    title: '数据与专家复核',
+    title: '专家复核与验证',
     items: [
-      account.hasPermission('data.import') && { key: 'data', title: '数据导入', description: '按需加载 Excel 解析与兼容数据迁移。', status: '打开后加载' },
-      account.hasPermission('workbench.read') && { key: 'curation', title: '档案补全队列', description: '按四层覆盖、间接原因和 GB 6441 其他筛选待补全事故，并可显式回写正式快照。', status: '人工补全' },
+      account.hasPermission('validation.annotate') && { key: 'special-gas-validation', title: '特气专业复核', description: '复核特气双轮盲标结果，不显示未复核的算法答案。', status: '盲标对照' },
+      account.hasPermission('validation.annotate') && { key: 'validation-review', title: '事故验证复核', description: '对照事故原文和两轮盲标结果，保存不可修改的人工裁决。', status: '人工裁决' },
       account.hasPermission('workbench.read') && { key: 'gold-cases', title: '金标案例复核', description: '对照原文查看来源链接、待复核草稿和空白字段，确认后才回写运行库。', status: '人工复核' },
       account.hasPermission('workbench.read') && { key: 'source-backed', title: '原文补档复核', description: '对照官方摘要查看金标队列以外的补档草稿，确认后才回写运行库。', status: '原文复核' },
-      account.hasPermission('data.import') && { key: 'risk-points', title: '风险点与 Bow-tie', description: '维护风险点、威胁和预防屏障。', status: '管控清单' },
-      account.hasPermission('validation.annotate') && { key: 'validation-review', title: '验证复核', description: '对照事故原文和两轮盲标结果，保存不可修改的人工裁决。', status: '人工裁决' },
-      account.hasPermission('validation.annotate') && { key: 'special-gas-validation', title: '特气专业复核', description: '复核特气双轮盲标结果，不显示未复核的算法答案。', status: '盲标对照' },
+      account.hasPermission('workbench.read') && { key: 'curation', title: '档案补全队列', description: '按四层覆盖、间接原因和 GB 6441 其他筛选待补全事故，并可显式回写正式快照。', status: '人工补全' },
       account.hasPermission('validation.read') && { key: 'validation', title: '算法与来源', description: '查看模型版本、发布状态和可核验来源。', status: '只读核验' },
-      account.hasPermission('model.manage') && { key: 'gnn', title: 'GNN 管理', description: '查看训练依赖和在线推理是否可用。没有本机模型时，相似检索保持原因重叠。', status: '研究状态' }
+      props.section === 'all' && account.hasPermission('data.import') && { key: 'risk-points', title: '风险点与 Bow-tie', description: '维护风险点、威胁和预防屏障。', status: '管控清单' }
     ].filter(Boolean)
   },
   {
     key: 'admin',
-    title: '系统与权限管理',
+    title: '系统与数据管理',
     items: [
-      account.hasPermission('model.manage') && { key: 'ai', title: 'AI 配置', description: '维护兼容接口配置，不影响核心证据链。', status: '接口配置' },
+      account.hasPermission('data.import') && { key: 'data', title: '数据导入', description: '按需加载 Excel 解析与兼容数据迁移。', status: '打开后加载' },
+      account.hasPermission('model.manage') && { key: 'ai', title: 'AI 配置', description: '维护兼容接口配置与本地模型接入，不影响核心证据链。', status: '接口配置' },
       account.hasPermission('users.manage') && { key: 'users', title: '用户管理', description: '维护本机账号、角色、状态与会话。', status: '账号与会话' },
-      account.hasPermission('system.manage') && { key: 'system', title: '系统设置', description: '查看运行边界、依赖和真实传感器接口预留。', status: '运行边界' }
+      account.hasPermission('system.manage') && { key: 'system', title: '系统设置与运行边界', description: '查看离线运行边界、遥测回放契约及研究对照模式开关。', status: '运行边界' }
+    ].filter(Boolean)
+  },
+  {
+    key: 'experimental',
+    title: '研究对照插件（默认隐藏）',
+    items: [
+      showExperimentalTools.value && account.hasPermission('model.manage') && { key: 'gnn', title: 'GNN 管理', description: '可选研究对照插件：查看训练依赖与本地研究模型状态，无本机模型时相似检索保持原因重叠。', status: '研究对照' }
     ].filter(Boolean)
   }
 ].filter((group) => group.items.length))
-const tools = computed(() => toolGroups.value.flatMap((group) => group.items))
+
+const toolGroups = computed(() => {
+  if (props.section === 'review') {
+    return allToolGroups.value.filter((group) => group.key === 'review')
+  }
+  if (props.section === 'system') {
+    return allToolGroups.value.filter((group) => group.key === 'admin' || group.key === 'experimental')
+  }
+  return allToolGroups.value
+})
+
+const sectionMeta = computed(() => {
+  if (props.section === 'review') {
+    return {
+      eyebrow: '专家复核 · 双盲验证',
+      title: '专家复核与验证',
+      description: '统一承接特气专业盲标复核、历史事故原文补档与算法可追溯来源核验。',
+      backLabel: '← 返回专家复核与验证'
+    }
+  }
+  if (props.section === 'system') {
+    return {
+      eyebrow: '系统运维 · 按需加载',
+      title: '系统与数据管理',
+      description: '管理事故数据导入、AI 接口、本机账号及离线运行边界；重型依赖仅在打开对应面板后按需加载。',
+      backLabel: '← 返回系统与数据管理'
+    }
+  }
+  return {
+    eyebrow: '按需加载',
+    title: '平台工具与管理',
+    description: '重型依赖只在明确打开工具后加载，不进入默认工作台首屏。',
+    backLabel: '← 返回高级工具'
+  }
+})
+
+const tools = computed(() => allToolGroups.value.flatMap((group) => group.items))
 const activeComponent = computed(() => ({
   data: DataImportPanel,
   curation: AccidentCurationQueuePanel,
@@ -66,22 +144,26 @@ function closeTool() { activeTool.value = '' }
 function imported(count) { emit('imported', count); closeTool() }
 
 watch(() => props.initialTool, (tool) => {
-  if (tool) activeTool.value = tool
+  activeTool.value = tool || ''
 }, { immediate: true })
+
+watch(() => props.section, () => {
+  if (!props.initialTool) activeTool.value = ''
+})
 </script>
 
 <template>
   <section class="advanced-tools-workspace" aria-labelledby="advanced-tools-title">
     <template v-if="!activeTool">
       <header>
-        <span>按需加载</span>
-        <h2 id="advanced-tools-title">高级工具</h2>
-        <p>重型依赖只在明确打开工具后加载，不进入默认工作台首屏。</p>
+        <span>{{ sectionMeta.eyebrow }}</span>
+        <h2 id="advanced-tools-title">{{ sectionMeta.title }}</h2>
+        <p>{{ sectionMeta.description }}</p>
       </header>
       <section v-for="group in toolGroups" :key="group.key" class="tool-group">
         <h3>{{ group.title }}</h3>
         <div class="tool-grid">
-          <button v-for="tool in group.items" :key="tool.key" type="button" class="tool-card" @click="activeTool = tool.key">
+          <button v-for="tool in group.items" :key="tool.key" type="button" class="tool-card" :data-tool-key="tool.key" @click="activeTool = tool.key">
             <strong>{{ tool.title }}</strong>
             <span>{{ tool.description }}</span>
             <small>{{ tool.status }}</small>
@@ -90,19 +172,34 @@ watch(() => props.initialTool, (tool) => {
       </section>
     </template>
 
-    <section v-else class="tool-detail" :aria-label="activeToolMetadata?.title || '高级工具详情'">
+    <section v-else class="tool-detail" :aria-label="activeToolMetadata?.title || '工具详情'">
       <header class="tool-detail__bar">
-        <button type="button" @click="closeTool">← 返回高级工具</button>
+        <button type="button" data-action="close-tool" @click="closeTool">{{ sectionMeta.backLabel }}</button>
         <div><strong>{{ activeToolMetadata?.title }}</strong><span>{{ activeToolMetadata?.description }}</span></div>
       </header>
       <article v-if="activeTool === 'system'" class="system-boundary">
-        <h2>第一阶段运行边界</h2>
-        <p>当前默认使用明确标识的仿真遥测。OPC UA、Modbus、MQTT 适配器已实现，但只有配置了现场端点后才会连接；未配置时保持断开，不会把仿真值写成现场观测。</p>
+        <h2>离线运行边界与研究对照设置</h2>
+        <p>当前默认以半导体电子特气离线诊断为主工作台。手写工业协议（OPC UA / Modbus / MQTT）实时连接已冻结停用，遥测输入统一收敛为只读仿真与本地 JSON/CSV 文件回放契约，不会把仿真或未核验回放写成现场观测。</p>
+        <div class="research-toggle-box">
+          <label class="research-toggle">
+            <input
+              type="checkbox"
+              data-action="toggle-research-mode"
+              :checked="researchMode"
+              @change="toggleResearchMode($event.target.checked)"
+            />
+            <span>开启研究对照模式（显示 GNN 研究对照插件入口）</span>
+          </label>
+          <p class="research-toggle-hint">
+            GNN 仅作为可选研究对照插件保留，不进入默认发布与主导航。{{ experimentalFromUrl ? '当前地址已携带 ?experimental=1 参数，实验入口已临时启用。' : '开启后返回“系统与数据管理”即可看到 GNN 管理卡片。' }}
+          </p>
+        </div>
       </article>
       <component
         :is="activeComponent"
         v-else-if="activeComponent"
         :model-value="true"
+        inline
         :can-delete="account.hasPermission('data.clear')"
         :can-edit="account.hasPermission('data.edit')"
         @update:model-value="closeTool"
@@ -207,4 +304,22 @@ header p, .system-boundary p { margin: 0; color: var(--s4j-text-secondary); font
   box-shadow: var(--s4j-shadow-card);
 }
 .system-boundary h2 { margin: 0 0 8px; font-size: var(--s4j-text-lg); }
+.research-toggle-box {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--s4j-border);
+  display: grid;
+  gap: 8px;
+}
+.research-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--s4j-text-md);
+  font-weight: var(--s4j-font-weight-medium);
+  color: var(--s4j-text-primary);
+  cursor: pointer;
+}
+.research-toggle input { width: 18px; height: 18px; cursor: pointer; }
+.research-toggle-hint { font-size: var(--s4j-text-sm) !important; color: var(--s4j-text-secondary); }
 </style>

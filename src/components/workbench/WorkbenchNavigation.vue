@@ -1,42 +1,37 @@
 <script setup>
 import { computed } from 'vue'
 import AppInlineIcon from '@/components/AppInlineIcon.vue'
-import { useAccount } from '@/stores/account'
 
 defineProps({
-  activeView: { type: String, default: 'overview' },
+  activeView: { type: String, default: 'special-gas' },
   collapsed: { type: Boolean, default: false },
   mobile: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['navigate', 'toggle', 'logout'])
 
-const account = useAccount()
-
 const navigationGroups = computed(() => [
   {
-    key: 'insight',
-    label: '总览',
+    key: 'primary',
+    label: '核心诊断',
     items: [
-      { key: 'overview', label: '工作台总览', icon: 'grid_view' }
+      { key: 'special-gas', label: '特气诊断', icon: 'science' }
     ]
   },
   {
-    key: 'analysis',
-    label: '分析',
+    key: 'evidence',
+    label: '管控与证据',
     items: [
-      account.hasPermission('agent.use') && { key: 'agent', label: 'Agent 副驾', icon: 'smart_toy' },
-      { key: 'search', label: '事故检索', icon: 'analytics' },
-      { key: 'scenario', label: '安全场景', icon: 'route' },
-      account.hasPermission('monitor.read') && { key: 'monitoring', label: '监测预警', icon: 'sensors' },
-      { key: 'tools', label: '高级工具', icon: 'dataset' }
-    ].filter(Boolean)
+      { key: 'ledger', label: '风险台账与整改', icon: 'route' },
+      { key: 'accidents', label: '历史事故证据库', icon: 'analytics' },
+      { key: 'review', label: '专家复核与验证', icon: 'account_tree' }
+    ]
   },
   {
-    key: 'special-gas-group',
-    label: '特气',
+    key: 'platform',
+    label: '平台管理',
     items: [
-      { key: 'special-gas', label: '特气安全', icon: 'science' }
+      { key: 'tools', label: '系统与数据管理', icon: 'dataset' }
     ]
   }
 ].filter((group) => group.items.length))
@@ -53,7 +48,7 @@ const navigationGroups = computed(() => [
         </svg>
       </span>
       <div class="brand-copy">
-        <strong>安全分析平台</strong>
+        <strong>特气安全工作台</strong>
         <small>S4J · v2.1</small>
       </div>
     </div>

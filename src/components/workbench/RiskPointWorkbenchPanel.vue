@@ -9,6 +9,7 @@ import S4jEmptyState from '@/components/ui/S4jEmptyState.vue'
 
 defineProps({
   modelValue: { type: Boolean, default: false },
+  inline: { type: Boolean, default: false },
   canDelete: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:modelValue'])
@@ -130,11 +131,11 @@ onMounted(load)
 </script>
 
 <template>
-  <div v-if="modelValue" class="tool-overlay" @click.self="emit('update:modelValue', false)">
+  <div v-if="modelValue || inline" :class="inline ? 'tool-inline' : 'tool-overlay'" @click.self="!inline && emit('update:modelValue', false)">
     <section class="tool-dialog" aria-labelledby="risk-point-title">
       <header>
-        <div><span>高级工具</span><h2 id="risk-point-title">风险点与 Bow-tie 左侧</h2></div>
-        <button type="button" aria-label="关闭风险点编辑" @click="emit('update:modelValue', false)">×</button>
+        <div><span>风险台账与整改</span><h2 id="risk-point-title">风险点与 Bow-tie 左侧</h2></div>
+        <button v-if="!inline" type="button" aria-label="关闭风险点编辑" @click="emit('update:modelValue', false)">×</button>
       </header>
       <p>在此维护风险点、威胁和预防屏障。残余风险按 Bow-tie 左侧模型即时计算，结果用于管控清单，不替代现场 Bow-tie 工作坊。</p>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -169,7 +170,9 @@ onMounted(load)
 
 <style scoped>
 .tool-overlay { position: fixed; inset: 0; z-index: var(--z-index-system-panel); background: var(--s4j-scrim); display: grid; place-items: center; padding: 24px; }
+.tool-inline { width: 100%; padding: 20px 24px 28px; }
 .tool-dialog { width: min(720px, 100%); max-height: 86vh; overflow: auto; display: grid; gap: 10px; background: var(--s4j-surface); border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); padding: 18px; }
+.tool-inline .tool-dialog { width: 100%; max-width: 1120px; max-height: none; overflow: visible; margin: 0 auto; box-shadow: var(--s4j-shadow-card); }
 .tool-dialog header, .tool-dialog li, .form-actions, .row-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .tool-dialog ul { list-style: none; padding: 0; display: grid; gap: 8px; }
 .tool-dialog li span { display: block; color: var(--s4j-text-secondary); font-size: var(--s4j-text-sm); }

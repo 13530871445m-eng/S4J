@@ -30,6 +30,62 @@ describe('special gas workspace page', () => {
     expect(wrapper.text()).toContain('目录接口未授权')
   })
 
+  it('automatically transitions to consequence step after saving and completing analysis', async () => {
+    api.createScenario.mockResolvedValueOnce({ scenario: { id: 'sc-1' } })
+    api.startAnalysisRun.mockResolvedValueOnce({ run: { id: 'run-1', status: 'running' } })
+    api.getAnalysisRun.mockResolvedValueOnce({
+      run: {
+        id: 'run-1',
+        status: 'complete',
+        result: { concentration: { timeSeconds: [0, 10], cabinetPpm: [0, 40], roomPpm: [0, 5] }, consequence: { thresholdCrossings: [] } }
+      }
+    })
+    const wrapper = mount(SpecialGasWorkspace, {
+      global: {
+        stubs: {
+          SpecialGasTelemetryPanel: true,
+          SpecialGasResultSummary: true,
+          ConcentrationChart: true,
+          InterlockTimeline: true,
+          SpecialGasAssessmentTabs: true,
+          SpecialGasCausalGraph: true,
+          SpecialGasEvidenceDrawer: true
+        }
+      }
+    })
+    await flushPromises()
+    const store = useSpecialGasWorkspaceStore()
+    expect(store.step).toBe('scenario')
+
+    await wrapper.get('form.special-gas-form').trigger('submit')
+    await flushPromises()
+    expect(store.step).toBe('consequence')
+  })
+
+  it('stays on scenario step when analysis finishes with failed status', async () => {
+    api.createScenario.mockResolvedValueOnce({ scenario: { id: 'sc-2' } })
+    api.startAnalysisRun.mockResolvedValueOnce({ run: { id: 'run-2', status: 'running' } })
+    api.getAnalysisRun.mockResolvedValueOnce({ run: { id: 'run-2', status: 'failed' } })
+    const wrapper = mount(SpecialGasWorkspace, {
+      global: {
+        stubs: {
+          SpecialGasTelemetryPanel: true,
+          SpecialGasResultSummary: true,
+          ConcentrationChart: true,
+          InterlockTimeline: true,
+          SpecialGasAssessmentTabs: true,
+          SpecialGasCausalGraph: true,
+          SpecialGasEvidenceDrawer: true
+        }
+      }
+    })
+    await flushPromises()
+    const store = useSpecialGasWorkspaceStore()
+    await wrapper.get('form.special-gas-form').trigger('submit')
+    await flushPromises()
+    expect(store.step).toBe('scenario')
+  })
+
   it('renders the report step with a runId-only export and shows completion state', async () => {
     const store = useSpecialGasWorkspaceStore()
     store.run = { id: 'run-1', status: 'complete', result: { concentration: { roomPpm: [0] } } }

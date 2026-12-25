@@ -10,6 +10,7 @@ const APPLY_CONFIRM = 'APPLY_GOLD_CASE_LABELS'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
+  inline: { type: Boolean, default: false },
   canEdit: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:modelValue', 'open-accident'])
@@ -111,14 +112,14 @@ onMounted(load)
 </script>
 
 <template>
-  <div v-if="modelValue" class="tool-overlay" @click.self="emit('update:modelValue', false)">
+  <div v-if="modelValue || inline" :class="inline ? 'tool-inline' : 'tool-overlay'" @click.self="!inline && emit('update:modelValue', false)">
     <section class="tool-dialog" aria-labelledby="gold-case-title">
       <header>
         <div>
-          <span>高级工具</span>
+          <span>专家复核与验证</span>
           <h2 id="gold-case-title">金标案例复核</h2>
         </div>
-        <button type="button" aria-label="关闭金标复核" @click="emit('update:modelValue', false)">×</button>
+        <button v-if="!inline" type="button" aria-label="关闭金标复核" @click="emit('update:modelValue', false)">×</button>
       </header>
       <p>对照原文查看待复核草稿。空白字段保持空白。确认回写只更新运行库，不会改写正式快照，也不会执行 data:sync。措施建议需人工对照原文后在档案中填写。</p>
       <div class="progress-grid" aria-label="金标复核进度">
@@ -210,7 +211,9 @@ onMounted(load)
 
 <style scoped>
 .tool-overlay { position: fixed; inset: 0; z-index: var(--z-index-system-panel); background: var(--s4j-scrim); display: grid; place-items: center; padding: 24px; }
+.tool-inline { width: 100%; padding: 20px 24px 28px; }
 .tool-dialog { width: min(1080px, 100%); max-height: 90vh; overflow: auto; background: var(--s4j-surface); border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-panel); padding: 18px; }
+.tool-inline .tool-dialog { width: 100%; max-width: 1280px; max-height: none; overflow: visible; margin: 0 auto; box-shadow: var(--s4j-shadow-card); }
 .tool-dialog header { display: flex; justify-content: space-between; align-items: center; }
 .progress-grid, .filter-row, .queue-tools, .apply-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
 .progress-grid span { color: var(--s4j-text-secondary); font-size: var(--s4j-text-sm); }
