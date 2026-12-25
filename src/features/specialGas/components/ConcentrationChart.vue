@@ -88,12 +88,19 @@ const normalizedThresholds = computed(() => (props.thresholds || [])
     const value = thresholdValue(item)
     if (value == null) return null
     const label = item.label || item.name || item.id || `阈值 ${index + 1}`
+    const rawCrossing = item.crossed === false
+      ? null
+      : (item.timeSeconds ?? item.exceededAtSeconds ?? item.crossingTimeSeconds ?? null)
+    const exceededAtSeconds = rawCrossing != null && Number.isFinite(Number(rawCrossing))
+      ? Number(rawCrossing)
+      : null
     return {
       key: item.id || `${label}-${index}`,
       id: item.id || label,
       label,
       valuePpm: value,
-      exceededAtSeconds: item.exceededAtSeconds ?? item.crossingTimeSeconds ?? null
+      crossed: item.crossed,
+      exceededAtSeconds
     }
   })
   .filter(Boolean))

@@ -49,4 +49,25 @@ describe('special gas concentration chart', () => {
     expect(wrapper.text()).toContain('IDLH: 50 ppm')
     expect(wrapper.text()).toContain('越阈 16s')
   })
+
+  it('supports consequence_model timeSeconds and crossed flags cleanly', () => {
+    const wrapper = mount(ConcentrationChart, {
+      props: {
+        series: [
+          { timeSeconds: 0, cabinetPpm: 0, roomPpm: 0 },
+          { timeSeconds: 20, cabinetPpm: 120, roomPpm: 60 }
+        ],
+        thresholds: [
+          { id: 'AEGL-2', label: 'AEGL-2', valuePpm: 50, crossed: true, timeSeconds: 14.5 },
+          { id: 'IDLH', label: 'IDLH', valuePpm: 200, crossed: false, timeSeconds: 99 }
+        ]
+      }
+    })
+
+    const legendText = wrapper.get('.legend').text()
+    expect(legendText).toContain('AEGL-2: 50 ppm')
+    expect(legendText).toContain('越阈 14.5s')
+    expect(legendText).toContain('IDLH: 200 ppm')
+    expect(legendText).not.toContain('越阈 99s')
+  })
 })

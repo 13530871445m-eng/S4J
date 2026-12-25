@@ -11,7 +11,7 @@ const NODE_HEIGHT = 48
 const COL_GAP = 104
 const ROW_GAP = 26
 const PAD_X = 28
-const PAD_Y = 38
+const PAD_Y = 46
 
 const LAYER_ORDER = Object.freeze({
   management: 0,
@@ -19,8 +19,11 @@ const LAYER_ORDER = Object.freeze({
   'failure-mode': 2,
   deviation: 2,
   barrier: 3,
-  release: 4,
-  consequence: 5
+  detector: 4,
+  interlock: 5,
+  shutdown: 5,
+  release: 6,
+  consequence: 7
 })
 
 const TYPE_LABELS = Object.freeze({
@@ -29,6 +32,9 @@ const TYPE_LABELS = Object.freeze({
   'failure-mode': '失效模式',
   deviation: '工艺偏差',
   barrier: '安全屏障',
+  detector: '气体探测',
+  interlock: '联锁控制',
+  shutdown: '紧急切断',
   release: '泄漏源项',
   consequence: '后果阈值'
 })
@@ -38,6 +44,7 @@ const RELATION_LABELS = Object.freeze({
   enables: '促成',
   prevents: '阻断',
   mitigates: '缓解',
+  isolates: '隔离',
   detects: '探测',
   governs: '管控',
   controls: '控制',
@@ -49,7 +56,7 @@ const RELATION_LABELS = Object.freeze({
 })
 
 function layerRank(type) {
-  return Object.prototype.hasOwnProperty.call(LAYER_ORDER, type) ? LAYER_ORDER[type] : 6
+  return Object.prototype.hasOwnProperty.call(LAYER_ORDER, type) ? LAYER_ORDER[type] : 8
 }
 
 function typeLabel(type) {
@@ -150,11 +157,11 @@ const layout = computed(() => {
         startY = source.cy
         endX = target.x + NODE_WIDTH
         endY = target.cy
-        const arcOffset = Math.min(source.y, target.y) - 24 - (index % 3) * 12
+        const arcOffset = Math.max(24, Math.min(source.y, target.y) - 24 - (index % 3) * 12)
         const midX = (startX + endX) / 2
         path = `M ${startX} ${startY} Q ${midX} ${arcOffset}, ${endX} ${endY}`
         labelX = midX
-        labelY = (startY + 2 * arcOffset + endY) / 4
+        labelY = Math.max(24, (startY + 2 * arcOffset + endY) / 4)
       } else {
         startX = source.x + NODE_WIDTH
         startY = source.cy
@@ -309,13 +316,16 @@ svg { display: block; width: 100%; min-height: 210px; }
 .layer-header-text { fill: var(--s4j-text-muted); font-size: 11px; font-weight: 600; }
 .edge-path { fill: none; stroke: var(--s4j-border-strong); stroke-width: 1.8; }
 .edge-path--causes, .edge-path--enables, .edge-path--leads-to, .edge-path--leads_to { stroke: var(--s4j-accent); }
-.edge-path--prevents, .edge-path--mitigates, .edge-path--detects, .edge-path--controls, .edge-path--governs { stroke: var(--s4j-info); }
+.edge-path--prevents, .edge-path--mitigates, .edge-path--isolates, .edge-path--detects, .edge-path--controls, .edge-path--governs { stroke: var(--s4j-info); }
 .edge-arrow { fill: var(--s4j-accent-soft); }
 .edge-label-bg { fill: var(--s4j-surface); stroke: var(--s4j-border-hover); stroke-width: 1; }
 .edge-label { fill: var(--s4j-text-secondary); font-size: 11px; font-weight: 600; }
 .node-group { cursor: pointer; }
 .node-box { fill: var(--s4j-surface-elevated); stroke: var(--s4j-accent-border); stroke-width: 1.4; }
-.node-group--barrier .node-box { stroke: var(--s4j-info); }
+.node-group--barrier .node-box,
+.node-group--detector .node-box,
+.node-group--interlock .node-box,
+.node-group--shutdown .node-box { stroke: var(--s4j-info); }
 .node-group--release .node-box, .node-group--consequence .node-box { stroke: var(--risk-medium); }
 .node-group:hover .node-box, .node-group:focus-visible .node-box { stroke: var(--s4j-accent); stroke-width: 2; }
 .node-type { fill: var(--s4j-text-muted); font-size: 10px; }
