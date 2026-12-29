@@ -38,7 +38,8 @@ export async function createSpecialGasReportPdf({
   models = [],
   sources = [],
   relatedCases = [],
-  chartPng = null
+  chartPng = null,
+  sections = null
 } = {}) {
   if (!run || !['complete', 'partial'].includes(run.status)) throw new Error('只有 complete 或 partial 运行可以导出报告。')
   const fontPath = path.resolve(process.env.S4J_PDF_FONT_PATH || DEFAULT_PDF_FONT)
@@ -54,26 +55,38 @@ export async function createSpecialGasReportPdf({
   doc.font(fontPath)
   const result = run.result || {}
   const compare = compareRun?.result || null
-  const sections = [
-    ['1. 场景输入', [
+  const include = (name) => !sections || sections.includes(name)
+  const reportSections = []
+  if (include('scenario')) {
+    reportSections.push(['1. 场景输入', [
       `场景 ID：${text(scenario?.id)}`,
       `输入快照哈希：${text(run.inputHash)}`,
       `来源：${scenario?.input?.telemetry?.sourceType === 'simulation' ? '仿真数据' : text(result.sourceType)}`
-    ]],
-    ['2. 泄漏与浓度', [
+    ]])
+  }
+  if (include('consequence')) {
+    reportSections.push(['2. 泄漏与浓度', [
       `质量流率 kg/s：${text(result.release?.massFlowKgS)} / 对照 ${text(compare?.release?.massFlowKgS)}`,
       `房间峰值 ppm：${text(peak(result.concentration?.roomPpm))}`,
       `气柜峰值 ppm：${text(peak(result.concentration?.cabinetPpm))}`,
       `释放模式：${text(result.release?.mode)}`
-    ]],
-    ['3. 联锁时间线', (result.interlock?.events || []).map((event) => `${text(event.kind)} @ ${text(event.timeSeconds)} s`)],
-    ['4. 屏障评估', [
+    ]])
+  }
+  if (include('interlock')) {
+    reportSections.push(['3. 联锁时间线', (result.interlock?.events || []).map((event) => `${text(event.kind)} @ ${text(event.timeSeconds)} s`)])
+  }
+  if (include('fmea') || include('hazop') || include('lopa')) {
+    reportSections.push(['4. 屏障评估', [
       `FMEA 行数：${(result.fmea?.rows || []).length}`,
       `HAZOP 偏差：${(result.hazop?.deviations || []).length}`,
       `LOPA 状态：${text(result.lopa?.status)}`,
       `规范符合性：${text(result.compliance?.status)}`
-    ]],
-    ['5. 证据来源', evidence.slice(0, 12).map((item) => `${text(item.sourceRef)} ${text(item.sourceLocator)}`)],
+    ]])
+  }
+  if (include('evidence')) {
+    reportSections.push(['5. 证据来源', evidence.slice(0, 12).map((item) => `${text(item.sourceRef)} ${text(item.sourceLocator)}`)])
+  }
+  reportSections.push(
     ['6. 关联整改与案例', relatedCases.map((item) => `${text(item.accidentId)} ${text(item.title)}`)],
     ['7. 模型与不确定性', models.map((model) => `${text(model.id)} ${text(model.version)}`)],
     ['8. 适用限制与元数据', [
@@ -83,11 +96,11 @@ export async function createSpecialGasReportPdf({
       `结果哈希：${text(run.resultHash)}`,
       '待原件核验 (candidate)：未完成人工原件签字的来源不得作为正式发布依据。'
     ]]
-  ]
+  )
   doc.fontSize(18).text('S4J 半导体特气安全分析报告', { align: 'center' })
   doc.moveDown(0.4)
   doc.fontSize(10).text('研究级工程分析；仿真数据不代表现场观测；不控制现场设备。')
-  for (const [heading, lines] of sections) {
+  for (const [heading, lines] of reportSections) {
     doc.moveDown(0.6)
     doc.fontSize(13).text(heading)
     doc.fontSize(10)

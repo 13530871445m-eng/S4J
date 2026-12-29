@@ -17,10 +17,10 @@ vi.mock('../../services/specialGasApi.js', () => ({
   startAnalysisRun: vi.fn(),
   getAnalysisRun: vi.fn(),
   listRunEvidence: vi.fn(async () => ({ evidence: [] })),
+  listRelatedCases: vi.fn(async () => ({ items: [] })),
   downloadSpecialGasReport: vi.fn(async () => new Blob(['docx'])),
   downloadSpecialGasReportPdf: vi.fn(async () => new Blob(['pdf'])),
   runTradeoff: vi.fn(async () => ({ tradeoff: { candidates: [] } })),
-  listRelatedCases: vi.fn(async () => ({ items: [] })),
   promoteRiskPoint: vi.fn(),
   promoteMeasure: vi.fn()
 }))
@@ -135,6 +135,26 @@ describe('special gas workspace page', () => {
     await flushPromises()
     const store = useSpecialGasWorkspaceStore()
     expect(store.step).toBe('barriers')
+    expect(store.run.id).toBe('run-9')
+    expect(store.draft.materialId).toBe('phosphine-v1')
+  })
+
+  it('keeps the restored scenario draft after leaving and remounting the workspace', async () => {
+    window.location.hash = '#/special-gas?step=barriers&run=run-9'
+    api.getAnalysisRun.mockResolvedValue({
+      run: { id: 'run-9', scenarioId: 'sc-9', status: 'complete', result: { concentration: { timeSeconds: [0, 2], cabinetPpm: [0, 12], roomPpm: [0, 1] } } }
+    })
+    api.listScenarios.mockResolvedValue({
+      scenarios: [{ id: 'sc-9', input: { original: { materialId: 'phosphine-v1', equipmentTemplateId: 'gas-cabinet-v1', leak: { diameter: { value: 0.6, unit: 'mm' } } } } }]
+    })
+    const stubs = { SpecialGasScenarioForm: true, SpecialGasTelemetryPanel: true, SpecialGasResultSummary: true, ConcentrationChart: true, InterlockTimeline: true, SpecialGasAssessmentTabs: true, SpecialGasCausalGraph: true, SpecialGasEvidenceDrawer: true }
+    const first = mountWorkspace({ global: { stubs } })
+    await flushPromises()
+    first.unmount()
+    wrappers.pop()
+    mountWorkspace({ global: { stubs } })
+    await flushPromises()
+    const store = useSpecialGasWorkspaceStore()
     expect(store.run.id).toBe('run-9')
     expect(store.draft.materialId).toBe('phosphine-v1')
   })

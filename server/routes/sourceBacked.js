@@ -67,8 +67,18 @@ export default function register(router, {
         ...reviewOptions
       })
       if (reviewArchiveStore) {
-        const draftsPath = sourceBackedDraftsPath || resolveSourceBackedDraftsPath()
-        if (existsSync(draftsPath)) reviewArchiveStore.importSourceDrafts(JSON.parse(readFileSync(draftsPath, 'utf8')))
+        try {
+          const draftsPath = sourceBackedDraftsPath || resolveSourceBackedDraftsPath()
+          if (existsSync(draftsPath)) reviewArchiveStore.importSourceDrafts(JSON.parse(readFileSync(draftsPath, 'utf8')))
+        } catch (archiveError) {
+          writeAudit(audit, req, {
+            action: 'source-backed.archive',
+            targetType: 'accident',
+            targetId: id,
+            outcome: 'failure',
+            details: { message: archiveError.message || '原文补档归档同步失败。' }
+          })
+        }
       }
       writeAudit(audit, req, {
         action: 'source-backed.apply',

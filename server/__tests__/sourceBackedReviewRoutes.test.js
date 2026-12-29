@@ -112,6 +112,19 @@ describe('source-backed review routes', () => {
     }))
   })
 
+  it('keeps apply successful when archive sync fails after drafts are written', async () => {
+    const reviewArchiveStore = { importSourceDrafts() { throw new Error('archive unavailable') } }
+    const { router, responses, accidents, audits } = createHarness({ reviewArchiveStore })
+    await invoke(router, 'POST', '/api/source-backed-drafts/9/apply', {
+      confirm: SOURCE_BACKED_APPLY_CONFIRM,
+      reviewer: 'ming'
+    })
+    expect(responses.at(-1).statusCode).toBe(200)
+    expect(accidents.get('9').直接原因).toBe('未进行气体检测进入受限空间')
+    expect(audits.some((item) => item.action === 'source-backed.archive' && item.outcome === 'failure')).toBe(true)
+    expect(audits.at(-1)).toEqual(expect.objectContaining({ action: 'source-backed.apply', outcome: 'success' }))
+  })
+
   it('archives applied source-backed drafts into SQLite', async () => {
     const db = new DatabaseSync(':memory:')
     initializeAuthSchema(db)

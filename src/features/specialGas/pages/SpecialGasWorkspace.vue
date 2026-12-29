@@ -64,14 +64,18 @@ async function restoreFromHash() {
   const parsed = typeof window !== 'undefined' ? parseSpecialGasHash(window.location.hash) : null
   if (!parsed) return
   if (parsed.step) store.step = parsed.step
-  if (parsed.runId && parsed.runId !== store.run?.id) {
-    await store.loadExistingRun(parsed.runId).catch((error) => notifyCaught(error, '特气运行加载失败'))
-    if (parsed.runId) await store.openEvidence(parsed.runId).catch(() => {})
+  if (parsed.runId) {
+    if (parsed.runId !== store.run?.id || !store.draft?.materialId) {
+      await store.loadExistingRun(parsed.runId).catch((error) => notifyCaught(error, '特气运行加载失败'))
+    }
+    await store.openEvidence(parsed.runId).catch(() => {})
   }
+  if (!store.draft) store.setDraft(defaultDraft)
   syncHash()
 }
 onMounted(() => {
-  store.setDraft(defaultDraft)
+  const parsed = typeof window !== 'undefined' ? parseSpecialGasHash(window.location.hash) : null
+  if (!parsed?.runId) store.setDraft(defaultDraft)
   restoreFromHash()
   store.loadCatalog().catch((error) => notifyCaught(error, '特气目录加载失败'))
   if (typeof window !== 'undefined') window.addEventListener('hashchange', restoreFromHash)
@@ -175,7 +179,10 @@ async function rerunCompare() {
     const scenario = await store.saveScenario()
     if (!scenario?.id) return
     const finalRun = await store.runAnalysis(scenario.id)
-    if (finalRun?.id) await store.openEvidence(finalRun.id).catch(() => {})
+    if (finalRun?.id) {
+      syncHash()
+      await store.openEvidence(finalRun.id).catch(() => {})
+    }
   } catch (error) {
     notifyCaught(error, '对照工况重算失败')
   }
@@ -267,7 +274,7 @@ async function rescanTradeoff(payload) {
             <div><dt>下游压力</dt><dd>{{ quantityText(activeDraft.leak?.downstreamPressure) }}</dd></div>
             <div><dt>排风量</dt><dd>{{ quantityText(activeDraft.environment?.exhaustFlow) }}</dd></div>
           </dl>
-          <button type="button" @click="store.step = 'scenario'">返回修改参数</button>
+          <button type="button" @click="store.step = 'scenario'; syncHash()">返回修改参数</button>
           <button type="button" @click="store.cloneAsCompare()">克隆为对照工况 B</button>
           <label for="quick-exhaust">排风量微调</label>
           <input id="quick-exhaust" type="number" :value="activeDraft.environment?.exhaustFlow?.value" @change="store.applyQuickTweak('environment.exhaustFlow.value', Number($event.target.value))" />

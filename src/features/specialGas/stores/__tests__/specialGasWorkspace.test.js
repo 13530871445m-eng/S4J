@@ -12,11 +12,12 @@ vi.mock('../../services/specialGasApi.js', () => ({
   startAnalysisRun: vi.fn(),
   getAnalysisRun: vi.fn(),
   listRunEvidence: vi.fn(),
+  listRelatedCases: vi.fn(async () => ({ items: [] })),
   downloadSpecialGasReport: vi.fn()
 }))
 
 describe('special gas workspace store', () => {
-  beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
+  beforeEach(() => { setActivePinia(createPinia()); vi.resetAllMocks(); api.listRelatedCases.mockResolvedValue({ items: [] }) })
 
   it('ignores stale polling responses after a new run starts', async () => {
     const store = useSpecialGasWorkspaceStore()
@@ -39,6 +40,20 @@ describe('special gas workspace store', () => {
     await store.downloadReport()
     expect(api.downloadSpecialGasReport).toHaveBeenCalledWith('run-1', { compareRunId: undefined })
     expect(store.reportStatus).toBe('exported')
+  })
+
+  it('reloads scenarios before restoring a run draft created in this session', async () => {
+    const store = useSpecialGasWorkspaceStore()
+    api.createScenario.mockResolvedValue({ scenario: { id: 'sc-new', input: { original: { materialId: 'ammonia-v1' } } } })
+    api.getAnalysisRun.mockResolvedValue({ run: { id: 'run-new', scenarioId: 'sc-new', status: 'complete' } })
+    api.listScenarios.mockResolvedValue({ scenarios: [{ id: 'sc-new', input: { original: { materialId: 'ammonia-v1' } } }] })
+    store.setDraft({ materialId: 'ammonia-v1' })
+    await store.saveScenario()
+    expect(store.catalog.scenarios.some((item) => item.id === 'sc-new')).toBe(true)
+    store.catalog = { ...store.catalog, scenarios: [] }
+    await store.loadExistingRun('run-new')
+    expect(api.listScenarios).toHaveBeenCalled()
+    expect(store.draft.materialId).toBe('ammonia-v1')
   })
 
   it('clones a reactive draft into compare case B without structuredClone', () => {

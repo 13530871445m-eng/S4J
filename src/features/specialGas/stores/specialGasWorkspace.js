@@ -71,7 +71,15 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
   async function saveScenario(payload = draft.value) {
     loading.value = true
     error.value = ''
-    try { const response = await api.createScenario(payload); savedScenario.value = response?.scenario || response; return savedScenario.value } catch (cause) { error.value = cause?.message || '场景保存失败'; throw cause } finally { loading.value = false }
+    try {
+      const response = await api.createScenario(payload)
+      savedScenario.value = response?.scenario || response
+      if (savedScenario.value?.id) {
+        const scenarios = (catalog.value.scenarios || []).filter((item) => item.id !== savedScenario.value.id)
+        catalog.value = { ...catalog.value, scenarios: [...scenarios, savedScenario.value] }
+      }
+      return savedScenario.value
+    } catch (cause) { error.value = cause?.message || '场景保存失败'; throw cause } finally { loading.value = false }
   }
 
   async function pollRun(runId, currentRequestId, signal) {
@@ -131,8 +139,14 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
       run.value = nextRun
       baselineRun.value = nextRun
       if (nextRun.scenarioId) {
-        const listed = catalog.value.scenarios.length ? catalog.value.scenarios : ((await api.listScenarios())?.scenarios || [])
-        const scenario = listed.find((item) => item.id === nextRun.scenarioId)
+        let listed = catalog.value.scenarios || []
+        try {
+          listed = (await api.listScenarios())?.scenarios || listed
+          catalog.value = { ...catalog.value, scenarios: listed }
+        } catch {
+          listed = catalog.value.scenarios || []
+        }
+        const scenario = listed.find((item) => item.id === nextRun.scenarioId) || (savedScenario.value?.id === nextRun.scenarioId ? savedScenario.value : null)
         const restored = scenario?.input?.original || scenario?.input
         if (restored?.materialId) {
           draft.value = clonePlain(restored)

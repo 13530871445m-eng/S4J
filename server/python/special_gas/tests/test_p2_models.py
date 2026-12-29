@@ -98,3 +98,24 @@ class SensitivityV2Test(unittest.TestCase):
         self.assertEqual(result['status'], 'complete')
         self.assertGreaterEqual(len(result['candidates']), 12)
         self.assertEqual(result['schemaVersion'], 'interlock-tradeoff-v1')
+        self.assertIsNotNone(result['recommended']['tripTimeSeconds'])
+
+    def test_tradeoff_does_not_rank_never_trip_locations_first(self):
+        result = scan_interlock_tradeoff({
+            'thresholdPpm': 10,
+            'detectorLocations': ['cabinet-exhaust', 'room'],
+            'votingPolicies': ['1oo1'],
+            'series': [
+                {'timeSeconds': 0, 'cabinetPpm': 0, 'roomPpm': 0},
+                {'timeSeconds': 2, 'cabinetPpm': 20, 'roomPpm': 1},
+                {'timeSeconds': 4, 'cabinetPpm': 30, 'roomPpm': 2}
+            ]
+        })
+        self.assertEqual(result['recommended']['detectorLocation'], 'cabinet-exhaust')
+        self.assertIsNotNone(result['recommended']['tripTimeSeconds'])
+        room = next(item for item in result['candidates'] if item['detectorLocation'] == 'room')
+        self.assertIsNone(room['tripTimeSeconds'])
+
+    def test_worker_supports_package_import(self):
+        from special_gas.special_gas_worker import handle
+        self.assertTrue(callable(handle))

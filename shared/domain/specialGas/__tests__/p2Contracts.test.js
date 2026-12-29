@@ -53,4 +53,31 @@ describe('P2 special gas contracts', () => {
     expect(result.rules).toHaveLength(10)
     expect(result.rules.find((item) => item.id === 'SG-R08').status).toBe('pass')
   })
+
+  it('converts SG-R04 pressure to SI and fails liquefied steady release for SG-R09', () => {
+    const hydrogen = SPECIAL_GAS_MATERIALS.find((item) => item.id === 'hydrogen-v1')
+    const highKpa = evaluateComplianceRules({
+      scenario: { original: { ...base, leak: { ...base.leak, upstreamPressure: { value: 600, unit: 'kPa' } } } },
+      material: hydrogen,
+      equipment: SPECIAL_GAS_EQUIPMENT[0],
+      release: { mode: 'steady' }
+    })
+    const lowKpa = evaluateComplianceRules({
+      scenario: { original: { ...base, leak: { ...base.leak, upstreamPressure: { value: 400, unit: 'kPa' } } } },
+      material: hydrogen,
+      equipment: SPECIAL_GAS_EQUIPMENT[0],
+      release: { mode: 'steady' }
+    })
+    expect(highKpa.rules.find((item) => item.id === 'SG-R04').status).toBe('fail')
+    expect(lowKpa.rules.find((item) => item.id === 'SG-R04').status).toBe('pass')
+
+    const phosphine = SPECIAL_GAS_MATERIALS.find((item) => item.id === 'phosphine-v1')
+    const liquefiedSteady = evaluateComplianceRules({
+      scenario: { ...normalizeScenarioInput({ ...base, schemaVersion: 'special-gas-scenario-v2', materialId: 'phosphine-v1' }), original: { ...base, materialId: 'phosphine-v1' } },
+      material: phosphine,
+      equipment: SPECIAL_GAS_EQUIPMENT[0],
+      release: { mode: 'steady' }
+    })
+    expect(liquefiedSteady.rules.find((item) => item.id === 'SG-R09').status).toBe('fail')
+  })
 })

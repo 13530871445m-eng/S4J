@@ -43,6 +43,7 @@ describe('special gas bridge schema v8', () => {
     db.prepare(`INSERT INTO accident_measures (id, accident_id, measure_type, content, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .run('m-1', '28', '工程技术', '更换阀门', '待办', 'now', 'now')
 
+    expect(() => initializeAccidentCurationSchema(db)).not.toThrow()
     expect(initializeSpecialGasBridgeSchema(db).appliedVersions).toEqual([SPECIAL_GAS_BRIDGE_SCHEMA_VERSION])
     expect(initializeSpecialGasBridgeSchema(db).appliedVersions).toEqual([])
     expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])

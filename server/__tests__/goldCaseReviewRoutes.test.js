@@ -127,6 +127,19 @@ describe('gold-case review routes', () => {
     }))
   })
 
+  it('keeps apply successful when archive sync fails after labels are written', async () => {
+    const reviewArchiveStore = { importGoldLabels() { throw new Error('archive unavailable') } }
+    const { router, responses, accidents, audits } = createHarness({ reviewArchiveStore })
+    await invoke(router, 'POST', '/api/gold-cases/23/apply', {
+      confirm: GOLD_CASE_APPLY_CONFIRM,
+      reviewer: 'ming'
+    })
+    expect(responses.at(-1).statusCode).toBe(200)
+    expect(accidents.get('23').直接原因).toBe('违法违规电焊作业')
+    expect(audits.some((item) => item.action === 'gold-case.archive' && item.outcome === 'failure')).toBe(true)
+    expect(audits.at(-1)).toEqual(expect.objectContaining({ action: 'gold-case.apply', outcome: 'success' }))
+  })
+
   it('archives applied gold-case labels into SQLite', async () => {
     const db = new DatabaseSync(':memory:')
     initializeAuthSchema(db)

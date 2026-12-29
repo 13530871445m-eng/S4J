@@ -1,3 +1,5 @@
+import { quantityToSi } from './units.js'
+
 export const SPECIAL_GAS_COMPLIANCE_RULES = Object.freeze([
   {
     id: 'SG-R01',
@@ -110,6 +112,12 @@ export function evaluateComplianceRules({ scenario = {}, material = {}, equipmen
   const detectorThreshold = Number(original.interlock?.detector?.thresholdPpm)
   const shutdownAvailable = original.interlock?.shutdown?.available !== false
   const rfo = original.leak?.rfoDiameterM ?? original.rfoDiameterM
+  let upstreamPressurePa = Number(scenario.si?.upstreamPressurePa || 0)
+  try {
+    if (original.leak?.upstreamPressure) upstreamPressurePa = quantityToSi(original.leak.upstreamPressure, 'Pa')
+  } catch {
+    upstreamPressurePa = Number(scenario.si?.upstreamPressurePa || 0)
+  }
   const removal = Number(scenario.si?.barriers?.tailGasRemovalEfficiency ?? original.barriers?.tailGasRemovalEfficiency ?? 0)
   const lopaGroups = (original.lopa?.ipls || []).map((item) => item.independentGroup).filter(Boolean)
   const uniqueGroups = new Set(lopaGroups)
@@ -131,12 +139,12 @@ export function evaluateComplianceRules({ scenario = {}, material = {}, equipmen
       return 'pass'
     })(), '探测阈值按 candidate 基准核对'),
     finding(rules['SG-R03'], toxicOrPyrophoric && !shutdownAvailable ? 'fail' : 'pass', shutdownAvailable ? '紧急切断可用' : '紧急切断不可用'),
-    finding(rules['SG-R04'], Number(original.leak?.upstreamPressure?.value || 0) >= 0.5 && !(Number(rfo) > 0) ? 'fail' : 'pass', Number(rfo) > 0 ? '已声明限流孔板' : '未声明限流孔板'),
+    finding(rules['SG-R04'], upstreamPressurePa >= 0.5e6 && !(Number(rfo) > 0) ? 'fail' : 'pass', Number(rfo) > 0 ? '已声明限流孔板' : '未声明限流孔板'),
     finding(rules['SG-R05'], detectorCount === expectedCount ? 'pass' : 'fail', `表决 ${voting} 对应探测器数量应为 ${expectedCount}，当前 ${detectorCount}`),
     finding(rules['SG-R06'], facility.scrubberAvailable === false || removal <= 0 ? 'fail' : 'pass', removal > 0 ? '已声明尾气去除效率' : '尾气处理效率为 0 或洗涤塔不可用'),
     finding(rules['SG-R07'], equipment?.id === 'vmb-v1' && !(equipment.barrierIds || []).includes('shutdown-v1') ? 'fail' : 'pass', equipment?.id === 'vmb-v1' ? 'VMB 已声明切断与探测屏障' : '非 VMB 模板，本条不适用'),
     finding(rules['SG-R08'], ['phosphine-v1', 'arsine-v1'].includes(material?.id) && inventedAegl1 ? 'fail' : 'pass', aegl1NotRecommended(material) ? 'AEGL-1 保持 NR' : '本物质未声明 AEGL-1 NR'),
-    finding(rules['SG-R09'], liquefiedMaterial && storage.phase === 'gas' && release?.mode !== 'two-phase' ? 'fail' : 'pass', release?.mode === 'two-phase' || storage.phase === 'liquefied' || storage.phase === 'two-phase' ? '液化路径已启用或未强制气相' : '液化物质应按两相闪蒸计算'),
+    finding(rules['SG-R09'], (liquefiedMaterial || storage.phase === 'liquefied' || storage.phase === 'two-phase') && release?.mode !== 'two-phase' ? 'fail' : 'pass', release?.mode === 'two-phase' ? '液化路径已启用两相闪蒸' : '液化物质应按两相闪蒸计算'),
     finding(rules['SG-R10'], lopaGroups.length >= 2 && uniqueGroups.size < 2 && original.lopa?.commonCause !== true ? 'fail' : 'pass', uniqueGroups.size < 2 && lopaGroups.length >= 2 ? '探测与切断共用独立组' : '独立保护层分组可接受或已声明共因')
   ]
 

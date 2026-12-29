@@ -37,6 +37,17 @@ export function buildKnowledgePack({ archive = { gold: [], source: [], meta: [] 
   return { buffer: packed, manifest, sha256: sha256(packed) }
 }
 
+const REQUIRED_PACK_FILES = Object.freeze([
+  'catalogs/materials.json',
+  'catalogs/equipment.json',
+  'catalogs/sources.json',
+  'catalogs/barriers.json',
+  'catalogs/compliance-rules.json',
+  'archive/gold.json',
+  'archive/source.json',
+  'archive/meta.json'
+])
+
 export function readKnowledgePack(buffer) {
   const zip = new AdmZip(buffer)
   const manifest = JSON.parse(zip.readAsText('manifest.json'))
@@ -46,6 +57,13 @@ export function readKnowledgePack(buffer) {
     throw error
   }
   const files = {}
+  for (const required of REQUIRED_PACK_FILES) {
+    if (!manifest.files?.[required]) {
+      const error = new Error(`知识包缺少文件 ${required}`)
+      error.code = 'S4JPACK_FILE_MISSING'
+      throw error
+    }
+  }
   for (const [name, meta] of Object.entries(manifest.files || {})) {
     const content = zip.readFile(name)
     if (!content) {
@@ -65,9 +83,13 @@ export function readKnowledgePack(buffer) {
 }
 
 export function archiveFromPack(parsed) {
-  return {
-    gold: parsed.files['archive/gold.json'] || [],
-    source: parsed.files['archive/source.json'] || [],
-    meta: parsed.files['archive/meta.json'] || []
+  const gold = parsed.files['archive/gold.json']
+  const source = parsed.files['archive/source.json']
+  const meta = parsed.files['archive/meta.json']
+  if (!Array.isArray(gold) || !Array.isArray(source) || !Array.isArray(meta)) {
+    const error = new Error('知识包归档文件缺失或格式无效')
+    error.code = 'S4JPACK_ARCHIVE_REQUIRED'
+    throw error
   }
+  return { gold, source, meta }
 }

@@ -21,8 +21,6 @@ export function initializeAccidentCurationSchema(db) {
 
     CREATE INDEX IF NOT EXISTS idx_accident_measures_accident
       ON accident_measures (accident_id, updated_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_accident_measures_source
-      ON accident_measures (source_domain, status, updated_at DESC);
 
     CREATE TABLE IF NOT EXISTS analysis_sessions (
       id TEXT PRIMARY KEY,
@@ -45,6 +43,13 @@ export function initializeAccidentCurationSchema(db) {
       updated_at TEXT NOT NULL
     );
   `)
+  const columns = db.prepare('PRAGMA table_info(accident_measures)').all().map((row) => row.name)
+  if (columns.includes('source_domain')) {
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_accident_measures_source
+        ON accident_measures (source_domain, status, updated_at DESC);
+    `)
+  }
 }
 
 export const MEASURE_TYPES = Object.freeze([

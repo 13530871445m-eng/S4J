@@ -279,7 +279,12 @@ def scan_interlock_tradeoff(payload):
                 'shutdownDelayScore': delayed,
                 'peakPpm': peak
             })
-    ranked = sorted(rows, key=lambda item: (item['missedTrip'], item['shutdownDelayScore'], item['spuriousTripScore']))
+    ranked = sorted(rows, key=lambda item: (
+        item['tripTimeSeconds'] is None,
+        item['missedTrip'],
+        item['shutdownDelayScore'] if item['tripTimeSeconds'] is not None else float('inf'),
+        item['spuriousTripScore']
+    ))
     return {
         'status': 'complete',
         'schemaVersion': 'interlock-tradeoff-v1',

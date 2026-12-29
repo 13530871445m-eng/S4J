@@ -1,10 +1,16 @@
 import json
 import sys
 
-from release_model import calculate_release
-from room_concentration import simulate_two_zone
-from consequence_model import evaluate_consequence
-from sensitivity_analysis import run_uncertainty, run_uncertainty_v2, scan_interlock_tradeoff
+if __package__:
+    from .release_model import calculate_release
+    from .room_concentration import simulate_two_zone
+    from .consequence_model import evaluate_consequence
+    from .sensitivity_analysis import run_uncertainty, run_uncertainty_v2, scan_interlock_tradeoff
+else:
+    from release_model import calculate_release
+    from room_concentration import simulate_two_zone
+    from consequence_model import evaluate_consequence
+    from sensitivity_analysis import run_uncertainty, run_uncertainty_v2, scan_interlock_tradeoff
 
 
 def handle(request):

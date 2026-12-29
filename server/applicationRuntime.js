@@ -714,6 +714,8 @@ const apiRouter = buildApiRouter({
   specialGasValidationRunner,
   specialGasCopilotService,
   reviewArchiveStore,
+  goldCaseLabelsPath: resolveGoldCaseLabelsPath(),
+  sourceBackedDraftsPath: resolveSourceBackedDraftsPath(),
   loginRateLimiter,
   recoveryRateLimiter,
   analysisRateLimiter,

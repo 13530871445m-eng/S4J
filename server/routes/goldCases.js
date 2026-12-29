@@ -71,8 +71,18 @@ export default function register(router, {
         ...reviewOptions
       })
       if (reviewArchiveStore) {
-        const labelsPath = goldCaseLabelsPath || resolveGoldCaseLabelsPath()
-        if (existsSync(labelsPath)) reviewArchiveStore.importGoldLabels(JSON.parse(readFileSync(labelsPath, 'utf8')))
+        try {
+          const labelsPath = goldCaseLabelsPath || resolveGoldCaseLabelsPath()
+          if (existsSync(labelsPath)) reviewArchiveStore.importGoldLabels(JSON.parse(readFileSync(labelsPath, 'utf8')))
+        } catch (archiveError) {
+          writeAudit(audit, req, {
+            action: 'gold-case.archive',
+            targetType: 'accident',
+            targetId: id,
+            outcome: 'failure',
+            details: { message: archiveError.message || '金标归档同步失败。' }
+          })
+        }
       }
       writeAudit(audit, req, {
         action: 'gold-case.apply',

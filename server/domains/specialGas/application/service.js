@@ -290,12 +290,17 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
       cabinetPpm: concentration.cabinetPpm?.[index] || 0,
       roomPpm: concentration.roomPpm?.[index] || 0
     }))
+    const scenario = run.scenarioId ? repository.getScenario(run.scenarioId) : null
+    const storedDelay = run.result?.interlock?.responseDelaySeconds
+      ?? scenario?.input?.si?.barriers?.detectorDelaySeconds
+      ?? scenario?.input?.original?.barriers?.detectorDelaySeconds
+      ?? 0
     const pythonResult = await pythonRegistry.run('special-gas', {
       command: 'tradeoff',
       payload: {
         series,
         thresholdPpm: body.thresholdPpm || run.result?.interlock?.thresholdPpm,
-        detectorDelaySeconds: body.detectorDelaySeconds ?? 0,
+        detectorDelaySeconds: body.detectorDelaySeconds ?? storedDelay,
         detectorLocations: body.detectorLocations,
         votingPolicies: body.votingPolicies
       }

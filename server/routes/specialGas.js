@@ -13,7 +13,7 @@ function requirePermission(sendJson, req, res, permission) {
 
 function userId(req) { return req.auth?.user?.id || null }
 
-export default function registerSpecialGas(router, { specialGasService: service, specialGasBridgeService, specialGasCopilotService, reviewArchiveStore, service: serviceAlias, sendJson, sendAttachment, readJsonBody } = {}) {
+export default function registerSpecialGas(router, { specialGasService: service, specialGasBridgeService, specialGasCopilotService, reviewArchiveStore, goldCaseLabelsPath, sourceBackedDraftsPath, service: serviceAlias, sendJson, sendAttachment, readJsonBody } = {}) {
   const activeService = service || serviceAlias
   if (!activeService) return
 
@@ -197,7 +197,14 @@ export default function registerSpecialGas(router, { specialGasService: service,
       const { readKnowledgePack, archiveFromPack } = await import('../domains/specialGas/knowledgePack.js')
       const parsed = readKnowledgePack(raw)
       const archive = archiveFromPack(parsed)
-      if (reviewArchiveStore) reviewArchiveStore.importSnapshot(archive)
+      if (reviewArchiveStore) {
+        reviewArchiveStore.importSnapshot(archive)
+        reviewArchiveStore.persistSnapshotToJson({
+          goldLabelsPath: goldCaseLabelsPath,
+          sourceDraftsPath: sourceBackedDraftsPath
+        })
+        reviewArchiveStore.markJsonMigrated()
+      }
       sendJson(res, 200, { manifest: parsed.manifest, sha256: parsed.sha256, archiveCounts: { gold: archive.gold.length, source: archive.source.length } })
     } catch (error) {
       sendJson(res, 400, { code: error?.code || 'S4JPACK_IMPORT_FAILED', message: error?.message || '知识包导入失败。' })
