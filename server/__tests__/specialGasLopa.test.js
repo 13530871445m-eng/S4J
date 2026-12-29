@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { evaluateLopa } from '../domains/specialGas/calculators/lopaEngine.js'
+import { cabinetLopaHasCommonCause, resolveCabinetLopa, withCabinetLopaCommonCause } from '../../shared/domain/specialGas/defaultCabinetLopa.js'
 
 describe('special gas LOPA engine', () => {
   it('collects structured independence violations without throwing and refuses to multiply PFD', () => {
@@ -50,5 +51,15 @@ describe('special gas LOPA engine', () => {
     expect(result.status).toBe('complete')
     expect(result.mitigatedFrequencyPerYear).toBe(0.002)
     expect(result.independenceViolations).toEqual([])
+  })
+
+  it('fills default independent cabinet layers and can mark detector/shutdown common cause', () => {
+    const defaults = resolveCabinetLopa({})
+    expect(evaluateLopa(defaults).status).toBe('complete')
+    expect(cabinetLopaHasCommonCause(defaults)).toBe(false)
+    const shared = withCabinetLopaCommonCause(defaults, true)
+    expect(cabinetLopaHasCommonCause(shared)).toBe(true)
+    expect(evaluateLopa(shared).status).toBe('invalid-independence')
+    expect(evaluateLopa(shared).mitigatedFrequencyPerYear).toBeNull()
   })
 })

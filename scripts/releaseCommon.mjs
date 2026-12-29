@@ -161,7 +161,7 @@ export function shouldExcludeReleasePath(relativePath) {
   const forbiddenSegments = new Set([
     '.git', '.superpowers', 'archives', 'tmp', 'release',
     '__pycache__', '.cache', 'python-cache', 'gnn-runs',
-    'gold-case-review', 'source-backed-review', 'agent-artifacts'
+    'gold-case-review', 'source-backed-review', 'agent-artifacts', '__tests__'
   ])
   if (segments.some((segment) => forbiddenSegments.has(segment))) return true
   if (normalized.includes('telemetry/adapters')) return true

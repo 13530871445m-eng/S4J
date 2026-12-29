@@ -6,6 +6,7 @@ import { evaluateInterlock } from '../calculators/interlockStateMachine.js'
 import { buildFmea } from '../calculators/fmeaEngine.js'
 import { buildHazop } from '../calculators/hazopEngine.js'
 import { evaluateLopa } from '../calculators/lopaEngine.js'
+import { resolveCabinetLopa } from '../../../../shared/domain/specialGas/defaultCabinetLopa.js'
 import { buildSpecialGasCausalGraph } from '../calculators/causalGraphBuilder.js'
 import { buildEvidenceRecords } from '../evidence/evidenceBuilder.js'
 import { SPECIAL_GAS_MODELS } from '../modelCatalog.js'
@@ -206,7 +207,7 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
 
         const fmea = buildFmea({ equipment, scenario: scenarioWithEvidence })
         const hazop = buildHazop({ equipment, scenario: scenarioWithEvidence, guidewords: input.original?.hazopGuidewords })
-        const lopa = evaluateLopa(input.original?.lopa || {})
+        const lopa = evaluateLopa(resolveCabinetLopa(input.original?.lopa))
 
         const consequenceZone = input.original?.consequenceZone || 'room'
         const zoneSeriesValues = consequenceZone === 'cabinet'

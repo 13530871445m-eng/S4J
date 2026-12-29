@@ -12,8 +12,8 @@ function readEmbedManifest() {
     || path.join(import.meta.dirname, '..', '..', 'models', 'bge-small-zh-v1.5-onnx')
   try {
     const manifest = JSON.parse(readFileSync(path.join(modelDir, 'model_manifest.json'), 'utf8'))
-    const precision = String(process.env.S4J_EMBED_PRECISION || manifest.precisionDefault || 'fp32')
-    const hash = String(manifest.sha256 || manifest.files?.[precision]?.sha256 || 'unresolved').slice(0, 8)
+    const precision = String(process.env.S4J_EMBED_PRECISION || manifest.precisionDefault || 'fp16')
+    const hash = String(manifest.files?.[precision]?.sha256 || manifest.sha256 || 'unresolved').slice(0, 8)
     return {
       modelId: manifest.modelId || 'bge-small-zh-v1.5',
       precision,
@@ -21,7 +21,7 @@ function readEmbedManifest() {
       dim: Number(manifest.dim) || 512
     }
   } catch {
-    return { modelId: 'bge-small-zh-v1.5', precision: String(process.env.S4J_EMBED_PRECISION || 'fp32'), hash: 'unresolved', dim: 512 }
+    return { modelId: 'bge-small-zh-v1.5', precision: String(process.env.S4J_EMBED_PRECISION || 'fp16'), hash: 'unresolved', dim: 512 }
   }
 }
 

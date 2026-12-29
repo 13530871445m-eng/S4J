@@ -40,4 +40,16 @@ describe('special gas workspace store', () => {
     expect(api.downloadSpecialGasReport).toHaveBeenCalledWith('run-1', { compareRunId: undefined })
     expect(store.reportStatus).toBe('exported')
   })
+
+  it('clones a reactive draft into compare case B without structuredClone', () => {
+    const store = useSpecialGasWorkspaceStore()
+    store.setDraft({ leak: { diameter: { value: 0.3 } }, environment: { exhaustFlow: { value: 720 } } })
+    store.run = { id: 'run-a', status: 'complete' }
+    store.cloneAsCompare()
+    expect(store.baselineDraft.leak.diameter.value).toBe(0.3)
+    expect(store.compareDraft.environment.exhaustFlow.value).toBe(720)
+    store.applyQuickTweak('environment.exhaustFlow.value', 180)
+    expect(store.draft.environment.exhaustFlow.value).toBe(180)
+    expect(store.baselineDraft.environment.exhaustFlow.value).toBe(720)
+  })
 })

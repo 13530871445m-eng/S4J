@@ -41,6 +41,7 @@ function assertRequiredLayout(releaseDir) {
     '_runtime/python/python.exe',
     '_runtime/node/node.exe',
     'server/models/bge-small-zh-v1.5-onnx/model_fp32.onnx',
+    'server/models/bge-small-zh-v1.5-onnx/model_fp16.onnx',
     'server/models/bge-small-zh-v1.5-onnx/tokenizer.json',
     'server/models/bge-small-zh-v1.5-onnx/model_manifest.json',
     'Start-S4J-Workspace.bat',

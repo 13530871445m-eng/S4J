@@ -64,9 +64,10 @@ watch(() => props.packet, syncDecision, { immediate: true, deep: true })
 
 const isImmutable = computed(() => props.immutable || props.packet?.reviewStatus === 'reviewed')
 const reviewedCount = computed(() => props.cases.filter((item) => item.reviewed || item.reviewStatus === 'reviewed').length)
-const currentIndex = computed(() => props.cases.findIndex((item) => item.caseId === props.packet?.caseId))
+const packetView = computed(() => props.packet || {})
+const currentIndex = computed(() => props.cases.findIndex((item) => item.caseId === packetView.value.caseId))
 const ready = computed(() => Boolean(
-  props.packet?.caseId
+  packetView.value.caseId
   && form.scenarioUsability.trim()
   && form.failureModes.trim()
   && form.hazopDeviation.trim()
@@ -91,7 +92,7 @@ function adoptDifference(diff, side) {
 }
 function moveCase(offset) {
   if (!props.cases.length) return
-  const index = currentIndex.value < 0 ? 0 : currentIndex.value
+  const index = currentIndex.value < 0 ? (offset >= 0 ? -1 : 0) : currentIndex.value
   const next = Math.max(0, Math.min(props.cases.length - 1, index + offset))
   emit('open-case', props.cases[next].caseId)
 }
@@ -126,34 +127,34 @@ function submit() {
     <h1 id="validation-review-title">特气专业复核</h1>
     <p>复核人员只能依据当前案例和可见来源提交不可变决定。已复核 {{ reviewedCount }}/{{ cases.length || 24 }}。</p>
     <nav v-if="cases.length" class="case-list" aria-label="验证案例列表">
-      <button v-for="item in cases" :key="item.caseId" :data-case-id="item.caseId" type="button" :aria-pressed="item.caseId === packet.caseId" @click="emit('open-case', item.caseId)">
+      <button v-for="item in cases" :key="item.caseId" :data-case-id="item.caseId" type="button" :aria-pressed="item.caseId === packetView.caseId" @click="emit('open-case', item.caseId)">
         {{ item.caseId }} · {{ item.materialId || '未指定物质' }}
       </button>
     </nav>
     <p v-if="isImmutable" class="immutable-note">该案例已有复核决定，决定不可变更。</p>
     <dl>
-      <div><dt>案例</dt><dd>{{ packet.caseId || '请选择案例' }}</dd></div>
-      <div><dt>物质</dt><dd>{{ packet.materialId || '—' }}</dd></div>
-      <div><dt>场景</dt><dd>{{ packet.scenario?.scenarioType || '—' }}</dd></div>
-      <div><dt>来源</dt><dd>{{ packet.source?.label || packet.source || '冻结案例与可见来源' }}</dd></div>
-      <div><dt>复核状态</dt><dd>{{ statusText(packet.reviewStatus) }}</dd></div>
+      <div><dt>案例</dt><dd>{{ packetView.caseId || '请选择案例' }}</dd></div>
+      <div><dt>物质</dt><dd>{{ packetView.materialId || '—' }}</dd></div>
+      <div><dt>场景</dt><dd>{{ packetView.scenario?.scenarioType || '—' }}</dd></div>
+      <div><dt>来源</dt><dd>{{ packetView.source?.label || packetView.source || '冻结案例与可见来源' }}</dd></div>
+      <div><dt>复核状态</dt><dd>{{ statusText(packetView.reviewStatus) }}</dd></div>
     </dl>
     <div class="round-grid">
       <article>
         <h2>第一轮盲标</h2>
-        <p>场景可用性：{{ fieldText(packet.roundA?.scenarioUsability) }}</p>
-        <p>失效模式：{{ fieldText(packet.roundA?.failureModes) }}</p>
-        <p>HAZOP 偏差：{{ fieldText(packet.roundA?.hazopDeviation) }}</p>
+        <p>场景可用性：{{ fieldText(packetView.roundA?.scenarioUsability) }}</p>
+        <p>失效模式：{{ fieldText(packetView.roundA?.failureModes) }}</p>
+        <p>HAZOP 偏差：{{ fieldText(packetView.roundA?.hazopDeviation) }}</p>
       </article>
       <article>
         <h2>第二轮盲标</h2>
-        <p>场景可用性：{{ fieldText(packet.roundB?.scenarioUsability) }}</p>
-        <p>失效模式：{{ fieldText(packet.roundB?.failureModes) }}</p>
-        <p>HAZOP 偏差：{{ fieldText(packet.roundB?.hazopDeviation) }}</p>
+        <p>场景可用性：{{ fieldText(packetView.roundB?.scenarioUsability) }}</p>
+        <p>失效模式：{{ fieldText(packetView.roundB?.failureModes) }}</p>
+        <p>HAZOP 偏差：{{ fieldText(packetView.roundB?.hazopDeviation) }}</p>
       </article>
     </div>
-    <ul v-if="packet.differences?.length" class="diff-list">
-      <li v-for="diff in packet.differences" :key="diff.field">
+    <ul v-if="packetView.differences?.length" class="diff-list">
+      <li v-for="diff in packetView.differences" :key="diff.field">
         <strong>{{ diff.field }}</strong>
         <button type="button" :disabled="isImmutable || saving" @click="adoptDifference(diff, 'a')">采用第一轮</button>
         <button type="button" :disabled="isImmutable || saving" @click="adoptDifference(diff, 'b')">采用第二轮</button>

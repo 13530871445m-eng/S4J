@@ -70,13 +70,39 @@ const DOMAIN_TERMS = Object.freeze([
 
 const SORTED_TERMS = [...DOMAIN_TERMS].sort((left, right) => right.length - left.length || left.localeCompare(right, 'zh-Hans-CN'))
 
+function buildTermTrie(terms) {
+  const root = { children: new Map(), term: null }
+  for (const term of terms) {
+    let node = root
+    const lower = term.toLowerCase()
+    for (const char of lower) {
+      if (!node.children.has(char)) node.children.set(char, { children: new Map(), term: null })
+      node = node.children.get(char)
+    }
+    if (!node.term || term.length > node.term.length) node.term = term
+  }
+  return root
+}
+
+const TERM_TRIE = buildTermTrie(SORTED_TERMS)
+
+function matchDomainTerm(source, index) {
+  let node = TERM_TRIE
+  let matched = null
+  for (let cursor = index; cursor < source.length; cursor += 1) {
+    node = node.children.get(source[cursor].toLowerCase())
+    if (!node) break
+    if (node.term) matched = node.term
+  }
+  return matched
+}
+
 export function tokenizeChemicalDomain(text = '') {
   const source = String(text || '')
   const tokens = []
   let index = 0
   while (index < source.length) {
-    const slice = source.slice(index)
-    const matched = SORTED_TERMS.find((term) => slice.toLowerCase().startsWith(term.toLowerCase()))
+    const matched = matchDomainTerm(source, index)
     if (matched) {
       tokens.push(matched)
       index += matched.length
@@ -90,7 +116,7 @@ export function tokenizeChemicalDomain(text = '') {
       index += 1
       continue
     }
-    const latin = slice.match(/^[A-Za-z][A-Za-z0-9_-]+|^\d+(?:\.\d+)?/)
+    const latin = source.slice(index).match(/^[A-Za-z][A-Za-z0-9_-]+|^\d+(?:\.\d+)?/)
     if (latin) {
       tokens.push(latin[0])
       index += latin[0].length

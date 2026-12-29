@@ -12,6 +12,15 @@ describe('special gas scenario form', () => {
     expect(wrapper.get('#leak-diameter').attributes('inputmode')).toBe('decimal')
     expect(wrapper.find('[data-unit="mm"]').exists()).toBe(true)
     expect(wrapper.findAll('input').every((input) => input.attributes('aria-label') || input.attributes('id'))).toBe(true)
+    expect(wrapper.get('label[for="lopa-common-cause"]').text()).toContain('共因')
+  })
+
+  it('emits an updated draft when the leak diameter changes', async () => {
+    const wrapper = mount(SpecialGasScenarioForm, { props: { draft: validDraft(), materials: [{ id: 'hydrogen-v1', name: '氢气' }], equipment: [{ id: 'gas-cabinet-v1', name: '气柜' }] } })
+    await wrapper.get('#leak-diameter').setValue('0')
+    const emitted = wrapper.emitted('update:draft')
+    expect(emitted?.length).toBeGreaterThan(0)
+    expect(emitted.at(-1)[0].leak.diameter.value).toBe(0)
   })
 })
 

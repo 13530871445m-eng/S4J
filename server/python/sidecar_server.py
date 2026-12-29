@@ -197,8 +197,34 @@ class SidecarHandler(BaseHTTPRequestHandler):
             return True
         return self.headers.get("X-S4J-Sidecar-Token") == TOKEN
 
+    def _write_chunk(self, data):
+        if not data:
+            return
+        self.wfile.write(f"{len(data):X}\r\n".encode("ascii") + data + b"\r\n")
+
+    def _send_chunked_embeddings(self, status, payload):
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        meta = {key: value for key, value in payload.items() if key != "embeddings"}
+        prefix = json.dumps(meta, ensure_ascii=False, default=str, separators=(",", ":"))
+        self._write_chunk((prefix[:-1] + ',"embeddings":[').encode("utf-8"))
+        embeddings = payload.get("embeddings") or []
+        for index, vector in enumerate(embeddings):
+            piece = json.dumps(vector, ensure_ascii=False, default=str, separators=(",", ":"))
+            if index:
+                piece = "," + piece
+            self._write_chunk(piece.encode("utf-8"))
+        self._write_chunk(b"]}")
+        self.wfile.write(b"0\r\n\r\n")
+
     def _send(self, status, payload):
-        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        embeddings = payload.get("embeddings") if isinstance(payload, dict) else None
+        if isinstance(embeddings, list) and len(embeddings) > 8:
+            self._send_chunked_embeddings(status, payload)
+            return
+        body = json.dumps(payload, ensure_ascii=False, default=str, separators=(",", ":")).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -232,6 +258,7 @@ class SidecarHandler(BaseHTTPRequestHandler):
         try:
             with _lock:
                 status, result = _dispatch(path, payload if isinstance(payload, dict) else {})
+            payload = None
             self._send(status, result)
         except ValueError as error:
             self._send(400, {"status": "error", "code": "PYTHON_SERVICE_BUSINESS_ERROR", "message": str(error)})

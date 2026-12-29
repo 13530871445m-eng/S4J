@@ -3,11 +3,15 @@
   "source": "BAAI/bge-small-zh-v1.5",
   "dim": 512,
   "pooling": "cls",
-  "precisionDefault": "fp32",
+  "precisionDefault": "fp16",
   "files": {
     "fp32": {
       "path": "model_fp32.onnx",
       "sha256": "5a09e9b60aa7f340f002930e42eaeb08191b681c330071bc6d156710ca9c5993"
+    },
+    "fp16": {
+      "path": "model_fp16.onnx",
+      "sha256": "7473769710acc34d11a391831f9a3b45564b7d4b20662f7dd5c66a90effaa4f2"
     },
     "int8": {
       "path": "model_int8.onnx",
@@ -18,5 +22,5 @@
       "sha256": "38c1a2a7ab8f9dadaf7e66561cb4ef640810396bfe141f96573a5907881d5c78"
     }
   },
-  "sha256": "5a09e9b60aa7f340f002930e42eaeb08191b681c330071bc6d156710ca9c5993"
+  "sha256": "7473769710acc34d11a391831f9a3b45564b7d4b20662f7dd5c66a90effaa4f2"
 }

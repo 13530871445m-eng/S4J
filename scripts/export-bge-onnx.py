@@ -77,14 +77,26 @@ def main():
         "source": MODEL_NAME,
         "dim": 512,
         "pooling": "cls",
-        "precisionDefault": "fp32",
+        "precisionDefault": "fp16",
         "files": {
             "fp32": {"path": "model_fp32.onnx", "sha256": sha256_file(fp32_path)},
             "int8": {"path": "model_int8.onnx", "sha256": sha256_file(int8_path)},
             "tokenizer": {"path": "tokenizer.json", "sha256": sha256_file(os.path.join(OUT_DIR, "tokenizer.json"))},
         },
     }
-    manifest["sha256"] = manifest["files"]["fp32"]["sha256"]
+    import importlib.util
+    optimize_path = os.path.join(os.path.dirname(__file__), "optimize-bge-fp16.py")
+    spec = importlib.util.spec_from_file_location("optimize_bge_fp16", optimize_path)
+    optimize_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(optimize_mod)
+    fp16_raw = os.path.join(OUT_DIR, "model_fp16.raw.onnx")
+    fp16_path = os.path.join(OUT_DIR, "model_fp16.onnx")
+    optimize_mod.convert_fp16(fp32_path, fp16_raw)
+    optimize_mod.optimize_fp16(fp16_raw, fp16_path)
+    if os.path.isfile(fp16_raw):
+        os.remove(fp16_raw)
+    manifest["files"]["fp16"] = {"path": "model_fp16.onnx", "sha256": sha256_file(fp16_path)}
+    manifest["sha256"] = manifest["files"]["fp16"]["sha256"]
     with open(os.path.join(OUT_DIR, "model_manifest.json"), "w", encoding="utf-8") as handle:
         json.dump(manifest, handle, ensure_ascii=False, indent=2)
         handle.write("\n")

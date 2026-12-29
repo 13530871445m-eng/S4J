@@ -22,6 +22,7 @@ function fileSize(filePath) {
 
 const int8Path = path.join(modelDir, 'model_int8.onnx')
 const fp32Path = path.join(modelDir, 'model_fp32.onnx')
+const fp16Path = path.join(modelDir, 'model_fp16.onnx')
 const tokenizerPath = path.join(modelDir, 'tokenizer.json')
 const manifestPath = path.join(modelDir, 'model_manifest.json')
 const int8BundleBytes = fileSize(int8Path) + fileSize(tokenizerPath) + fileSize(manifestPath)
@@ -30,10 +31,12 @@ const summary = {
   modelDirBytes: dirSize(modelDir),
   int8Present: existsSync(int8Path),
   fp32Present: existsSync(fp32Path),
+  fp16Present: existsSync(fp16Path),
   int8Bytes: fileSize(int8Path),
   fp32Bytes: fileSize(fp32Path),
+  fp16Bytes: fileSize(fp16Path),
   int8BundleBytes,
-  recommendedPrecision: existsSync(int8Path) && int8BundleBytes <= 35 * 1024 * 1024 ? 'int8' : (existsSync(fp32Path) ? 'fp32' : 'unavailable')
+  recommendedPrecision: existsSync(int8Path) && int8BundleBytes <= 35 * 1024 * 1024 ? 'int8' : (existsSync(fp16Path) ? 'fp16' : (existsSync(fp32Path) ? 'fp32' : 'unavailable'))
 }
 
 if (summary.int8Present && summary.fp32Present && existsSync(path.join(rootDir, 'server', 'workspace', 'accidents.json'))) {
@@ -47,7 +50,7 @@ if (summary.int8Present && summary.fp32Present && existsSync(path.join(rootDir, 
     Object.assign(summary, JSON.parse(ablation.stdout))
   } else {
     summary.ablationError = (ablation.stderr || ablation.stdout || `exit ${ablation.status}`).slice(0, 500)
-    summary.recommendedPrecision = existsSync(fp32Path) ? 'fp32' : summary.recommendedPrecision
+    summary.recommendedPrecision = existsSync(fp16Path) ? 'fp16' : (existsSync(fp32Path) ? 'fp32' : summary.recommendedPrecision)
   }
 }
 

@@ -126,6 +126,24 @@ const normalizedThresholds = computed(() => (props.thresholds || [])
 
 const visibleThresholds = computed(() => normalizedThresholds.value.filter((item) => !hiddenThresholds.value.has(item.key)))
 
+function firstCrossingTime(series, field, threshold) {
+  if (!series.length) return null
+  const startValue = Number(series[0]?.[field] || 0)
+  if (startValue >= threshold) return Number(series[0]?.timeSeconds || 0)
+  for (let index = 1; index < series.length; index += 1) {
+    const before = Number(series[index - 1]?.[field] || 0)
+    const current = Number(series[index]?.[field] || 0)
+    if (before < threshold && current >= threshold) {
+      const t0 = Number(series[index - 1]?.timeSeconds || 0)
+      const t1 = Number(series[index]?.timeSeconds || 0)
+      const span = current - before
+      const ratio = span === 0 ? 0 : (threshold - before) / span
+      return t0 + (t1 - t0) * ratio
+    }
+  }
+  return null
+}
+
 const xBounds = computed(() => {
   const source = [...points.value, ...comparePoints.value]
   const times = source.map((item, index) => {
@@ -244,12 +262,18 @@ const peaks = computed(() => {
 })
 
 const riskWindows = computed(() => visibleThresholds.value
-  .filter((item) => item.exceededAtSeconds != null)
-  .map((item) => ({
-    key: item.key,
-    x: scaleX(item.exceededAtSeconds),
-    width: Math.max(0, scaleX(xBounds.value.max) - scaleX(item.exceededAtSeconds))
-  })))
+  .map((item) => {
+    const crossing = item.exceededAtSeconds
+      ?? firstCrossingTime(points.value, 'cabinetPpm', item.valuePpm)
+      ?? firstCrossingTime(points.value, 'roomPpm', item.valuePpm)
+    if (crossing == null) return null
+    return {
+      key: item.key,
+      x: scaleX(crossing),
+      width: Math.max(0, scaleX(xBounds.value.max) - scaleX(crossing))
+    }
+  })
+  .filter(Boolean))
 
 const shutdownBand = computed(() => {
   const time = Number(props.shutdownTimeSeconds)

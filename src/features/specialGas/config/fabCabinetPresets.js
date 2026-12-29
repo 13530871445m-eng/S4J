@@ -1,3 +1,5 @@
+import { cloneDefaultCabinetLopa } from '../../../../shared/domain/specialGas/defaultCabinetLopa.js'
+
 const simulationSnapshot = Object.freeze({
   provider: 'simulation',
   sourceType: 'simulation',
@@ -29,6 +31,7 @@ function draft(overrides) {
     },
     telemetry: simulationSnapshot,
     barriers: { detectorDelaySeconds: 2, shutdownDelaySeconds: 3, tailGasRemovalEfficiency: 0.8 },
+    lopa: cloneDefaultCabinetLopa(),
     ...overrides
   }
 }

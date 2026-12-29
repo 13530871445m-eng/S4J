@@ -118,6 +118,7 @@ def main():
     ids = [item.get("id") for item in items]
     fp32, fp32_s = encode_precision("fp32", texts)
     int8, int8_s = encode_precision("int8", texts)
+    fp16, fp16_s = encode_precision("fp16", texts)
 
     ndcgs = []
     recalls = []
@@ -170,7 +171,56 @@ def main():
         and summary["classicTop5Unchanged"]
         and summary["int8EncodeSeconds"] <= 3.0
     )
-    summary["recommendedPrecision"] = "int8" if summary["int8Lock"] else "fp32"
+    fp16_ndcgs = []
+    fp16_recalls = []
+    fp16_mrrs = []
+    fp16_overlaps = []
+    cosine_fp16 = []
+    fp16_classic_ok = True
+    fp16_classic_detail = []
+    cosine_fp32_for_fp16 = []
+    for index, query in enumerate(fp32):
+        fp_rank = rank(query, fp32, index)
+        fp16_rank = rank(fp16[index], fp16, index)
+        relevant = set(fp_rank[:10])
+        fp16_ndcgs.append(ndcg_at_k(fp16_rank, relevant, 10))
+        fp16_recalls.append(recall_at_k(fp16_rank, relevant, 10))
+        fp16_mrrs.append(mrr(fp16_rank, set(fp_rank[:1])))
+        fp16_overlaps.append(len(set(fp16_rank[:10]) & set(fp_rank[:10])) / 10.0)
+        for other in range(index + 1, len(fp32)):
+            cosine_fp32_for_fp16.append(cosine(fp32[index], fp32[other]))
+            cosine_fp16.append(cosine(fp16[index], fp16[other]))
+        if ids[index] in classic_ids:
+            fp_top5 = fp_rank[:5]
+            fp16_top5 = fp16_rank[:5]
+            overlap = len(set(fp_top5) & set(fp16_top5))
+            fp16_classic_detail.append({"id": ids[index], "top5Overlap": overlap, "fp32Top1": ids[fp_top5[0]], "fp16Top1": ids[fp16_top5[0]]})
+            if overlap < 5 or fp_top5[0] != fp16_top5[0]:
+                fp16_classic_ok = False
+
+    summary["fp16EncodeSeconds"] = round(fp16_s, 3)
+    summary["fp16DeltaNdcgAt10"] = round(sum(fp16_ndcgs) / len(fp16_ndcgs) - 1.0, 6)
+    summary["fp16DeltaRecallAt10"] = round(sum(fp16_recalls) / len(fp16_recalls) - 1.0, 6)
+    summary["fp16DeltaMrr"] = round(sum(fp16_mrrs) / len(fp16_mrrs) - 1.0, 6)
+    summary["fp16Spearman"] = round(spearman(cosine_fp32_for_fp16, cosine_fp16), 6)
+    summary["fp16Top10Overlap"] = round(sum(fp16_overlaps) / len(fp16_overlaps), 6)
+    summary["fp16ClassicTop5Unchanged"] = fp16_classic_ok
+    summary["fp16ClassicDetail"] = fp16_classic_detail
+    summary["fp16Lock"] = (
+        summary["fp16DeltaNdcgAt10"] >= -0.010
+        and summary["fp16DeltaRecallAt10"] >= -0.010
+        and summary["fp16DeltaMrr"] >= -0.010
+        and summary["fp16Spearman"] >= 0.990
+        and summary["fp16Top10Overlap"] >= 0.90
+        and summary["fp16ClassicTop5Unchanged"]
+        and summary["fp16EncodeSeconds"] <= 3.0
+    )
+    if summary["int8Lock"]:
+        summary["recommendedPrecision"] = "int8"
+    elif summary["fp16Lock"]:
+        summary["recommendedPrecision"] = "fp16"
+    else:
+        summary["recommendedPrecision"] = "fp32"
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 

@@ -18,7 +18,7 @@ $env:S4J_MODE = "release"
 $env:S4J_SERVE_STATIC = "1"
 $env:S4J_DATA_DIR = $dataDir
 $env:HF_HUB_OFFLINE = "1"
-if (-not $env:S4J_EMBED_PRECISION) { $env:S4J_EMBED_PRECISION = "fp32" }
+if (-not $env:S4J_EMBED_PRECISION) { $env:S4J_EMBED_PRECISION = "fp16" }
 $env:S4J_BACKEND_PORT = $(if ($env:S4J_BACKEND_PORT) { $env:S4J_BACKEND_PORT } else { "3030" })
 Remove-Item Env:S4J_MASTER_KEY -ErrorAction SilentlyContinue
 
@@ -36,5 +36,5 @@ for ($i = 0; $i -lt 20; $i++) {
   }
 }
 if (-not $ready) { throw "S4J release health check failed: $healthUrl" }
-Start-Process "http://127.0.0.1:$($env:S4J_BACKEND_PORT)/"
+if ($env:S4J_SKIP_BROWSER -ne '1') { Start-Process "http://127.0.0.1:$($env:S4J_BACKEND_PORT)/" }
 Write-Output "S4J release started pid=$($process.Id) port=$($env:S4J_BACKEND_PORT) data=$dataDir"

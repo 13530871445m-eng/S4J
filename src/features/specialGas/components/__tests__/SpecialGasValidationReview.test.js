@@ -37,6 +37,19 @@ describe('special gas validation review page', () => {
     expect(wrapper.emitted('submit')?.[0][0]).toMatchObject({ scenarioUsability: 'usable', evidenceRefs: ['source-1'], rationale: '依据场景记录完成复核' })
   })
 
+  it('renders safely before a case packet is loaded and moves with arrow keys', async () => {
+    const wrapper = mount(SpecialGasValidationReview, {
+      props: {
+        cases: [{ caseId: 'case-1', materialId: 'hydrogen-v1' }, { caseId: 'case-2', materialId: 'silane-v1' }],
+        packet: null,
+        saving: false
+      }
+    })
+    expect(wrapper.text()).toContain('请选择案例')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+    expect(wrapper.emitted('open-case')?.[0]).toEqual(['case-1'])
+  })
+
   it('keeps all decision controls immutable after a review conflict', () => {
     const wrapper = mount(SpecialGasValidationReview, { props: { packet: { caseId: 'case-1', reviewStatus: 'reviewed', userDecision: { rationale: '已复核' } }, immutable: true, saving: false } })
     expect(wrapper.get('[name="rationale"]').attributes('disabled')).toBeDefined()

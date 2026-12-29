@@ -5,7 +5,7 @@ export const useSpecialGasValidationReviewStore = defineStore('specialGasValidat
   const projectId = ref('special-gas-cabinet-v1')
   const cases = ref([])
   const selectedCaseId = ref('')
-  const packet = ref(null)
+  const packet = ref({})
   const loading = ref(false)
   const saving = ref(false)
   const immutable = ref(false)
@@ -30,7 +30,7 @@ export const useSpecialGasValidationReviewStore = defineStore('specialGasValidat
     error.value = ''
     try {
       const response = await api.getValidationCase(projectId.value, selectedCaseId.value)
-      packet.value = response?.packet || response
+      packet.value = response?.packet || response || {}
       immutable.value = packet.value?.reviewStatus === 'reviewed'
       return packet.value
     } catch (cause) {
@@ -61,7 +61,7 @@ export const useSpecialGasValidationReviewStore = defineStore('specialGasValidat
   async function loadLatestReport() { return api.getLatestValidationReport(projectId.value) }
 
   function reset() {
-    cases.value = []; selectedCaseId.value = ''; packet.value = null; loading.value = false; saving.value = false; immutable.value = false; error.value = ''
+    cases.value = []; selectedCaseId.value = ''; packet.value = {}; loading.value = false; saving.value = false; immutable.value = false; error.value = ''
   }
   return { projectId, cases, selectedCaseId, packet, loading, saving, immutable, error, loadCases, openCase, submit, freezeProject, startValidationRun, loadLatestReport, reset }
 })

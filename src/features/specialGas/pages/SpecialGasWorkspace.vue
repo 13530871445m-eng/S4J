@@ -30,7 +30,7 @@ const defaultSimulationSignals = [
   { recordedAt: '2026-07-14T00:00:10.000Z', status: 'warning', signals: { cabinetPpm: 18.5, roomPpm: 1.2, exhaustFlowM3h: 715 } }
 ]
 const simulationSnapshot = { provider: 'simulation', sourceType: 'simulation', quality: 'synthetic', scenarioId: 'connection-leak', seed: 20260714, generatedAt: '2026-07-14T00:00:00.000Z', signals: defaultSimulationSignals }
-const defaultDraft = { materialId: 'hydrogen-v1', equipmentTemplateId: 'gas-cabinet-v1', leak: { diameter: { value: 2, unit: 'mm' }, upstreamPressure: { value: 0.8, unit: 'MPa' }, downstreamPressure: { value: 101325, unit: 'Pa' }, temperature: { value: 25, unit: 'C' }, dischargeCoefficient: 0.72 }, environment: { cabinetVolume: { value: 1.2, unit: 'm3' }, roomVolume: { value: 80, unit: 'm3' }, exhaustFlow: { value: 720, unit: 'm3/h' } }, telemetry: simulationSnapshot, barriers: { detectorDelaySeconds: 2, shutdownDelaySeconds: 3, tailGasRemovalEfficiency: 0.8 } }
+const defaultDraft = { materialId: 'hydrogen-v1', equipmentTemplateId: 'gas-cabinet-v1', leak: { diameter: { value: 2, unit: 'mm' }, upstreamPressure: { value: 0.8, unit: 'MPa' }, downstreamPressure: { value: 101325, unit: 'Pa' }, temperature: { value: 25, unit: 'C' }, dischargeCoefficient: 0.72 }, environment: { cabinetVolume: { value: 1.2, unit: 'm3' }, roomVolume: { value: 80, unit: 'm3' }, exhaustFlow: { value: 720, unit: 'm3/h' } }, telemetry: simulationSnapshot, barriers: { detectorDelaySeconds: 2, shutdownDelaySeconds: 3, tailGasRemovalEfficiency: 0.8 }, lopa: { initiatingFrequencyPerYear: 0.1, modifiers: [1], ipls: [{ id: 'detector-v1', pfd: 0.1, independentGroup: 'gds' }, { id: 'shutdown-v1', pfd: 0.1, independentGroup: 'esd' }, { id: 'exhaust-v1', pfd: 0.1, independentGroup: 'lev' }] } }
 function seriesFromRun(run) {
   const result = run?.result?.concentration || {}
   return (result.timeSeconds || []).map((time, index) => ({ timeSeconds: time, cabinetPpm: result.cabinetPpm?.[index] || 0, roomPpm: result.roomPpm?.[index] || 0 }))
@@ -66,12 +66,17 @@ async function saveScenario() {
     const finalRun = await store.runAnalysis(scenario.id)
     if (finalRun && finalRun.status !== 'failed') {
       store.step = 'consequence'
+      await store.openEvidence(finalRun.id).catch(() => {})
     }
   } catch (error) {
     notifyCaught(error, store.error || '特气场景分析失败')
   }
 }
-async function openEvidence(reference) { selectedEvidence.value = reference || ''; await store.openEvidence(); evidenceOpen.value = true }
+async function openEvidence(reference) {
+  selectedEvidence.value = reference || ''
+  evidenceOpen.value = true
+  await store.openEvidence().catch(() => {})
+}
 function loadSimulationTelemetry() {
   const nextSnapshot = {
     ...simulationSnapshot,
@@ -144,7 +149,8 @@ async function rerunCompare() {
   try {
     const scenario = await store.saveScenario()
     if (!scenario?.id) return
-    await store.runAnalysis(scenario.id)
+    const finalRun = await store.runAnalysis(scenario.id)
+    if (finalRun?.id) await store.openEvidence(finalRun.id).catch(() => {})
   } catch (error) {
     notifyCaught(error, '对照工况重算失败')
   }
@@ -187,7 +193,6 @@ async function exportReport() {
     <SpecialGasStepBar :step="store.step" @change="store.step = $event" />
     <div :class="['special-gas-layout', { 'special-gas-layout--result': resultStep, 'summary-collapsed': resultStep && summaryCollapsed }]">
       <aside v-if="!resultStep" class="special-gas-input">
-        <p v-if="diameterError" class="report-error" role="alert">{{ diameterError }}</p>
         <SpecialGasScenarioForm v-if="store.step === 'scenario'" :draft="store.draft || defaultDraft" :materials="store.catalog.materials" :equipment="store.catalog.equipment" @update:draft="store.setDraft" @save="saveScenario" />
         <SpecialGasTelemetryPanel
           v-else
@@ -255,7 +260,7 @@ async function exportReport() {
           <button data-report-export type="button" :disabled="!reportReady || store.reportStatus === 'exporting'" @click="exportReport">{{ store.reportStatus === 'exporting' ? '正在导出…' : '导出 DOCX 报告' }}</button>
           <p v-if="store.reportStatus === 'failed'" class="report-error">{{ store.reportError || '报告导出失败。' }}</p>
           <p v-else-if="!reportReady">完成一次服务端分析后才能导出报告。</p>
-          <button v-if="store.evidence.length" type="button" @click="openEvidence(store.evidence[0].id)">查看证据（{{ store.evidence.length }}）</button>
+          <button v-if="store.run?.id" type="button" @click="openEvidence(store.evidence[0]?.id)">查看证据（{{ store.evidence.length }}）</button>
         </section>
       </main>
     </div>

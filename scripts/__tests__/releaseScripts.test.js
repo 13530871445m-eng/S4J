@@ -72,6 +72,7 @@ describe('unified release contracts', () => {
     expect(shouldExcludeReleasePath('server/workspace/source-backed-review/note.json')).toBe(true)
     expect(shouldExcludeReleasePath('server/domains/specialGas/telemetry/adapters/opcua.js')).toBe(true)
     expect(shouldExcludeReleasePath('security/master.key.dpapi')).toBe(true)
+    expect(shouldExcludeReleasePath('server/__tests__/agentOrchestrator.test.js')).toBe(true)
   })
 
   it('normalizes supported accident payload envelopes', () => {

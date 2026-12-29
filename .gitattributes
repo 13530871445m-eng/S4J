@@ -12,3 +12,4 @@
 *.ico binary
 *.woff2 binary
 *.sqlite binary
+*.onnx binary

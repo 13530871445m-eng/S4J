@@ -7,6 +7,10 @@ const POLL_INTERVAL_MS = 800
 const MAX_POLLS = 300
 const TERMINAL_STATUSES = new Set(['complete', 'partial', 'failed'])
 
+function clonePlain(value) {
+  return value == null ? value : JSON.parse(JSON.stringify(value))
+}
+
 export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', () => {
   const step = ref('scenario')
   const catalog = ref({ materials: [], equipment: [], scenarios: [] })
@@ -47,21 +51,21 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
   function setDraft(value) { draft.value = value }
 
   function cloneAsCompare() {
-    baselineDraft.value = structuredClone(draft.value)
+    baselineDraft.value = clonePlain(draft.value)
     baselineRun.value = run.value
-    compareDraft.value = structuredClone(draft.value)
-    draft.value = structuredClone(compareDraft.value)
+    compareDraft.value = clonePlain(draft.value)
+    draft.value = clonePlain(compareDraft.value)
     compareRun.value = null
   }
 
   function applyQuickTweak(path, value) {
-    const next = structuredClone(draft.value || {})
+    const next = clonePlain(draft.value || {})
     const keys = String(path).split('.')
     let target = next
     while (keys.length > 1) target = target[keys.shift()] ||= {}
     target[keys[0]] = value
     draft.value = next
-    if (compareDraft.value) compareDraft.value = structuredClone(next)
+    if (compareDraft.value) compareDraft.value = clonePlain(next)
   }
 
   async function saveScenario(payload = draft.value) {

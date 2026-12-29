@@ -70,4 +70,26 @@ describe('special gas concentration chart', () => {
     expect(legendText).toContain('IDLH: 200 ppm')
     expect(legendText).not.toContain('越阈 99s')
   })
+
+  it('draws a cabinet exposure window while keeping uncrossed room thresholds labeled as 未越阈', () => {
+    const wrapper = mount(ConcentrationChart, {
+      props: {
+        series: [
+          { timeSeconds: 0, cabinetPpm: 0, roomPpm: 0 },
+          { timeSeconds: 6, cabinetPpm: 169, roomPpm: 1.2 },
+          { timeSeconds: 12, cabinetPpm: 40, roomPpm: 1.6 }
+        ],
+        thresholds: [
+          { id: 'silane-rel-twa', label: 'REL-TWA', valuePpm: 5, crossed: false, timeSeconds: null },
+          { id: 'silane-aegl-3-60m', label: 'AEGL-3', valuePpm: 270, crossed: false, timeSeconds: null }
+        ],
+        shutdownTimeSeconds: 6
+      }
+    })
+
+    expect(wrapper.findAll('.risk-window').length).toBe(1)
+    expect(wrapper.find('.shutdown-band').exists()).toBe(true)
+    expect(wrapper.get('.legend').text()).toContain('未越阈')
+    expect(wrapper.get('.legend').text()).not.toContain('越阈 0s')
+  })
 })
