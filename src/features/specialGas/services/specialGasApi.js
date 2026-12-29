@@ -10,5 +10,15 @@ export const createScenario = (payload) => apiJson(`${prefix}/scenarios`, { meth
 export const startAnalysisRun = (scenarioId) => apiJson(`${prefix}/analysis-runs`, { method: 'POST', body: JSON.stringify({ scenarioId }) })
 export const getAnalysisRun = (runId) => apiJson(`${prefix}/analysis-runs/${encodeURIComponent(runId)}`)
 export const listRunEvidence = (runId) => apiJson(`${prefix}/analysis-runs/${encodeURIComponent(runId)}/evidence`)
-export const downloadSpecialGasReport = (runId) => apiBlob(`${prefix}/reports/docx`, { method: 'POST', body: JSON.stringify({ runId }) })
+export const downloadSpecialGasReport = (runId, extra = {}) => apiBlob(`${prefix}/reports/docx`, { method: 'POST', body: JSON.stringify({ runId, ...extra }) })
+export const listRelatedCases = (runId, limit = 5) => apiJson(`${prefix}/analysis-runs/${encodeURIComponent(runId)}/related-cases?limit=${encodeURIComponent(limit)}`)
+export const promoteRiskPoint = (runId, payload) => apiJson(`${prefix}/analysis-runs/${encodeURIComponent(runId)}/promote-risk-point`, { method: 'POST', body: JSON.stringify(payload) })
+export const promoteMeasure = (runId, payload) => apiJson(`${prefix}/analysis-runs/${encodeURIComponent(runId)}/promote-measure`, { method: 'POST', body: JSON.stringify(payload) })
+export const listMeasures = (query = {}) => {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
+  const suffix = params.toString() ? `?${params}` : ''
+  return apiJson(`/measures${suffix}`)
+}
+export const updateMeasure = (id, payload) => apiJson(`/measures/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
 

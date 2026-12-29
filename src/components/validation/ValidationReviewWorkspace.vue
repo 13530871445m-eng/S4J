@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import { useValidationReviewStore } from '@/stores/validationReview.js'
+import StructuredMergeBuilder from './StructuredMergeBuilder.vue'
 import { STATUS_LABELS, displayLabel } from '@/config/workbenchDisplayText.js'
 import { notifyCaught } from '@/services/notify.js'
 
@@ -233,10 +234,11 @@ onMounted(() => { store.loadProjects().catch((error) => reportReviewError(error,
                   <button data-testid="merge-from-a" type="button" @click="store.setMergeBase('a')">载入第一轮</button>
                   <button data-testid="merge-from-b" type="button" @click="store.setMergeBase('b')">载入第二轮</button>
                 </div>
-                <label class="text-field">
-                  <span>完整合并标注 JSON（必填）</span>
-                  <textarea v-model="store.decisionDraft.mergeAnnotationText" data-testid="merge-annotation" rows="12" spellcheck="false" />
-                </label>
+                <StructuredMergeBuilder
+                  data-testid="merge-annotation"
+                  :model-value="store.mergeAnnotation.value"
+                  @update:model-value="store.setMergedAnnotation"
+                />
                 <p v-if="store.mergeAnnotationError" class="merge-builder__error" role="alert">{{ store.mergeAnnotationError }}</p>
               </section>
               <button

@@ -13,6 +13,38 @@ import { createSpecialGasReportDocx } from '../reports/reportExport.js'
 
 function hash(value) { return createHash('sha256').update(JSON.stringify(value)).digest('hex') }
 
+function buildConclusions({ release, concentration, interlock, hazop, lopa, consequence, evidence }) {
+  const evidenceRefs = (evidence || []).map((item) => item.id).filter(Boolean)
+  const refs = evidenceRefs.length > 0 ? evidenceRefs : ['special-gas-model']
+  const conclusions = [
+    {
+      id: 'release-regime',
+      text: `释放流态为 ${release?.flowRegime || 'unknown'}，质量流率 ${Number(release?.massFlowKgS || 0).toExponential(3)} kg/s。`,
+      evidenceRefs: refs
+    },
+    {
+      id: 'mass-balance',
+      text: `浓度积分终点质量守恒残差为 ${Number(concentration?.massBalanceResidualKg?.at?.(-1) ?? concentration?.massBalanceResidualKg?.[concentration.massBalanceResidualKg.length - 1] ?? 0).toExponential(3)} kg。`,
+      evidenceRefs: refs
+    },
+    {
+      id: 'interlock-sequence',
+      text: interlock?.triggered ? '联锁四阶段序列已根据探测阈值生成。' : '时间窗内未触发联锁切源。',
+      evidenceRefs: refs
+    }
+  ]
+  if ((hazop?.deviations || []).length > 0) {
+    conclusions.push({ id: 'hazop-coverage', text: `HAZOP 生成 ${hazop.deviations.length} 条带来源定位的偏差。`, evidenceRefs: refs })
+  }
+  if (lopa?.status === 'invalid-independence') {
+    conclusions.push({ id: 'lopa-independence', text: 'LOPA 检出保护层独立性冲突，已拒绝风险折减。', evidenceRefs: refs })
+  }
+  if (consequence?.status) {
+    conclusions.push({ id: 'consequence-status', text: `后果评估状态为 ${consequence.status}。`, evidenceRefs: refs })
+  }
+  return conclusions
+}
+
 function resolveDefaultDetectorThresholdPpm(material) {
   const refs = material?.properties?.thresholdReferences || []
   const positiveThresholds = refs
@@ -40,7 +72,20 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
     if (!run) throw new Error('分析运行不存在。')
     const scenario = run.scenarioId ? repository.getScenario(run.scenarioId) : null
     const evidence = repository.listEvidence(runId)
-    const buffer = await createSpecialGasReportDocx({ run, scenario, evidence, models: SPECIAL_GAS_MODELS, sources: catalogRegistry.listSources() })
+    const compareRun = actor.compareRunId ? repository.getAnalysisRun(actor.compareRunId) : null
+    const relatedCases = typeof repository.listCaseEvidenceLinks === 'function'
+      ? repository.listCaseEvidenceLinks(runId).map((item) => ({ accidentId: item.accidentExternalId || item.accident_external_id, title: item.payload?.title || item.accidentExternalId }))
+      : []
+    const buffer = await createSpecialGasReportDocx({
+      run,
+      compareRun,
+      scenario,
+      evidence,
+      models: SPECIAL_GAS_MODELS,
+      sources: catalogRegistry.listSources(),
+      relatedCases,
+      sections: actor.sections
+    })
     const fileHash = hash(buffer.toString('base64'))
     const reportId = repository.saveReport({ id: randomUUID(), runId, reportType: 'internal', status: 'research', validationStatus: 'research', fileHash, createdBy: actor.userId || actor.id || null })
     return { reportId, filename: `S4J_半导体特气安全分析_${runId}.docx`, buffer, fileHash, validationStatus: 'research' }
@@ -75,13 +120,28 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
         const si = input.si
         const { leakDiameterM, ...releaseSi } = si
         const barriersSi = si.barriers || {}
+        const interlockInput = input.original?.interlock || {}
+        const defaultThresholdPpm = resolveDefaultDetectorThresholdPpm(material)
         const pythonPayload = {
           command: 'analyze',
-          releasePayload: { ...releaseSi, diameterM: leakDiameterM, gamma: material.properties?.gamma, molarMassKgMol: material.properties?.molarMassKgMol },
+          releasePayload: {
+            ...releaseSi,
+            diameterM: leakDiameterM,
+            gamma: material.properties?.gamma,
+            molarMassKgMol: material.properties?.molarMassKgMol,
+            mode: input.original?.releaseMode || input.original?.mode || 'steady',
+            rfoDiameterM: input.original?.leak?.rfoDiameterM ?? input.original?.rfoDiameterM,
+            cylinderVolumeM3: input.original?.cylinderVolumeM3 ?? input.original?.leak?.cylinderVolumeM3,
+            compressibilityZ: input.original?.compressibilityZ ?? 1,
+            durationSeconds: Number(input.original?.durationSeconds || 60),
+            timeStepSeconds: Number(input.original?.timeStepSeconds || 1)
+          },
           concentrationPayload: {
             cabinetVolumeM3: si.cabinetVolumeM3,
             roomVolumeM3: si.roomVolumeM3,
             exhaustFlowM3S: si.exhaustFlowM3S,
+            levFlowM3S: input.original?.environment?.levFlowM3S ?? si.exhaustFlowM3S,
+            roomExhaustFlowM3S: Number(input.original?.environment?.roomExhaustFlowM3S || 0),
             mixingFlowM3S: Number(input.original?.environment?.mixingFlowM3S || 0.1),
             durationSeconds: Number(input.original?.durationSeconds || 60),
             timeStepSeconds: Number(input.original?.timeStepSeconds || 1),
@@ -90,7 +150,11 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
             pressurePa: si.downstreamPressurePa,
             detectorDelaySeconds: Number(barriersSi.detectorDelaySeconds ?? 0),
             shutdownDelaySeconds: Number(barriersSi.shutdownDelaySeconds ?? 0),
-            tailGasRemovalEfficiency: Number(barriersSi.tailGasRemovalEfficiency ?? 0)
+            shutdownCompletionDelaySeconds: Number(interlockInput.shutdown?.completionDelaySeconds || 0),
+            tailGasRemovalEfficiency: Number(barriersSi.tailGasRemovalEfficiency ?? 0),
+            detectorThresholdPpm: interlockInput.detector?.thresholdPpm ?? defaultThresholdPpm,
+            detectorAvailable: interlockInput.detector?.available !== false,
+            shutdownAvailable: interlockInput.shutdown?.available !== false
           }
         }
         const pythonResult = await pythonRegistry.run('special-gas', pythonPayload, 120000)
@@ -102,8 +166,6 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
           roomPpm: concentration.roomPpm?.[index] || 0
         }))
 
-        const interlockInput = input.original?.interlock || {}
-        const defaultThresholdPpm = resolveDefaultDetectorThresholdPpm(material)
         const detectorConfig = {
           thresholdPpm: defaultThresholdPpm,
           responseDelaySeconds: Number(barriersSi.detectorDelaySeconds ?? 0),
@@ -161,7 +223,8 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
         const evidence = buildEvidenceRecords(run.id, { release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence }, { randomUUID })
         for (const item of evidence) repository.addEvidence(item)
         const graph = buildSpecialGasCausalGraph({ scenario: input, interlock, fmea, hazop, lopa, consequence, evidence })
-        const result = { status: 'research', modelVersion: 'special-gas-v1', sourceType: input.telemetry?.sourceType || 'simulation', release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence, graph, evidenceRefs: evidence.map((item) => item.id), limitations: ['研究级工程分析，结果不代表现场验证或 qualified 发布'] }
+        const conclusions = buildConclusions({ release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence, evidence })
+        const result = { status: 'research', modelVersion: 'special-gas-v1', sourceType: input.telemetry?.sourceType || 'simulation', release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence, graph, conclusions, evidenceRefs: evidence.map((item) => item.id), limitations: ['研究级工程分析，结果不代表现场验证或 qualified 发布'] }
         const resultHash = hash(result)
         return repository.updateAnalysisRun(run.id, { status: 'complete', result, resultHash, completedAt: now() })
       } catch (cause) {

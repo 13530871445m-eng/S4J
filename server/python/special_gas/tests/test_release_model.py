@@ -55,3 +55,39 @@ class ReleaseModelTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             calculate_release({'upstreamPressurePa': 100000.0, 'downstreamPressurePa': 120000.0})
 
+    def test_rfo_limits_effective_diameter_without_changing_the_analytic_solution(self):
+        base = {
+            'upstreamPressurePa': 800000.0,
+            'downstreamPressurePa': 101325.0,
+            'temperatureK': 298.15,
+            'diameterM': 0.002,
+            'dischargeCoefficient': 0.72,
+            'gamma': 1.4,
+            'molarMassKgMol': 0.002016
+        }
+        limited = calculate_release({**base, 'rfoDiameterM': 0.0003})
+        reference = calculate_release({**base, 'diameterM': 0.0003})
+        self.assertAlmostEqual(limited['effectiveDiameterM'], 0.0003, places=12)
+        self.assertLess(abs(limited['massFlowKgS'] - reference['massFlowKgS']) / reference['massFlowKgS'], 1e-9)
+
+    def test_transient_inventory_depressurizes_without_negative_pressure(self):
+        result = calculate_release({
+            'mode': 'transient',
+            'upstreamPressurePa': 800000.0,
+            'downstreamPressurePa': 101325.0,
+            'temperatureK': 298.15,
+            'diameterM': 0.002,
+            'dischargeCoefficient': 0.72,
+            'gamma': 1.4,
+            'molarMassKgMol': 0.002016,
+            'cylinderVolumeM3': 0.05,
+            'compressibilityZ': 1.02,
+            'durationSeconds': 2.0,
+            'timeStepSeconds': 0.05
+        })
+        self.assertEqual(result['mode'], 'transient')
+        self.assertGreater(result['releasedMassKg'][-1], 0.0)
+        self.assertGreaterEqual(min(result['upstreamPressurePa']), 101325.0 - 1e-6)
+        self.assertLess(result['upstreamPressurePa'][-1], result['upstreamPressurePa'][0])
+        self.assertIn(result['flowRegimeSeries'][-1], ('choked', 'unchoked', 'stopped'))
+

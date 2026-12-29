@@ -4,19 +4,59 @@ import { validateSpecialGasAnnotation } from './annotationSchema.js'
 function parse(value, fallback = {}) { try { return JSON.parse(value) } catch { return fallback } }
 function error(code, message) { const cause = new Error(message); cause.code = code; return cause }
 
+function stripBlindFields(annotation) {
+  if (!annotation || typeof annotation !== 'object') return null
+  const clone = structuredClone(annotation)
+  delete clone.reference
+  delete clone.reference_json
+  delete clone.algorithmOutput
+  delete clone.result
+  return clone
+}
+
+function findRoundCase(payload, caseId) {
+  const rows = Array.isArray(payload) ? payload : []
+  return stripBlindFields(rows.find((item) => String(item?.caseId || item?.case_id || '') === String(caseId)) || null)
+}
+
+function diffAnnotations(roundA, roundB) {
+  if (!roundA && !roundB) return []
+  const keys = [...new Set([...(roundA ? Object.keys(roundA) : []), ...(roundB ? Object.keys(roundB) : [])])]
+    .filter((key) => !['caseId', 'case_id', 'materialId'].includes(key))
+    .sort()
+  const differences = []
+  for (const field of keys) {
+    const left = roundA ? roundA[field] : undefined
+    const right = roundB ? roundB[field] : undefined
+    if (JSON.stringify(left ?? null) !== JSON.stringify(right ?? null)) {
+      differences.push({ field, roundA: left ?? null, roundB: right ?? null })
+    }
+  }
+  return differences
+}
+
 export function createSpecialGasReviewService({ db, now = () => new Date().toISOString(), randomUUID = systemRandomUUID } = {}) {
   function getCase(projectId, caseId) { return db.prepare('SELECT * FROM special_gas_validation_cases WHERE project_id = ? AND case_id = ?').get(projectId, caseId) }
   function getReview(projectId, caseId) { return db.prepare('SELECT * FROM special_gas_review_decisions WHERE project_id = ? AND case_id = ?').get(projectId, caseId) }
+  function getRoundPayload(projectId, roundKey) {
+    const row = db.prepare('SELECT payload_json FROM special_gas_annotation_rounds WHERE project_id = ? AND round_key = ?').get(projectId, roundKey)
+    return row ? parse(row.payload_json, []) : []
+  }
 
   function getReviewPacket(projectId, caseId) {
     const row = getCase(projectId, caseId)
     if (!row) return null
     const review = getReview(projectId, caseId)
+    const roundA = findRoundCase(getRoundPayload(projectId, 'round-a'), caseId)
+    const roundB = findRoundCase(getRoundPayload(projectId, 'round-b'), caseId)
     return {
       caseId: row.case_id,
       materialId: row.material_id,
       scenario: parse(row.scenario_json),
       reviewStatus: review ? 'reviewed' : 'pending',
+      roundA,
+      roundB,
+      differences: diffAnnotations(roundA, roundB),
       ...(review ? { userDecision: parse(review.decision_json) } : {})
     }
   }

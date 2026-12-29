@@ -54,3 +54,51 @@ class RoomConcentrationTest(unittest.TestCase):
         expected_ppm = (0.2 / 1.0) / density * 1_000_000.0
         self.assertAlmostEqual(result['cabinetPpm'][0], expected_ppm, places=4)
 
+    def test_split_exhaust_fields_conserve_mass_and_scrubber_partition(self):
+        payload = self.base()
+        payload.update({
+            'levFlowM3S': 0.4,
+            'roomExhaustFlowM3S': 0.2,
+            'tailGasRemovalEfficiency': 0.75,
+            'molarMassKgMol': 0.028,
+            'temperatureK': 298.15,
+            'pressurePa': 101325.0
+        })
+        result = simulate_two_zone(payload)
+        last = -1
+        self.assertAlmostEqual(
+            result['exhaustedMassKg'][last],
+            result['levExhaustedMassKg'][last] + result['roomExhaustedMassKg'][last],
+            places=12
+        )
+        self.assertAlmostEqual(
+            result['levExhaustedMassKg'][last],
+            result['scrubbedMassKg'][last] + result['stackReleaseMassKg'][last],
+            places=12
+        )
+        self.assertLess(max(abs(value) for value in result['massBalanceResidualKg']), 1e-9)
+
+    def test_zero_lev_escapes_release_into_the_room(self):
+        payload = self.base()
+        payload.update({'levFlowM3S': 0.0, 'exhaustFlowM3S': 0.0, 'mixingFlowM3S': 0.0})
+        result = simulate_two_zone(payload)
+        self.assertGreater(result['roomPpm'][-1], 0.0)
+        self.assertAlmostEqual(result['cabinetPpm'][-1], 0.0, places=10)
+
+    def test_shutdown_ramp_stops_release_and_aligns_to_the_close_instant(self):
+        payload = self.base()
+        payload.update({
+            'durationSeconds': 6.0,
+            'timeStepSeconds': 1.0,
+            'shutdownCommandSeconds': 2.0,
+            'shutdownCompleteSeconds': 4.0,
+            'levFlowM3S': 0.0,
+            'exhaustFlowM3S': 0.0,
+            'mixingFlowM3S': 0.0
+        })
+        result = simulate_two_zone(payload)
+        self.assertIn(4.0, result['timeSeconds'])
+        after = [mass for time, mass in zip(result['timeSeconds'], result['releasedMassKg']) if time >= 4.0]
+        self.assertAlmostEqual(after[-1], after[0], places=12)
+        self.assertEqual(result['shutdownTimeSeconds'], 4.0)
+

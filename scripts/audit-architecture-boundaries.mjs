@@ -12,9 +12,21 @@ function readManifest() {
   return { manifestPath, manifest: JSON.parse(readFileSync(manifestPath, 'utf8')) }
 }
 
+function collectIndexImportBreaks(indexPath, indexSource) {
+  const breaks = []
+  const importPattern = /from\s+['"](\.[^'"]+)['"]/g
+  let match
+  while ((match = importPattern.exec(indexSource))) {
+    const resolved = path.resolve(path.dirname(indexPath), match[1])
+    if (!existsSync(resolved)) breaks.push({ specifier: match[1], resolved })
+  }
+  return breaks
+}
+
 export function auditArchitecture() {
   const indexPath = path.resolve(projectRoot, 'server/index.js')
   const indexSource = readFileSync(indexPath, 'utf8')
+  const indexImportBreaks = collectIndexImportBreaks(indexPath, indexSource)
   const packageJson = JSON.parse(readFileSync(path.resolve(projectRoot, 'package.json'), 'utf8'))
   const dependencies = { ...packageJson.dependencies, ...packageJson.devDependencies }
   const activeImports = auditActiveImports(path.resolve(projectRoot, 'src/main.js'), { projectRoot })
@@ -28,7 +40,8 @@ export function auditArchitecture() {
       && !/pathname ===|pathname\.startsWith/.test(indexSource)
       && forbiddenDependencies.length === 0
       && activeImports.ok
-      && manifestAudit.violations.length === 0,
+      && manifestAudit.violations.length === 0
+      && indexImportBreaks.length === 0,
     serverIndexLines: indexSource.split(/\r?\n/).length,
     directRouteBranches: (indexSource.match(/pathname ===|pathname\.startsWith/g) || []).length,
     forbiddenDependencies,
@@ -36,6 +49,7 @@ export function auditArchitecture() {
       .filter((file) => /(?:stores[\\/]visData\.js|components[\\/](?:sidebar_tab|chart)\.vue)$/.test(file))
       .map((file) => path.relative(projectRoot, file).replaceAll('\\', '/')),
     unresolvedLocalImports: activeImports.unresolvedLocalImports,
+    indexImportBreaks,
     dynamicImportViolations: activeImports.dynamicImportViolations,
     entryViolations: manifestAudit.violations,
     manifestPath

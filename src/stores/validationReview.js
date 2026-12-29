@@ -82,6 +82,10 @@ export const useValidationReviewStore = defineStore('validationReview', () => {
     decisionDraft.mergeAnnotationText = JSON.stringify(normalizeMergedAnnotation(round || {}), null, 2)
   }
 
+  function setMergedAnnotation(value) {
+    decisionDraft.mergeAnnotationText = JSON.stringify(normalizeMergedAnnotation(value || {}), null, 2)
+  }
+
   async function loadCase(caseId) {
     const projectId = activeProjectId.value
     if (!projectId || !caseId) {
@@ -212,8 +216,8 @@ export const useValidationReviewStore = defineStore('validationReview', () => {
 
   return {
     projects, activeProjectId, reviewCases, activeCaseId, packet, notice, loading, error, decisionDraft,
-    activeProject, activeCaseIndex, activeCase, progress, mergeAnnotationError, canSubmit,
-    loadProjects, loadReviewCases, loadCase, selectProject, moveCase, setMergeBase, submitDecision, reset
+    activeProject, activeCaseIndex, activeCase, progress, mergeAnnotation, mergeAnnotationError, canSubmit,
+    loadProjects, loadReviewCases, loadCase, selectProject, moveCase, setMergeBase, setMergedAnnotation, submitDecision, reset
   }
 })
 

@@ -51,7 +51,9 @@ export function normalizeScenarioInput(input = {}) {
         exhaustFlowM3S,
         barriers: { detectorDelaySeconds, shutdownDelaySeconds, tailGasRemovalEfficiency }
       },
-      telemetry: structuredClone(input.telemetry || {})
+      telemetry: structuredClone(input.telemetry || {}),
+      ...(input.facilityControls === undefined ? {} : { facilityControls: structuredClone(input.facilityControls) }),
+      ...(input.interlockPolicy === undefined ? {} : { interlockPolicy: structuredClone(input.interlockPolicy) })
     }
   } catch (cause) {
     if (cause?.code === 'INVALID_SCENARIO_INPUT') throw cause

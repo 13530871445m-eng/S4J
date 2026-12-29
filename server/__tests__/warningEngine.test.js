@@ -62,6 +62,13 @@ describe('warning engine', () => {
     expect(third.transitions).toContainEqual(expect.objectContaining({ type: 'recovered' }))
   })
 
+  it('recovers stale stored event keys instead of leaving orphan warning rows', () => {
+    const previous = evaluateWarningEvents(snapshotAt('alarm', 2.21), { previousEvents: [], now: 1000 }).events[0]
+    const stale = { ...previous, eventKey: 'legacy-orphan-key' }
+    const recovered = evaluateWarningEvents(snapshotAt('normal', 1.2), { previousEvents: [stale], now: 2000 })
+    expect(recovered.events.some((event) => event.eventKey === 'legacy-orphan-key' && event.state === 'recovered')).toBe(true)
+  })
+
   it('emits a data-quality event for stale or invalid snapshots', () => {
     const result = evaluateWarningEvents(snapshotAt('unknown', 0, 'stale'), { previousEvents: [], now: 4000 })
 

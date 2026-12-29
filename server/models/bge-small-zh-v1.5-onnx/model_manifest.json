@@ -1,0 +1,22 @@
+{
+  "modelId": "bge-small-zh-v1.5",
+  "source": "BAAI/bge-small-zh-v1.5",
+  "dim": 512,
+  "pooling": "cls",
+  "precisionDefault": "fp32",
+  "files": {
+    "fp32": {
+      "path": "model_fp32.onnx",
+      "sha256": "5a09e9b60aa7f340f002930e42eaeb08191b681c330071bc6d156710ca9c5993"
+    },
+    "int8": {
+      "path": "model_int8.onnx",
+      "sha256": "a2227f3b632b0167151bc957019e3aecf36ead81331b1004a4e4389104d5b1aa"
+    },
+    "tokenizer": {
+      "path": "tokenizer.json",
+      "sha256": "38c1a2a7ab8f9dadaf7e66561cb4ef640810396bfe141f96573a5907881d5c78"
+    }
+  },
+  "sha256": "5a09e9b60aa7f340f002930e42eaeb08191b681c330071bc6d156710ca9c5993"
+}

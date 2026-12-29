@@ -21,6 +21,7 @@ import { downloadWorkbenchReport } from '@/services/workbenchApi.js'
 const SelectedAccidentCausalGraph = defineAsyncComponent(() => import('@/components/SelectedAccidentCausalGraph.vue'))
 const SafetyScenarioWorkspace = defineAsyncComponent(() => import('@/components/scenario/SafetyScenarioWorkspace.vue'))
 const RiskPointWorkbenchPanel = defineAsyncComponent(() => import('@/components/workbench/RiskPointWorkbenchPanel.vue'))
+const GlobalMeasuresBoard = defineAsyncComponent(() => import('@/components/workbench/GlobalMeasuresBoard.vue'))
 const AdvancedToolsWorkspace = defineAsyncComponent(() => import('@/components/workbench/AdvancedToolsWorkspace.vue'))
 const AccidentCurationPanel = defineAsyncComponent(() => import('@/components/workbench/AccidentCurationPanel.vue'))
 const SpecialGasWorkspace = defineAsyncComponent(() => import('@/features/specialGas/pages/SpecialGasWorkspace.vue'))
@@ -382,6 +383,7 @@ onUnmounted(() => {
               <nav class="overview-switch" aria-label="风险台账视图">
                 <button type="button" :aria-pressed="ledgerTab === 'risk-points'" @click="ledgerTab = 'risk-points'">风险点与防线台账</button>
                 <button type="button" :aria-pressed="ledgerTab === 'scenario'" @click="ledgerTab = 'scenario'">安全场景与屏障评估</button>
+                <button type="button" :aria-pressed="ledgerTab === 'measures'" @click="ledgerTab = 'measures'">全局整改闭环</button>
               </nav>
             </div>
             <RiskPointWorkbenchPanel
@@ -390,6 +392,7 @@ onUnmounted(() => {
               inline
               :can-delete="account.hasPermission('data.clear')"
             />
+            <GlobalMeasuresBoard v-else-if="ledgerTab === 'measures'" />
             <SafetyScenarioWorkspace v-else @open-accident="selectAccident" />
           </section>
           <AdvancedToolsWorkspace

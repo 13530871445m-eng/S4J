@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 export const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const RELEASE_VERSION = '2.1.0'
 export const RELEASE_RUNTIME_SEGMENTS = ['node_modules', '.venv_runtime', '_runtime']
+export const RELEASE_SIZE_LIMIT_BYTES = 800000000
 export const ACCIDENT_DATA_FILES = [
   'server/workspace/accidents.json',
   'public/data/accidents.json',
@@ -27,7 +28,7 @@ export const ACCIDENT_DATA_FILES = [
 
 const TEXT_EXTENSIONS = new Set([
   '.bat', '.cjs', '.css', '.env', '.html', '.js', '.json', '.md', '.mjs',
-  '.py', '.ps1', '.sass', '.scss', '.txt', '.vue', '.yaml', '.yml'
+  '.py', '.ps1', '.pth', '.cfg', '.sass', '.scss', '.txt', '.vue', '.yaml', '.yml'
 ])
 
 function toPosix(value) {
@@ -159,12 +160,17 @@ export function shouldExcludeReleasePath(relativePath) {
   const basename = segments.at(-1) || ''
   const forbiddenSegments = new Set([
     '.git', '.superpowers', 'archives', 'tmp', 'release',
-    '__pycache__', '.cache', 'python-cache', 'gnn-runs'
+    '__pycache__', '.cache', 'python-cache', 'gnn-runs',
+    'gold-case-review', 'source-backed-review', 'agent-artifacts'
   ])
   if (segments.some((segment) => forbiddenSegments.has(segment))) return true
+  if (normalized.includes('telemetry/adapters')) return true
   if (/\.(?:sqlite|db)(?:[-.].*)?$/i.test(basename)) return true
   if (/(?:\.sqlite-(?:wal|shm)|\.(?:wal|shm))$/i.test(basename)) return true
   if (/\.(?:log|tmp)$/i.test(basename)) return true
+  if (/\.(?:key|dpapi)$/i.test(basename) || /\.key\./i.test(basename)) return true
+  if (/\.bak-/i.test(basename)) return true
+  if (basename === 'model_int8.onnx') return true
   return false
 }
 
@@ -268,13 +274,31 @@ const DEVELOPER_ABSOLUTE_PATHS = [
   /file:\/\/\/+[A-Za-z]:\/Code\//
 ]
 
+export function sanitizeRuntimeHostPaths(runtimeDir) {
+  if (!existsSync(runtimeDir)) return 0
+  let rewritten = 0
+  for (const file of listFiles(runtimeDir)) {
+    const normalized = toPosix(file.relativePath)
+    if (!isTextFile(normalized) || file.size >= 2 * 1024 * 1024) continue
+    const source = readFileSync(file.absolutePath, 'utf8')
+    const next = source
+      .replace(/([A-Za-z]:[\\/])Users([\\/])/g, '$1portable-user$2')
+      .replace(/([A-Za-z]:[\\/])Code([\\/])/g, '$1portable-code$2')
+    if (next !== source) {
+      writeFileSync(file.absolutePath, next, 'utf8')
+      rewritten += 1
+    }
+  }
+  return rewritten
+}
+
 export function findDeveloperAbsolutePaths(rootDir) {
   const matches = []
   for (const file of listFiles(rootDir, {
-    skipSegments: ['node_modules', '.venv_runtime', '_runtime', 'dist']
+    skipSegments: ['node_modules', '.venv_runtime', 'dist']
   })) {
     const normalized = toPosix(file.relativePath)
-    if (!isTextFile(normalized) || /^(?:node_modules|\.venv_runtime|_runtime|dist)\//.test(normalized)) continue
+    if (!isTextFile(normalized) || /^(?:node_modules|\.venv_runtime|dist)\//.test(normalized)) continue
     const source = readFileSync(file.absolutePath, 'utf8')
     for (const pattern of DEVELOPER_ABSOLUTE_PATHS) {
       if (pattern.test(source)) matches.push({ path: normalized, needle: pattern.source })

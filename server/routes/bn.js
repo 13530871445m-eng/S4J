@@ -1,6 +1,16 @@
 export default function register(router, { sendJson, readJsonBody, resolveAccidentReference, computeAccimapBnInference, computeAccimapBnIntervention, buildSensorEvidenceFromPayload, findSimilarAccimapCases, summarizeAccimapValidation, getAllAccidents, runPythonService, inspectGnnInference, runGnnInference }) {
   router.post('/api/bn/infer', async (req, res, url) => {
     const body = await readJsonBody(req)
+    if (body && Object.prototype.hasOwnProperty.call(body, 'model') && !body.accidentId && !body.accident && !body.id) {
+      try {
+        const result = await runPythonService('bn_service.py', { cmd: 'inference', ...body })
+        sendJson(res, 200, { status: 'ok', ...result })
+      } catch (error) {
+        const status = Number(error?.statusCode) === 400 || Number(error?.statusCode) === 422 ? 400 : 503
+        sendJson(res, status, { status: 'error', code: error?.code || 'PYTHON_SERVICE_BUSINESS_ERROR', message: error?.message || 'BN 推理失败。' })
+      }
+      return
+    }
     const { accident, accidents } = resolveAccidentReference(body)
     if (!accident) {
       sendJson(res, 404, { message: '未找到对应的事故记录。' })
@@ -98,7 +108,8 @@ export default function register(router, { sendJson, readJsonBody, resolveAccide
       const result = await runPythonService('bn_service.py', { cmd: 'inference', ...body })
       sendJson(res, 200, { status: 'ok', ...result })
     } catch (e) {
-      sendJson(res, 503, { status: 'fallback', degraded: true, message: e.message, accidentProbability: null, nodePosteriors: [], levelPosteriors: [], dominantPaths: [] })
+      const status = Number(e?.statusCode) === 400 || Number(e?.statusCode) === 422 ? 400 : 503
+      sendJson(res, status, { status: status === 400 ? 'error' : 'fallback', degraded: status !== 400, code: e?.code, message: e.message, accidentProbability: null, nodePosteriors: [], levelPosteriors: [], dominantPaths: [] })
     }
   })
 

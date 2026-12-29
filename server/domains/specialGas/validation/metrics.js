@@ -283,7 +283,7 @@ function conclusions(source) {
 
 function unsupportedConclusionMetric(actual) {
   const items = conclusions(actual)
-  if (items.length === 0) return 0
+  if (items.length === 0) return 1
   const unsupported = items.filter((item) => {
     const refs = item && typeof item === 'object' ? item.evidenceRefs ?? item.evidence ?? item.sourceRefs : null
     return !Array.isArray(refs) || refs.length === 0

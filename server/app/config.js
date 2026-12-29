@@ -57,6 +57,10 @@ export function loadServerConfig(env = process.env) {
     enableLegacyIndustrialAdapters: isLegacyIndustrialAdaptersEnabled(safeEnv),
     egressMode: String(safeEnv.S4J_EGRESS_MODE || '').trim() || 'cloud-redacted',
     localMode,
-    host: localMode ? '127.0.0.1' : (requestedHost || '127.0.0.1')
+    host: localMode ? '127.0.0.1' : (requestedHost || '127.0.0.1'),
+    serveStatic: parseEnvFlag(safeEnv.S4J_SERVE_STATIC) || String(safeEnv.S4J_MODE || '').trim().toLowerCase() === 'release',
+    distDir: safeEnv.S4J_DIST_DIR ? path.resolve(safeEnv.S4J_DIST_DIR) : path.join(serverDir, '..', 'dist'),
+    publicDir: path.join(serverDir, '..', 'public'),
+    releaseMode: String(safeEnv.S4J_MODE || '').trim().toLowerCase() === 'release'
   })
 }

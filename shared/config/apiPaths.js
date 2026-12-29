@@ -79,7 +79,18 @@ export const API_PATHS = Object.freeze({
       `/domains/special-gas/analysis-runs/${encodeURIComponent(runId)}`,
     runEvidence: (runId) =>
       `/domains/special-gas/analysis-runs/${encodeURIComponent(runId)}/evidence`,
+    promoteRiskPoint: (runId) =>
+      `/domains/special-gas/analysis-runs/${encodeURIComponent(runId)}/promote-risk-point`,
+    promoteMeasure: (runId) =>
+      `/domains/special-gas/analysis-runs/${encodeURIComponent(runId)}/promote-measure`,
+    relatedCases: (runId) =>
+      `/domains/special-gas/analysis-runs/${encodeURIComponent(runId)}/related-cases`,
     reportDocx: '/domains/special-gas/reports/docx'
+  },
+
+  measures: {
+    list: '/measures',
+    byId: (id) => `/measures/${encodeURIComponent(id)}`
   }
 })
 

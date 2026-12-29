@@ -132,6 +132,11 @@ const POLICY_CASES = [
   ['POST', '/api/domains/special-gas/analysis-runs', false, 'analysis.run', true],
   ['GET', '/api/domains/special-gas/analysis-runs/run-1', false, 'workbench.read', false],
   ['GET', '/api/domains/special-gas/analysis-runs/run-1/evidence', false, 'workbench.read', false],
+  ['POST', '/api/domains/special-gas/analysis-runs/run-1/promote-risk-point', false, 'data.import', true],
+  ['POST', '/api/domains/special-gas/analysis-runs/run-1/promote-measure', false, 'data.edit', true],
+  ['GET', '/api/domains/special-gas/analysis-runs/run-1/related-cases', false, 'workbench.read', false],
+  ['GET', '/api/measures', false, 'workbench.read', false],
+  ['PUT', '/api/measures/measure-1', false, 'data.edit', true],
   ['POST', '/api/domains/special-gas/telemetry/replay', false, 'analysis.run', true],
   ['POST', '/api/domains/special-gas/reports/docx', false, 'report.export', true],
 

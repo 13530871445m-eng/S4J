@@ -27,11 +27,15 @@ def handle(request):
             'temperatureK': concentration_payload.get('temperatureK', release_payload.get('temperatureK')),
             'pressurePa': concentration_payload.get('pressurePa', release_payload.get('downstreamPressurePa')),
         }
-        concentration = simulate_two_zone({
+        concentration_input = {
             **concentration_payload,
             **{key: value for key, value in gas_context.items() if value is not None},
             'massFlowKgS': release['massFlowKgS'],
-        })
+        }
+        if release.get('mode') == 'transient':
+            concentration_input['massFlowSeriesKgS'] = release.get('massFlowSeriesKgS')
+            concentration_input['timeSeconds'] = release.get('timeSeconds')
+        concentration = simulate_two_zone(concentration_input)
         return {'release': release, 'concentration': concentration}
     raise ValueError('未知特气计算命令')
 

@@ -10,7 +10,10 @@ export function auditSpecialGasUi() {
   const readabilityViolations = []
   for (const file of files(root).filter((file) => file.endsWith('.vue'))) {
     const source = readFileSync(file, 'utf8')
-    for (const match of source.matchAll(/<input\b[^>]*\bid="([^"]+)"/g)) if (!new RegExp(`<label[^>]+for="${match[1]}"`).test(source)) inputLabelViolations.push(path.relative(root, file).replaceAll('\\', '/') + `:${match[1]}`)
+    for (const match of source.matchAll(/<input\b[^>]*\bid="([^"]+)"/g)) {
+      const escaped = match[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (!new RegExp(`<label[^>]+for="${escaped}"`).test(source)) inputLabelViolations.push(path.relative(root, file).replaceAll('\\', '/') + `:${match[1]}`)
+    }
     if (source.includes('<input') && !source.includes('font-size: 16px')) readabilityViolations.push(path.relative(root, file).replaceAll('\\', '/') + ':input-font-size')
     if (/min-width\s*:\s*(?:1[3-9]\d{2}|[2-9]\d{3,})px/.test(source)) readabilityViolations.push(path.relative(root, file).replaceAll('\\', '/') + ':fixed-width')
   }

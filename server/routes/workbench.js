@@ -14,11 +14,13 @@ import { createJobManager } from '../services/workbench/jobManager.js'
 import { createWorkbenchReportDocx as defaultCreateWorkbenchReportDocx } from '../services/workbench/reportExport.js'
 import { getWorkbenchTrustRuntime } from '../services/workbench/trustRuntime.js'
 import { isLegacyIndustrialAdaptersEnabled } from '../app/config.js'
+import { createRequire } from 'node:module'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { hasPermission } from '../auth/permissions.js'
 import { validateTelemetrySnapshot } from '../services/workbench/telemetry/contract.js'
 import { createRealTelemetryProvider } from '../services/workbench/telemetry/realProvider.js'
 import { createSimulationProvider } from '../services/workbench/telemetry/simulationProvider.js'
-import { createConfiguredTelemetryAdapter } from '../services/workbench/telemetry/adapters/configuredAdapter.js'
 import { evaluateWarningEvents } from '../services/workbench/warningEngine.js'
 import {
   acknowledgeWarning,
@@ -30,6 +32,14 @@ import {
   saveWarningEvents,
   addWarningAction
 } from '../services/workbench/telemetryRepository.js'
+
+const require = createRequire(import.meta.url)
+const configuredAdapterPath = fileURLToPath(new URL('../services/workbench/telemetry/adapters/configuredAdapter.js', import.meta.url))
+
+function createConfiguredTelemetryAdapter(env) {
+  if (!existsSync(configuredAdapterPath)) return null
+  return require(configuredAdapterPath).createConfiguredTelemetryAdapter(env)
+}
 
 function queryObject(url) {
   return Object.fromEntries(url.searchParams.entries())

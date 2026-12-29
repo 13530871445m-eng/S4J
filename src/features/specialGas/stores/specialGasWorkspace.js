@@ -13,6 +13,11 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
   const draft = ref(null)
   const savedScenario = ref(null)
   const run = ref(null)
+  const baselineDraft = ref(null)
+  const baselineRun = ref(null)
+  const compareDraft = ref(null)
+  const compareRun = ref(null)
+  const relatedCases = ref([])
   const evidence = ref([])
   const telemetryReplay = ref(null)
   const telemetryStatus = ref('idle')
@@ -40,6 +45,24 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
   }
 
   function setDraft(value) { draft.value = value }
+
+  function cloneAsCompare() {
+    baselineDraft.value = structuredClone(draft.value)
+    baselineRun.value = run.value
+    compareDraft.value = structuredClone(draft.value)
+    draft.value = structuredClone(compareDraft.value)
+    compareRun.value = null
+  }
+
+  function applyQuickTweak(path, value) {
+    const next = structuredClone(draft.value || {})
+    const keys = String(path).split('.')
+    let target = next
+    while (keys.length > 1) target = target[keys.shift()] ||= {}
+    target[keys[0]] = value
+    draft.value = next
+    if (compareDraft.value) compareDraft.value = structuredClone(next)
+  }
 
   async function saveScenario(payload = draft.value) {
     loading.value = true
@@ -72,7 +95,17 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
       if (currentRequestId !== requestId || signal.aborted) return null
       run.value = response?.run || response
       const finalRun = await pollRun(run.value.id, currentRequestId, signal)
-      if (currentRequestId === requestId && finalRun) run.value = finalRun
+      if (currentRequestId === requestId && finalRun) {
+        run.value = finalRun
+        if (compareDraft.value) compareRun.value = finalRun
+        else baselineRun.value = finalRun
+        try {
+          const related = await api.listRelatedCases(finalRun.id, 5)
+          relatedCases.value = related?.items || related?.cases || []
+        } catch {
+          relatedCases.value = []
+        }
+      }
       return finalRun
     } catch (cause) {
       if (cause?.name === 'AbortError' || currentRequestId !== requestId) return null
@@ -110,7 +143,11 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
     reportStatus.value = 'exporting'
     reportError.value = ''
     try {
-      const blob = await api.downloadSpecialGasReport(runId)
+      const blob = await api.downloadSpecialGasReport(runId, {
+        compareRunId: compareRun.value?.id && baselineRun.value?.id && compareRun.value.id !== baselineRun.value.id
+          ? compareRun.value.id
+          : undefined
+      })
       reportStatus.value = 'exported'
       return blob
     } catch (cause) {
@@ -128,6 +165,11 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
     draft.value = null
     savedScenario.value = null
     run.value = null
+    baselineDraft.value = null
+    baselineRun.value = null
+    compareDraft.value = null
+    compareRun.value = null
+    relatedCases.value = []
     evidence.value = []
     telemetryReplay.value = null
     telemetryStatus.value = 'idle'
@@ -138,5 +180,5 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
     error.value = ''
   }
 
-  return { step, catalog, draft, savedScenario, run, evidence, telemetryReplay, telemetryStatus, telemetryError, reportStatus, reportError, loading, error, hasResult, loadCatalog, setDraft, saveScenario, runAnalysis, pollRun, openEvidence, validateTelemetryReplay, downloadReport, reset }
+  return { step, catalog, draft, savedScenario, run, baselineDraft, baselineRun, compareDraft, compareRun, relatedCases, evidence, telemetryReplay, telemetryStatus, telemetryError, reportStatus, reportError, loading, error, hasResult, loadCatalog, setDraft, cloneAsCompare, applyQuickTweak, saveScenario, runAnalysis, pollRun, openEvidence, validateTelemetryReplay, downloadReport, reset }
 })

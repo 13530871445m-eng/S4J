@@ -17,7 +17,10 @@ vi.mock('../../services/specialGasApi.js', () => ({
   startAnalysisRun: vi.fn(),
   getAnalysisRun: vi.fn(),
   listRunEvidence: vi.fn(async () => ({ evidence: [] })),
-  downloadSpecialGasReport: vi.fn(async () => new Blob(['docx']))
+  downloadSpecialGasReport: vi.fn(async () => new Blob(['docx'])),
+  listRelatedCases: vi.fn(async () => ({ items: [] })),
+  promoteRiskPoint: vi.fn(),
+  promoteMeasure: vi.fn()
 }))
 
 describe('special gas workspace page', () => {

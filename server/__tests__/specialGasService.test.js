@@ -82,6 +82,8 @@ describe('special gas analysis service', () => {
     expect(result.result.interlock.events.map((e) => e.timeSeconds)).toEqual([1, 3, 6, 6])
     expect(result.result.fmea.rows).toHaveLength(5)
     expect(result.result.hazop.deviations.length).toBeGreaterThan(0)
+    expect(result.result.conclusions.length).toBeGreaterThan(0)
+    expect(result.result.conclusions.every((item) => Array.isArray(item.evidenceRefs) && item.evidenceRefs.length > 0)).toBe(true)
   })
 
   it('consumes non-throwing invalid-independence LOPA result without failing the analysis run', async () => {

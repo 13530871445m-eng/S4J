@@ -83,7 +83,7 @@ function structuredScore(left = {}, right = {}) {
 }
 
 async function localModelRevision(cacheRoot) {
-  const snapshots = path.join(cacheRoot, 'hub', 'models--sentence-transformers--paraphrase-multilingual-MiniLM-L12-v2', 'snapshots')
+  const snapshots = path.join(cacheRoot, 'hub', 'models--BAAI--bge-small-zh-v1.5', 'snapshots')
   try {
     const entries = (await readdir(snapshots, { withFileTypes: true }))
       .filter((entry) => entry.isDirectory())
@@ -151,7 +151,7 @@ async function main() {
     const pythonExecutable = resolvePythonExecutable({
       candidates: buildPythonCandidates({ serverDir: serverDirectory }),
       probeTimeoutMs: 120000,
-      requiredModules: ['sentence_transformers']
+      requiredModules: ['onnxruntime', 'tokenizers']
     })
     pool = new PythonWorkerPool({
       scriptName: 'similarity_worker.py',
@@ -190,7 +190,7 @@ async function main() {
     const revision = await localModelRevision(huggingFaceCache)
     const rankerVersions = {
       bm25: 'bm25-robertson-zaragoza-k1-1.5-b-0.75',
-      sbert: `paraphrase-multilingual-MiniLM-L12-v2@${revision}`,
+      sbert: `bge-small-zh-v1.5@${revision}`,
       structured: 'structured-exact-contains-v1'
     }
     const prepared = await createCandidateArtifactSet(selectedCases, accidents, rankers, {

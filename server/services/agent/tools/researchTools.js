@@ -106,13 +106,13 @@ export function registerResearchAgentTools(registry, deps) {
         if (isMissingOrError(result)) {
           return unavailable(
             new Error(result?.message || result?.error || 'SBERT 语义相似度服务不可用。'),
-            { limitations: ['sentence_transformers 依赖缺失或服务异常，语义比较不可用。'] }
+            { limitations: ['本地 ONNX 语义模型依赖缺失或服务异常，语义比较不可用。'] }
           )
         }
 
         const limitations = [
           '语义相似度为研究级模型输出，相似度分数不等于语义等价性。',
-          '模型基于多语言 MiniLM，对化工领域术语的敏感度有限。'
+          '模型基于本地 BGE ONNX 向量，相似度分数不等于语义等价。'
         ]
         if (cappedA.capped) limitations.push(`textsA 超过 ${SEMANTIC_TEXTS_MAX} 条上限，仅保留前 ${SEMANTIC_TEXTS_MAX} 条。`)
         if (cappedB.capped) limitations.push(`textsB 超过 ${SEMANTIC_TEXTS_MAX} 条上限，仅保留前 ${SEMANTIC_TEXTS_MAX} 条。`)
@@ -121,12 +121,12 @@ export function registerResearchAgentTools(registry, deps) {
 
         const modelStatus = {
           ...SEMANTIC_MODEL_STATUS,
-          model: result.model || 'paraphrase-multilingual-MiniLM-L12-v2'
+          model: result.model || 'bge-small-zh-v1.5'
         }
 
         const data = {
           matrix: Array.isArray(result.matrix) ? result.matrix : [],
-          model: result.model || 'paraphrase-multilingual-MiniLM-L12-v2',
+          model: result.model || 'bge-small-zh-v1.5',
           counts: { a: cappedA.texts.length, b: cappedB.texts.length }
         }
 

@@ -89,22 +89,40 @@ export async function retrieveSimilarCases(queryAccident, accidents = [], option
     limitations.push('SBERT 服务未启用，当前排序仅使用 BM25 和结构化特征。')
   }
 
+  const fusionMode = options.fusionMode === 'linear' ? 'linear' : 'rrf'
   const weights = semanticAvailable
     ? { bm25: 0.4, sbert: 0.35, structured: 0.25 }
     : { bm25: 0.4 / 0.65, sbert: 0, structured: 0.25 / 0.65 }
+
+  function rankMap(scoreById) {
+    return new Map(
+      [...scoreById.entries()]
+        .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+        .map(([id], index) => [id, index + 1])
+    )
+  }
+  const structuredById = new Map(candidates.map((candidate) => [String(candidate.id ?? ''), structuredScore(queryAccident, candidate)]))
+  const bm25Ranks = rankMap(bm25ById)
+  const sbertRanks = rankMap(semanticById)
+  const structuredRanks = rankMap(structuredById)
+  const rrfK = 60
 
   const items = candidates.map((candidate) => {
     const id = String(candidate.id ?? '')
     const components = {
       bm25: Number((bm25ById.get(id) || 0).toFixed(4)),
       sbert: Number((semanticById.get(id) || 0).toFixed(4)),
-      structured: Number(structuredScore(queryAccident, candidate).toFixed(4))
+      structured: Number((structuredById.get(id) || 0).toFixed(4))
     }
-    const score = clamp01(
+    const linear = clamp01(
       components.bm25 * weights.bm25 +
       components.sbert * weights.sbert +
       components.structured * weights.structured
     )
+    const rrf = (1 / (rrfK + (bm25Ranks.get(id) || candidates.length)))
+      + (semanticAvailable ? 1 / (rrfK + (sbertRanks.get(id) || candidates.length)) : 0)
+      + (1 / (rrfK + (structuredRanks.get(id) || candidates.length)))
+    const score = fusionMode === 'linear' ? linear : rrf
     return {
       id,
       name: normalizedText(candidate.事故名称) || '未命名事故',
@@ -122,6 +140,7 @@ export async function retrieveSimilarCases(queryAccident, accidents = [], option
   return {
     status: semanticAvailable ? 'research' : 'partial',
     method: semanticAvailable ? 'bm25+sbert+structured' : 'bm25+structured',
+    fusionMode,
     scoreKind: 'ranking-score',
     modelId: 'hybrid-retrieval',
     modelVersion: '1.0.0',

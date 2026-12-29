@@ -41,10 +41,6 @@
     "ajv": "^8.17.1",
     "docx": "^9.6.1",
     "pdfkit": "^0.21.0",
-    "pinia": "^2.1.7",
-    "pinia-plugin-persistedstate": "^3.2.1",
-    "vis-network": "^9.1.9",
-    "vue": "^3.4.29",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
@@ -53,8 +49,12 @@
     "@vue/test-utils": "^2.4.6",
     "happy-dom": "^20.0.11",
     "jscpd": "^5.0.14",
+    "pinia": "^2.1.7",
+    "pinia-plugin-persistedstate": "^3.2.1",
     "sass": "^1.33.0",
+    "vis-network": "^9.1.9",
     "vite": "^5.3.1",
-    "vitest": "^4.1.7"
+    "vitest": "^4.1.7",
+    "vue": "^3.4.29"
   }
 }

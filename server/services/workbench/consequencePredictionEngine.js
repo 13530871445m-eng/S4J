@@ -24,6 +24,19 @@ export function wilsonInterval(successes, total, z = 1.96) {
   }
 }
 
+export function kishEffectiveSampleSize(weights = []) {
+  const values = weights.map((value) => Number(value)).filter((value) => Number.isFinite(value) && value > 0)
+  if (values.length === 0) return 0
+  const sum = values.reduce((total, value) => total + value, 0)
+  const sumSq = values.reduce((total, value) => total + value * value, 0)
+  return sumSq > 0 ? (sum * sum) / sumSq : 0
+}
+
+function rrfKernelWeight(item, index) {
+  const rank = Number(item?.rank) > 0 ? Number(item.rank) : index + 1
+  return 1 / (60 + rank)
+}
+
 function numericSummary(items, field) {
   const values = items.map((item) => Number(item[field])).filter(Number.isFinite)
   if (values.length === 0) return { min: null, max: null, mean: null }
@@ -82,7 +95,12 @@ export async function predictConsequences(accident, options = {}) {
   }
   const byId = new Map(accidents.map((item) => [String(item?.id ?? ''), item]))
   const matched = retrieval.items
-    .map((item) => ({ rank: item.rank, rankingScore: item.score, accident: byId.get(item.id) }))
+    .map((item, index) => ({
+      rank: item.rank,
+      rankingScore: item.score,
+      weight: rrfKernelWeight(item, index),
+      accident: byId.get(item.id)
+    }))
     .filter((item) => item.accident)
 
   if (matched.length === 0) {
@@ -105,17 +123,22 @@ export async function predictConsequences(accident, options = {}) {
     groups.get(accidentType).push(item)
   }
 
+  const totalWeight = matched.reduce((sum, item) => sum + item.weight, 0) || 1
+  const effectiveSampleSize = kishEffectiveSampleSize(matched.map((item) => item.weight))
   const predictions = [...groups.entries()].map(([accidentType, entries]) => {
     const cases = entries.map((entry) => entry.accident)
-    const interval = wilsonInterval(entries.length, matched.length)
+    const groupWeight = entries.reduce((sum, entry) => sum + entry.weight, 0)
+    const share = groupWeight / totalWeight
+    const interval = wilsonInterval(share * effectiveSampleSize, effectiveSampleSize)
     const evidenceRefs = entries.map((entry) => `case:${String(entry.accident.id ?? '')}`)
     return {
       accidentType,
       sampleCount: entries.length,
+      effectiveSampleSize: Number(effectiveSampleSize.toFixed(4)),
       scoreKind: 'empirical-consequence-share',
-      empiricalShare: interval.mean,
+      empiricalShare: Number(share.toFixed(4)),
       shareInterval: { lower: interval.lower, upper: interval.upper },
-      intervalMethod: 'wilson',
+      intervalMethod: 'kish-wilson',
       observedOutcomes: {
         deaths: numericSummary(cases, '死亡人数'),
         injuries: numericSummary(cases, '受伤人数'),
@@ -149,7 +172,7 @@ export async function predictConsequences(accident, options = {}) {
     retrieval,
     limitations: [
       ...retrieval.limitations,
-      '经验占比和 Wilson 区间描述相似历史案例分布，不代表设备未来事故发生概率。'
+      '经验占比按 RRF 核加权，区间使用 Kish 有效样本量，不代表设备未来事故发生概率。'
     ]
   }
 }

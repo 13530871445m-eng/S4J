@@ -3,7 +3,7 @@ import { performance } from 'node:perf_hooks'
 import { DEFAULT_VALIDATION_THRESHOLDS } from '../../validation/runValidation.js'
 import { summarizeRetrievalMetrics } from '../../validation/metrics/retrieval.js'
 import { summarizeTraceMetrics } from '../../validation/metrics/trace.js'
-import { predictConsequences, wilsonInterval } from './consequencePredictionEngine.js'
+import { predictConsequences } from './consequencePredictionEngine.js'
 import { evaluateOccurrenceRisk } from './occurrenceRiskEngine.js'
 import { WORKBENCH_ALGORITHM_VERSION } from './overview.js'
 
@@ -72,16 +72,17 @@ async function checkConsequenceShare() {
     }
   })
   const explosion = result.predictions.find((item) => item.accidentType === '爆炸')
-  const expected = wilsonInterval(2, 3).mean
+  const expected = Number((((1 / 61) + (1 / 63)) / ((1 / 61) + (1 / 62) + (1 / 63))).toFixed(4))
   const passed = result.method === 'retrieval-empirical-distribution'
     && explosion?.empiricalShare === expected
+    && explosion?.intervalMethod === 'kish-wilson'
     && explosion.typicalCases.every((item) => item.scoreKind === 'ranking-score')
   return task('consequence.unweighted-share', passed ? 'passed' : 'failed', {
     value: explosion?.empiricalShare ?? null,
     threshold: expected,
     unit: 'share',
     method: result.method,
-    reason: '经验占比是检索集合中的等权计数。排序分不是权重，也不是发生概率。'
+    reason: '经验占比按 RRF 核加权，排序分不是权重，也不是发生概率。'
   })
 }
 

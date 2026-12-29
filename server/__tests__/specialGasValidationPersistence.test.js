@@ -22,7 +22,7 @@ function setup() {
   db.prepare('INSERT INTO special_gas_validation_projects (id, status, handbook_hash, manifest_json, frozen_snapshot_hash, created_at, frozen_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('special-gas-cabinet-v1', 'frozen', 'handbook-hash', JSON.stringify({ validationThresholds: thresholds, version: 1 }), 'snapshot-hash', 'now', 'now')
   for (let index = 0; index < 24; index += 1) {
     const caseId = `case-${index + 1}`
-    const reference = { release: { massFlowKgS: 1 }, concentration: { releasedMassKg: [0, 1], massBalanceResidualKg: [0, 0] }, thresholdCrossings: [], interlock: { events: [] }, fmea: { labels: [] }, hazop: { labels: [] }, lopa: { independenceViolations: [] }, evidence: { required: [] }, conclusions: [] }
+    const reference = { release: { massFlowKgS: 1 }, concentration: { releasedMassKg: [0, 1], massBalanceResidualKg: [0, 0] }, thresholdCrossings: [], interlock: { events: [] }, fmea: { labels: [] }, hazop: { labels: [] }, lopa: { independenceViolations: [] }, evidence: { required: [] }, conclusions: [{ id: `conclusion-${index + 1}`, evidenceRefs: ['source-1'] }] }
     db.prepare('INSERT INTO special_gas_validation_cases (project_id, case_id, material_id, scenario_json, reference_json, selection_order) VALUES (?, ?, ?, ?, ?, ?)').run('special-gas-cabinet-v1', caseId, 'hydrogen-v1', JSON.stringify({ scenarioType: 'normal' }), JSON.stringify(reference), index + 1)
     db.prepare('INSERT INTO special_gas_review_decisions (id, project_id, case_id, reviewer_id, decision_json, rationale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(`review-${index + 1}`, 'special-gas-cabinet-v1', caseId, 'reviewer-1', JSON.stringify({ scenarioUsability: 'usable' }), 'reviewed', 'now')
   }

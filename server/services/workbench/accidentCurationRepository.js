@@ -26,6 +26,43 @@ export function createAccidentCurationRepository(db) {
     `).all(String(accidentId)).map(mapMeasure)
   }
 
+  function listAllMeasures(filters = {}) {
+    const clauses = []
+    const params = []
+    if (filters.domain) {
+      clauses.push('source_domain = ?')
+      params.push(String(filters.domain))
+    }
+    if (filters.status) {
+      clauses.push('status = ?')
+      params.push(String(filters.status))
+    }
+    if (filters.accidentId) {
+      clauses.push('accident_id = ?')
+      params.push(String(filters.accidentId))
+    }
+    if (filters.runId) {
+      clauses.push('source_ref_id = ?')
+      params.push(String(filters.runId))
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : ''
+    const items = db.prepare(`
+      SELECT * FROM accident_measures
+      ${where}
+      ORDER BY updated_at DESC, created_at DESC
+    `).all(...params).map(mapMeasure)
+    const summary = {
+      total: items.length,
+      byStatus: {},
+      byDomain: {}
+    }
+    for (const item of items) {
+      summary.byStatus[item.status] = (summary.byStatus[item.status] || 0) + 1
+      summary.byDomain[item.sourceDomain] = (summary.byDomain[item.sourceDomain] || 0) + 1
+    }
+    return { items, summary }
+  }
+
   function getMeasure(id) {
     const row = db.prepare('SELECT * FROM accident_measures WHERE id = ?').get(String(id))
     return row ? mapMeasure(row) : null
@@ -35,6 +72,12 @@ export function createAccidentCurationRepository(db) {
     const measureType = text(input.measureType || input.measure_type)
     const content = text(input.content)
     const status = text(input.status) || '待办'
+    const normalizedAccidentId = accidentId === undefined || accidentId === null || String(accidentId).trim() === ''
+      ? null
+      : String(accidentId)
+    const sourceDomain = text(input.sourceDomain || input.source_domain) || (normalizedAccidentId ? 'accident' : 'special-gas')
+    const sourceRefId = text(input.sourceRefId || input.source_ref_id) || normalizedAccidentId
+    const findingLinkId = text(input.findingLinkId || input.finding_link_id) || null
     if (!MEASURE_TYPES.includes(measureType)) {
       const error = new Error('整改措施类型无效。')
       error.code = 'INVALID_MEASURE'
@@ -55,6 +98,11 @@ export function createAccidentCurationRepository(db) {
       error.code = 'INVALID_MEASURE'
       throw error
     }
+    if (!normalizedAccidentId && !sourceRefId) {
+      const error = new Error('整改措施必须关联事故或来源引用。')
+      error.code = 'INVALID_MEASURE'
+      throw error
+    }
 
     const id = text(input.id) || randomUUID()
     const existing = getMeasure(id)
@@ -63,9 +111,11 @@ export function createAccidentCurationRepository(db) {
     db.prepare(`
       INSERT INTO accident_measures (
         id, accident_id, measure_type, content, responsible, due_date,
-        verify_method, status, created_at, updated_at, closed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        verify_method, status, created_at, updated_at, closed_at,
+        source_domain, source_ref_id, finding_link_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
+        accident_id = excluded.accident_id,
         measure_type = excluded.measure_type,
         content = excluded.content,
         responsible = excluded.responsible,
@@ -73,10 +123,13 @@ export function createAccidentCurationRepository(db) {
         verify_method = excluded.verify_method,
         status = excluded.status,
         updated_at = excluded.updated_at,
-        closed_at = excluded.closed_at
+        closed_at = excluded.closed_at,
+        source_domain = excluded.source_domain,
+        source_ref_id = excluded.source_ref_id,
+        finding_link_id = excluded.finding_link_id
     `).run(
       id,
-      String(accidentId),
+      normalizedAccidentId,
       measureType,
       content,
       text(input.responsible),
@@ -85,9 +138,25 @@ export function createAccidentCurationRepository(db) {
       status,
       existing?.createdAt || timestamp,
       timestamp,
-      closedAt
+      closedAt,
+      sourceDomain,
+      sourceRefId,
+      findingLinkId
     )
     return getMeasure(id)
+  }
+
+  function updateMeasureById(id, input = {}) {
+    const existing = getMeasure(id)
+    if (!existing) return null
+    return saveMeasure(existing.accidentId, {
+      ...existing,
+      ...input,
+      id: existing.id,
+      sourceDomain: input.sourceDomain || existing.sourceDomain,
+      sourceRefId: input.sourceRefId || existing.sourceRefId,
+      findingLinkId: input.findingLinkId === undefined ? existing.findingLinkId : input.findingLinkId
+    })
   }
 
   function deleteMeasure(id) {
@@ -171,8 +240,10 @@ export function createAccidentCurationRepository(db) {
 
   return {
     listMeasures,
+    listAllMeasures,
     getMeasure,
     saveMeasure,
+    updateMeasureById,
     deleteMeasure,
     listSessions,
     saveSession,
@@ -185,13 +256,16 @@ export function createAccidentCurationRepository(db) {
 function mapMeasure(row) {
   return {
     id: row.id,
-    accidentId: row.accident_id,
+    accidentId: row.accident_id || null,
     measureType: row.measure_type,
     content: row.content,
     responsible: row.responsible || '',
     dueDate: row.due_date || '',
     verifyMethod: row.verify_method || '',
     status: row.status,
+    sourceDomain: row.source_domain || 'accident',
+    sourceRefId: row.source_ref_id || row.accident_id || null,
+    findingLinkId: row.finding_link_id || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     closedAt: row.closed_at || null

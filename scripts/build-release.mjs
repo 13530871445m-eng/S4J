@@ -6,6 +6,7 @@ import {
   copyPath,
   copyTree,
   findDeveloperAbsolutePaths,
+  sanitizeRuntimeHostPaths,
   formatReleaseDate,
   projectRoot,
   releaseFileEntries,
@@ -14,18 +15,13 @@ import {
   writeChecksums
 } from './releaseCommon.mjs'
 
-const SOURCE_DIRECTORIES = ['src', 'server', 'shared', 'scripts', 'public', 'node_modules']
+const SOURCE_DIRECTORIES = ['server', 'shared', 'scripts', 'public']
 const SOURCE_FILES = [
-  '.env.development',
   '.env.production',
   'index.html',
-  'jsconfig.json',
   'package.json',
   'package-lock.json',
   'pyproject.toml',
-  'uv.lock',
-  '.python-version',
-  'vite.config.js',
   'README.md',
   'Start-S4J-Workspace.bat',
   'Stop-S4J-Workspace.bat'
@@ -55,8 +51,7 @@ function assertSourceLayout(rootDir) {
     'server/domains/specialGas',
     'server/workspace/accidents.json',
     'dist/.vite/manifest.json',
-    '.venv_runtime/Scripts/python.exe',
-    '.venv_runtime/pyvenv.cfg',
+    '_runtime/python/python.exe',
     '_runtime/node/node.exe'
   ]
   const missing = required.filter((relativePath) => !existsSync(path.join(rootDir, relativePath)))
@@ -64,7 +59,7 @@ function assertSourceLayout(rootDir) {
 }
 
 function packageReadme() {
-  return `# S4J 运行工作台包\n\n版本：${RELEASE_VERSION}\n\n这是由根目录唯一源码自动生成的离线运行快照。\n\n1. 双击\`Start-S4J-Workspace.bat\` 启动工作台。\n2. 浏览器访问 http://127.0.0.1:5173。\n3. 双击\`Stop-S4J-Workspace.bat\` 停止服务。\n\n\`项目文件\`是发布快照，不在包内直接维护。修改请回到根目录，完成测试后重新执行\`npm.cmd run release:build\`。\n\n首次启动会初始化新的 SQLite 并从事故快照种子数据。管理员可在项目文件目录运行\`npm.cmd run auth:create-admin\`。\n`
+  return `# S4J 运行工作台包\n\n版本：${RELEASE_VERSION}\n\n这是由根目录唯一源码自动生成的离线运行快照。\n\n1. 双击\`Start-S4J-Workspace.bat\` 启动工作台。\n2. 浏览器访问 http://127.0.0.1:3030。\n3. 双击\`Stop-S4J-Workspace.bat\` 停止服务。\n\n\`项目文件\`是发布快照，不在包内直接维护。修改请回到根目录，完成测试后重新执行\`npm.cmd run release:build\`。\n\n首次启动会初始化新的 SQLite 并从事故快照种子数据。管理员可在项目文件目录运行\`npm.cmd run auth:create-admin\`。\n`
 }
 
 export function buildRelease({ rootDir = projectRoot, releaseDate = process.env.S4J_RELEASE_DATE || formatReleaseDate() } = {}) {
@@ -81,11 +76,24 @@ export function buildRelease({ rootDir = projectRoot, releaseDate = process.env.
     copyTree(path.join(rootDir, directory), path.join(projectDir, directory), directory)
   }
   copyTree(path.join(rootDir, 'dist'), path.join(projectDir, 'dist'), 'dist')
-  copyTree(path.join(rootDir, '.venv_runtime'), path.join(projectDir, '.venv_runtime'), '.venv_runtime')
+  copyTree(path.join(rootDir, '_runtime', 'python'), path.join(projectDir, '_runtime', 'python'), '_runtime/python')
   copyTree(path.join(rootDir, '_runtime', 'node'), path.join(projectDir, '_runtime', 'node'), '_runtime/node')
+  sanitizeRuntimeHostPaths(path.join(projectDir, '_runtime'))
+  if (existsSync(path.join(rootDir, 'server', 'models'))) {
+    copyTree(path.join(rootDir, 'server', 'models'), path.join(projectDir, 'server', 'models'), 'server/models')
+  }
   for (const file of SOURCE_FILES) {
     copyPath(path.join(rootDir, file), path.join(projectDir, file), file)
   }
+  const npmCli = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+  const install = spawnSync(npmCli, ['ci', '--omit=dev'], {
+    cwd: projectDir,
+    env: process.env,
+    stdio: 'inherit',
+    windowsHide: true,
+    shell: process.platform === 'win32'
+  })
+  if (install.status !== 0) throw new Error(`Release npm ci --omit=dev failed with exit code ${install.status}`)
   copyPath(path.join(rootDir, 'docs', '源码与提交包边界.md'), path.join(projectDir, 'docs', '源码与提交包边界.md'), 'docs/源码与提交包边界.md')
   copyTree(path.join(rootDir, 'docs', 'research'), path.join(projectDir, 'docs', 'research'), 'docs/research')
   const pathMatches = findDeveloperAbsolutePaths(projectDir)
@@ -111,8 +119,8 @@ export function buildRelease({ rootDir = projectRoot, releaseDate = process.env.
     releaseName,
     sourceOfTruth: 'workspace-root',
     sourceLayout: {
-      frontendEntry: '01程序/项目文件/src/App.vue',
-      workbenchEntry: '01程序/项目文件/src/views/WorkbenchPage.vue',
+      frontendEntry: '01程序/项目文件/dist/index.html',
+      workbenchEntry: '01程序/项目文件/dist/index.html',
       backendEntry: '01程序/项目文件/server/index.js',
       backendLifecycle: '01程序/项目文件/server/app/lifecycle.js'
     },
@@ -123,7 +131,7 @@ export function buildRelease({ rootDir = projectRoot, releaseDate = process.env.
     },
     runtime: {
       node: '01程序/项目文件/_runtime/node/node.exe',
-      python: '01程序/项目文件/.venv_runtime/Scripts/python.exe',
+      python: '01程序/项目文件/_runtime/python/python.exe',
       nodeModules: '01程序/项目文件/node_modules',
       checksumScope: 'source, static data, build output, and materials'
     },

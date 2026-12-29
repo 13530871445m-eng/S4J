@@ -18,6 +18,16 @@ describe('special gas contracts', () => {
     expect(scenario.si.leakDiameterM).toBe(0.002)
     expect(scenario.si.exhaustFlowM3S).toBe(0.2)
     expect(scenario.original.leak.diameter).toEqual({ value: 2, unit: 'mm' })
+    const reserved = normalizeScenarioInput({
+      materialId: 'hydrogen-v1',
+      equipmentTemplateId: 'gas-cabinet-v1',
+      leak: { diameter: { value: 2, unit: 'mm' }, upstreamPressure: { value: 0.8, unit: 'MPa' }, downstreamPressure: { value: 101325, unit: 'Pa' }, temperature: { value: 25, unit: 'C' }, dischargeCoefficient: 0.72 },
+      environment: { cabinetVolume: { value: 1.2, unit: 'm3' }, roomVolume: { value: 80, unit: 'm3' }, exhaustFlow: { value: 720, unit: 'm3/h' } },
+      facilityControls: { exhaustAvailable: true },
+      interlockPolicy: { voting: '1oo2', detectorCount: 2 }
+    })
+    expect(reserved.facilityControls).toEqual({ exhaustAvailable: true })
+    expect(reserved.interlockPolicy.voting).toBe('1oo2')
   })
 
   it('rejects unsupported units and unsafe positive-input violations', () => {
@@ -27,8 +37,10 @@ describe('special gas contracts', () => {
 
   it('marks file replay provenance as unverified and rejects malformed samples', () => {
     const replay = validateTelemetryReplay([{ recordedAt: '2026-07-14T00:00:00.000Z', signals: { hydrogenPpm: 10 } }])
+    expect(replay.schemaVersion).toBe('telemetry.v2')
     expect(replay.sourceType).toBe('file-replay')
     expect(replay.provenanceStatus).toBe('unverified')
+    expect(validateTelemetryReplay({ sourceType: 'external-json', samples: [{ recordedAt: '2026-07-14T00:00:00.000Z', signals: { hydrogenPpm: 10 } }] }).sourceType).toBe('external-json')
     expect(() => validateTelemetryReplay([{ recordedAt: 'not-a-date', signals: {} }])).toThrowError(expect.objectContaining({ code: 'INVALID_TELEMETRY_REPLAY' }))
   })
 })

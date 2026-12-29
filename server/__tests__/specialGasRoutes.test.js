@@ -15,7 +15,7 @@ function createHarness() {
     validateTelemetryReplay: vi.fn((samples) => ({ sourceType: 'file-replay', samples }))
   }
   const router = new Router()
-  registerSpecialGas(router, { service, sendJson: (_res, status, body) => sent.push({ status, body }), readJsonBody: async (req) => req.body })
+  registerSpecialGas(router, { service, sendJson: (_res, status, body) => sent.push({ status, body }), sendAttachment: (_res, filename, buffer) => sent.push({ status: 200, body: { filename, size: buffer.length } }), readJsonBody: async (req) => req.body })
   return { router, service, sent }
 }
 
@@ -52,5 +52,9 @@ describe('special gas API routes', () => {
     const invalid = { auth: analyst.auth, body: { runId: 'run-1', result: 'forged' } }
     await router.resolve('POST', '/api/domains/special-gas/reports/docx').handler(invalid, {}, null, {})
     expect(sent.at(-1)).toMatchObject({ status: 400, body: { code: 'INVALID_REPORT_REQUEST' } })
+    service.createReport = vi.fn(async () => ({ filename: 'report.docx', buffer: Buffer.from('docx') }))
+    const allowed = { auth: analyst.auth, body: { runId: 'run-1', compareRunId: 'run-2', sections: ['hazop'] } }
+    await router.resolve('POST', '/api/domains/special-gas/reports/docx').handler(allowed, {}, null, {})
+    expect(service.createReport).toHaveBeenCalled()
   })
 })

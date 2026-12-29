@@ -24,7 +24,7 @@ export const ALGO_MODE_DEFAULT = {
   similaritySemantic: 'v2_sbert',
   // v1.2（A11）：SBERT 模型可切换，选型对比见 docs/research/research_similarity.md
   // 后端通过环境变量 SBERT_MODEL_NAME 读取，前端此字段仅作 UI 展示与文档同步
-  similaritySemanticModel: 'paraphrase-multilingual-MiniLM-L12-v2',
+  similaritySemanticModel: 'bge-small-zh-v1.5',
   cbrPortrait: 'v2_cbr',
   missingLevel: 'v2_knn',
   counterfactual: 'v2_scm',

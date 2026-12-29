@@ -51,8 +51,11 @@ import { createScenarioLru } from './routes/scenarioAnalysis.js'
 import { SCENARIO_ANALYSIS_CONFIG } from '../shared/config/scenarioAnalysisConfig.js'
 import { DEFAULT_LEC_CONFIG } from '../shared/config/lecConfig.js'
 import { DEFAULT_AI_CONFIG } from '../shared/config/aiConfig.js'
-import { corsHeaders, parseUtf8JsonChunks } from './httpUtils.js'
+import { corsHeaders, sendJson as sendJsonHttp, sendNoContent as sendNoContentHttp, readJsonBody as readJsonBodyHttp } from './httpUtils.js'
+import { createStaticAssetHandler, isApiPath } from './app/staticAssets.js'
+import { bootstrapMasterKey } from './security/masterKeyBootstrap.js'
 import { createWorkbenchCache } from './services/workbench/cache.js'
+import { configureEmbeddingCache } from './services/workbench/embeddingCache.js'
 import { WORKBENCH_ALGORITHM_VERSION } from './services/workbench/overview.js'
 import { createJobManager } from './services/workbench/jobManager.js'
 import { buildBaseBundle, buildDeepVerifiedBundle } from './services/workbench/analysisBundle.js'
@@ -63,7 +66,9 @@ import { createSpecialGasCatalogRegistry } from './domains/specialGas/catalogReg
 import { createSpecialGasService } from './domains/specialGas/application/service.js'
 import { initializeSpecialGasValidationSchema } from './domains/specialGas/validation/schema.js'
 import { initializeSpecialGasReportsSchema } from './domains/specialGas/reports/schema.js'
+import { initializeSpecialGasBridgeSchema } from './domains/specialGas/bridgeSchema.js'
 import { initializeAccidentCurationSchema } from './services/workbench/accidentCurationSchema.js'
+import { createSpecialGasBridgeService } from './domains/specialGas/application/bridgeService.js'
 import { createAccidentCurationRepository } from './services/workbench/accidentCurationRepository.js'
 import { createInvestigationReport, createInvestigationReportDocx, createInvestigationReportPdf } from './services/workbench/investigationReport.js'
 import { createSpecialGasReviewService } from './domains/specialGas/validation/reviewService.js'
@@ -78,8 +83,8 @@ const PYTHON_SCRIPT_REQUIREMENTS = {
   // causal_structural_learning.py 优雅降级: 缺失 pandas/causallearn 时返回专家先验 DAG
   'causal_structural_learning.py': [],
   'report_extract_service.py': ['pypdf', 'pdfplumber'],
-  // Keep similarity runtime probe lightweight and let the script self-check
-  // sentence-transformers availability on launch.
+  // Keep similarity runtime probe lightweight and let the ONNX worker self-check
+  // onnxruntime/tokenizers and the local BGE model directory on launch.
   'similarity_service.py': [],
   'trend_service.py': ['statsmodels', 'pandas']
 }
@@ -93,13 +98,7 @@ const ANALYSIS_CACHE_TYPES = {
 export const SQLITE_BUSY_TIMEOUT_MS = 5000
 
 function sendJson(res, statusCode, payload) {
-  const headers = {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'private, no-cache',
-    ...corsHeaders()
-  }
-  res.writeHead(statusCode, headers)
-  res.end(JSON.stringify(payload))
+  sendJsonHttp(res, statusCode, payload)
 }
 
 function attachmentContentType(filename) {
@@ -121,44 +120,11 @@ function sendAttachment(res, filename, buffer) {
 }
 
 function sendNoContent(res) {
-  res.writeHead(204, {
-    'Cache-Control': 'private, no-cache',
-    ...corsHeaders()
-  })
-  res.end()
+  sendNoContentHttp(res)
 }
 
 function readJsonBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = []
-    let size = 0
-    let settled = false
-    const fail = (error) => {
-      if (settled) return
-      settled = true
-      reject(error)
-    }
-    req.on('data', (chunk) => {
-      size += chunk.length
-      if (size > 1024 * 1024) {
-        req.destroy()
-        fail(new Error('请求体超过 1024KB 限制。'))
-        return
-      }
-      chunks.push(chunk)
-    })
-    req.on('end', () => {
-      if (settled) return
-      try {
-        const payload = parseUtf8JsonChunks(chunks)
-        settled = true
-        resolve(payload)
-      } catch (error) {
-        fail(error)
-      }
-    })
-    req.on('error', fail)
-  })
+  return readJsonBodyHttp(req)
 }
 
 function readJsonFile(filePath, fallback = null) {
@@ -329,6 +295,7 @@ export function createRuntime(config = {}) {
   const GNN_RUNS_DIR = effectiveConfig.gnnRunsDir || path.join(DATA_DIR, 'gnn-runs')
   const AGENT_ARTIFACT_DIR = effectiveConfig.agentArtifactDir || path.join(DATA_DIR, 'agent-artifacts')
   const PYTHON_CACHE_DIR = effectiveConfig.pythonCacheDir || path.join(DATA_DIR, 'python-cache')
+  configureEmbeddingCache({ cacheDir: PYTHON_CACHE_DIR })
   const HUGGINGFACE_CACHE_DIR = effectiveConfig.huggingfaceCacheDir || path.join(PYTHON_CACHE_DIR, 'huggingface')
   const VALIDATION_SNAPSHOT_ROOT = effectiveConfig.validationSnapshotRoot || path.join(__dirname, 'validation', 'snapshots')
   const VALIDATION_WORK_ROOT = effectiveConfig.validationWorkRoot || path.join(__dirname, 'validation', 'work')
@@ -348,9 +315,10 @@ export function createRuntime(config = {}) {
 
   const DEFAULT_PYTHON_CANDIDATES = [
     env.S4J_PYTHON_PATH,
+    ...(effectiveConfig.releaseMode ? BUNDLED_RUNTIME_PYTHON_CANDIDATES : []),
     path.join(__dirname, '..', '.venv_runtime', 'Scripts', 'python.exe'),
     path.join(__dirname, '..', '.venv_runtime', 'bin', 'python'),
-    ...BUNDLED_RUNTIME_PYTHON_CANDIDATES,
+    ...(!effectiveConfig.releaseMode ? BUNDLED_RUNTIME_PYTHON_CANDIDATES : []),
     path.join(__dirname, '..', '.venv', 'Scripts', 'python.exe'),
     path.join(__dirname, '..', '.venv', 'bin', 'python'),
     'python'
@@ -366,6 +334,10 @@ export function createRuntime(config = {}) {
   }
 
   ensureDirectory(DATA_DIR)
+  const masterKeyBootstrap = bootstrapMasterKey({ dataDir: DATA_DIR, env })
+  const runtimeEnv = masterKeyBootstrap.masterKey
+    ? { ...env, S4J_MASTER_KEY: masterKeyBootstrap.masterKey }
+    : env
   ensureDirectory(path.dirname(DB_PATH))
   ensureDirectory(GNN_RUNS_DIR)
   ensureDirectory(AGENT_ARTIFACT_DIR)
@@ -389,6 +361,7 @@ export function createRuntime(config = {}) {
   initializeSpecialGasValidationSchema(db)
   initializeSpecialGasReportsSchema(db)
   initializeAccidentCurationSchema(db)
+  initializeSpecialGasBridgeSchema(db)
 
   const accidentCuration = createAccidentCurationRepository(db)
   const workbenchModelsPath = path.join(__dirname, 'data', 'workbenchModels.json')
@@ -493,7 +466,9 @@ export function createRuntime(config = {}) {
     runPythonJson,
     getPythonExecutable,
     hasPythonRuntimeForScript,
-    pythonServiceRegistry
+    pythonServiceRegistry,
+    getPythonSidecarStatus,
+    shutdownPythonServices
   } = createPythonServices({
     serverDir: __dirname,
     huggingfaceCacheDir: HUGGINGFACE_CACHE_DIR,
@@ -517,6 +492,12 @@ export function createRuntime(config = {}) {
     catalogRegistry: specialGasCatalogRegistry,
     pythonRegistry: pythonServiceRegistry,
     jobManager: createJobManager({ concurrency: 1 })
+  })
+  const specialGasBridgeService = createSpecialGasBridgeService({
+    repository: specialGasRepository,
+    accidentCuration,
+    saveRiskPoint,
+    getAllAccidents
   })
   const specialGasReviewService = createSpecialGasReviewService({ db })
   const specialGasValidationRunner = createSpecialGasValidationRunner({ repository: specialGasRepository, specialGasService })
@@ -620,7 +601,7 @@ export function createRuntime(config = {}) {
       inspectGnnInference,
       runGnnInference,
       findSimilarAccimapCases,
-      env,
+      env: runtimeEnv,
       egressMode: effectiveConfig.egressMode,
       fetchImpl: effectiveConfig.fetchImpl
     })
@@ -706,6 +687,7 @@ const apiRouter = buildApiRouter({
   analysisCacheTypes: ANALYSIS_CACHE_TYPES,
   databasePath: DB_PATH,
   capabilities: API_CAPABILITIES,
+  getPythonSidecarStatus,
   scenarioCache: scenarioAnalysisCache,
   cache: workbenchCache,
   algorithmVersion: WORKBENCH_ALGORITHM_VERSION,
@@ -715,6 +697,7 @@ const apiRouter = buildApiRouter({
   buildDeepVerifiedBundle,
   createWorkbenchReportDocx,
   specialGasService,
+  specialGasBridgeService,
   specialGasReviewService,
   specialGasValidationRunner,
   loginRateLimiter,
@@ -724,6 +707,13 @@ const apiRouter = buildApiRouter({
   env,
   agent: agentFoundation
 })
+
+  const serveStaticAsset = effectiveConfig.serveStatic
+    ? createStaticAssetHandler({
+      distDir: effectiveConfig.distDir,
+      publicDir: effectiveConfig.publicDir
+    })
+    : null
 
   async function handleRequest(req, res) {
     const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`)
@@ -736,6 +726,7 @@ const apiRouter = buildApiRouter({
 
     try {
       await localModeReady
+      if (serveStaticAsset && !isApiPath(pathname) && serveStaticAsset(req, res, pathname)) return
       const securityResult = await requestSecurity.guard(req, res, pathname)
       if (!securityResult.allowed) return
 
@@ -777,7 +768,8 @@ const apiRouter = buildApiRouter({
       closed = true
       analysisWarmup.stop()
       gnnRuntime.shutdown?.()
-      pythonServiceRegistry.shutdown()
+      if (typeof shutdownPythonServices === 'function') shutdownPythonServices()
+      else pythonServiceRegistry.shutdown()
       if (ownsDb) {
         db.close()
       }

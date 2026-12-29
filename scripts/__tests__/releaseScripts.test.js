@@ -68,6 +68,10 @@ describe('unified release contracts', () => {
     expect(shouldExcludeReleasePath('server/data/s4j.sqlite-wal')).toBe(true)
     expect(shouldExcludeReleasePath('server/data/python-cache/huggingface/index.json')).toBe(true)
     expect(shouldExcludeReleasePath('tmp/old-report.log')).toBe(true)
+    expect(shouldExcludeReleasePath('server/workspace/gold-case-review/case.json')).toBe(true)
+    expect(shouldExcludeReleasePath('server/workspace/source-backed-review/note.json')).toBe(true)
+    expect(shouldExcludeReleasePath('server/domains/specialGas/telemetry/adapters/opcua.js')).toBe(true)
+    expect(shouldExcludeReleasePath('security/master.key.dpapi')).toBe(true)
   })
 
   it('normalizes supported accident payload envelopes', () => {

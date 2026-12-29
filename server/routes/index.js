@@ -21,6 +21,7 @@ import registerTrace from './trace.js'
 import registerPrediction from './prediction.js'
 import registerSpecialGas from './specialGas.js'
 import registerSpecialGasValidation from './specialGasValidation.js'
+import registerMeasures from './measures.js'
 import registerAgent from './agent.js'
 
 export function buildRouter(ctx) {
@@ -64,6 +65,7 @@ export function buildApiRouter(ctx) {
   registerPrediction(router, ctx)
   registerSpecialGas(router, ctx)
   registerSpecialGasValidation(router, ctx)
+  registerMeasures(router, ctx)
   if (ctx && ctx.agent) {
     registerAgent(router, ctx)
   }

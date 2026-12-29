@@ -1,5 +1,26 @@
 const FONT = { ascii: 'Arial', hAnsi: 'Arial', eastAsia: 'Microsoft YaHei' }
-const safe = (value) => value == null ? '' : typeof value === 'object' ? JSON.stringify(value).slice(0, 1600) : String(value).replace(/[A-Z]:\\/g, '[path omitted]')
+
+function cellText(value) {
+  if (value == null || value === '') return '—'
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '—'
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  if (Array.isArray(value)) return value.map((item) => cellText(item)).filter((item) => item !== '—').join('、') || '—'
+  if (typeof value === 'object') {
+    return Object.entries(value)
+      .filter(([, item]) => item != null && item !== '')
+      .map(([key, item]) => `${key}=${cellText(item)}`)
+      .join('；') || '—'
+  }
+  return String(value).replace(/[A-Z]:\\/g, '[path omitted]')
+}
+
+function statusText(value) {
+  if (value === 'candidate') return '待原件核验 (candidate)'
+  if (value === 'simulation') return '仿真数据'
+  if (value === 'complete') return '已完成'
+  if (value === 'invalid-independence') return '独立性无效'
+  return cellText(value)
+}
 
 let docxModulePromise = null
 function loadDocx() {
@@ -12,33 +33,124 @@ function loadDocx() {
   return docxModulePromise
 }
 
-export async function createSpecialGasReportDocx({ run, scenario, evidence = [], models = [], sources = [] } = {}) {
+function peak(values) {
+  const numbers = (values || []).map(Number).filter(Number.isFinite)
+  return numbers.length ? Math.max(...numbers) : null
+}
+
+export async function createSpecialGasReportDocx({
+  run,
+  compareRun = null,
+  scenario,
+  evidence = [],
+  models = [],
+  sources = [],
+  relatedCases = [],
+  measures = [],
+  sections = null
+} = {}) {
   if (!run || !['complete', 'partial'].includes(run.status)) throw new Error('只有 complete 或 partial 运行可以导出报告。')
-  const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await loadDocx()
-  const paragraph = (value) => new Paragraph({ children: [new TextRun({ text: safe(value), font: FONT, size: 22 })], spacing: { after: 100 } })
+  const { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType, BorderStyle } = await loadDocx()
+  const border = { style: BorderStyle.SINGLE, size: 4, color: '0F4C5C' }
+  const borders = { top: border, bottom: border, left: border, right: border }
+  const paragraph = (value) => new Paragraph({ children: [new TextRun({ text: cellText(value), font: FONT, size: 22 })], spacing: { after: 100 } })
   const heading = (value) => new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun({ text: value, bold: true, font: FONT, size: 30, color: '0F4C5C' })] })
+  const cell = (value, header = false) => new TableCell({
+    borders,
+    width: { size: 2400, type: WidthType.DXA },
+    children: [new Paragraph({ children: [new TextRun({ text: cellText(value), bold: header, font: FONT, size: 20 })] })]
+  })
+  const table = (headers, rows) => new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [
+      new TableRow({ children: headers.map((item) => cell(item, true)) }),
+      ...(rows.length ? rows : [headers.map((_, index) => (index === 0 ? '—' : index === 1 ? '无记录' : '—'))]).map((row) => new TableRow({ children: headers.map((_, index) => cell(row[index])) }))
+    ]
+  })
+  const include = (name) => !sections || sections.includes(name)
   const result = run.result || {}
+  const compare = compareRun?.result || null
   const telemetry = scenario?.input?.telemetry || result.telemetry || {}
-  const sections = [
+  const children = [
     heading('S4J 半导体特气安全分析报告'),
-    heading('报告边界'), paragraph('研究级工程分析；仿真数据不代表现场观测；不控制现场设备。'),
-    heading('场景输入'), paragraph(`场景 ID：${safe(scenario?.id)}；输入快照哈希：${safe(run.inputHash)}；来源：${safe(telemetry.sourceType || result.sourceType || 'simulation')}；场景标识：${safe(telemetry.scenarioId)}；种子：${safe(telemetry.seed)}`),
-    heading('遥测来源'), paragraph(`遥测来源类型：${safe(telemetry.sourceType || 'simulation')}；${telemetry.sourceType === 'simulation' ? '仿真数据' : '数据回放'}；生成时间：${safe(telemetry.generatedAt || '记录于运行快照')}`),
-    heading('泄漏与浓度'), paragraph(`质量流率：${safe(result.release?.massFlowKgS)} kg/s；累计释放量：${safe(result.concentration?.releasedMassKg?.at?.(-1))} kg；峰值浓度：${safe(Math.max(0, ...(result.concentration?.roomPpm || [0])))} ppm`),
-    heading('联锁时间线'), paragraph(`事件：${safe(result.interlock?.events || [])}`),
-    heading('FMEA'), paragraph(`条目：${safe(result.fmea?.rows || [])}`),
-    heading('HAZOP'), paragraph(`偏差：${safe(result.hazop?.deviations || [])}`),
-    heading('LOPA'), paragraph(`状态：${safe(result.lopa?.status)}；缓解后频率：${safe(result.lopa?.mitigatedFrequencyPerYear)}`),
-    heading('AcciMap/Bow-tie'), paragraph(`因果图节点：${safe(result.graph?.nodes || [])}；边：${safe(result.graph?.edges || [])}`),
-    heading('证据来源')
+    paragraph('研究级工程分析；仿真数据不代表现场观测；不控制现场设备。'),
+    paragraph('待原件核验 (candidate)：未完成人工原件签字的来源不得作为正式发布依据。')
   ]
-  for (const item of evidence) sections.push(paragraph(`来源：${safe(item.sourceRef)}；定位：${safe(item.sourceLocator)}；核验状态：${safe(item.validationStatus)}；内容：${safe(item.text)}`))
-  sections.push(heading('模型与版本'), paragraph(`模型版本：${safe(run.modelVersion)}`))
-  for (const model of models) sections.push(paragraph(`${safe(model.id)} / ${safe(model.version)} / 发布状态 ${safe(model.releaseStatus)}`))
-  sections.push(heading('来源目录'))
-  for (const source of sources) sections.push(paragraph(`${safe(source.id)}：${safe(source.title)}；发布机构：${safe(source.publisher)}；版本：${safe(source.version)}；核验状态：${safe(source.verificationStatus)}`))
-  sections.push(heading('不确定性'), paragraph(safe(result.uncertainty || '未提供独立不确定性区间。')))
-  sections.push(heading('适用限制'), ...(result.limitations || []).map((item) => paragraph(`- ${safe(item)}`)))
-  sections.push(heading('报告元数据'), paragraph(`运行 ID：${safe(run.id)}；结果哈希：${safe(run.resultHash)}；报告状态：${safe(run.status)}`))
-  return Packer.toBuffer(new Document({ styles: { default: { document: { run: { font: FONT, size: 22 } } } }, sections: [{ children: sections }] }))
+
+  if (include('scenario')) {
+    children.push(heading('场景输入'), table(
+      ['项目', '内容'],
+      [
+        ['场景 ID', scenario?.id],
+        ['输入快照哈希', run.inputHash],
+        ['来源', telemetry.sourceType === 'simulation' ? '仿真数据' : statusText(telemetry.sourceType || result.sourceType || 'simulation')],
+        ['场景标识', telemetry.scenarioId],
+        ['种子', telemetry.seed]
+      ]
+    ))
+  }
+  if (include('consequence')) {
+    children.push(heading('泄漏与浓度'), table(
+      ['项目', '工况 A', '对照工况 B'],
+      [
+        ['质量流率 kg/s', result.release?.massFlowKgS, compare?.release?.massFlowKgS],
+        ['累计释放量 kg', result.concentration?.releasedMassKg?.at?.(-1), compare?.concentration?.releasedMassKg?.at?.(-1)],
+        ['房间峰值 ppm', peak(result.concentration?.roomPpm), peak(compare?.concentration?.roomPpm)],
+        ['气柜峰值 ppm', peak(result.concentration?.cabinetPpm), peak(compare?.concentration?.cabinetPpm)]
+      ]
+    ))
+  }
+  if (include('interlock')) {
+    children.push(heading('联锁时间线'), table(
+      ['事件', '时间 s', '来源'],
+      (result.interlock?.events || []).map((event) => [event.kind, event.timeSeconds, event.source])
+    ))
+  }
+  if (include('fmea')) {
+    children.push(heading('FMEA'), table(
+      ['部件', '失效模式', '排序分值'],
+      (result.fmea?.rows || []).map((row) => [row.component, row.failureMode, row.rankingScore])
+    ))
+  }
+  if (include('hazop')) {
+    children.push(heading('HAZOP'), table(
+      ['偏差', '后果', '来源'],
+      (result.hazop?.deviations || []).map((row) => [row.deviation, row.consequences, `${row.sourceRef || ''} ${row.sourceLocator || ''}`.trim()])
+    ))
+  }
+  if (include('lopa')) {
+    children.push(heading('LOPA'), table(
+      ['项目', '内容'],
+      [
+        ['状态', statusText(result.lopa?.status)],
+        ['缓解后频率', result.lopa?.mitigatedFrequencyPerYear],
+        ['独立性违规', (result.lopa?.independenceViolations || []).map((item) => item.group)]
+      ]
+    ))
+  }
+  if (include('evidence')) {
+    children.push(heading('证据来源'), table(
+      ['来源', '定位', '核验状态', '内容'],
+      evidence.map((item) => [item.sourceRef, item.sourceLocator, statusText(item.validationStatus), item.text])
+    ))
+    children.push(heading('来源目录'), table(
+      ['编号', '标题', '发布机构', '核验状态'],
+      sources.map((source) => [source.id, source.title, source.publisher, statusText(source.verificationStatus)])
+    ))
+  }
+  children.push(heading('关联整改与案例'), table(
+    ['类型', '标识', '摘要'],
+    [
+      ...measures.map((item) => ['整改', item.id, item.content || item.status]),
+      ...relatedCases.map((item) => ['案例', item.accidentId, item.title])
+    ]
+  ))
+  children.push(heading('模型与版本'), table(
+    ['模型', '版本', '发布状态'],
+    models.map((model) => [model.id, model.version, statusText(model.releaseStatus)])
+  ))
+  children.push(heading('不确定性'), paragraph(result.uncertainty || '未提供独立不确定性区间。'))
+  children.push(heading('适用限制'), ...(result.limitations || ['研究级结果不代表现场验证。']).map((item) => paragraph(`- ${cellText(item)}`)))
+  children.push(heading('报告元数据'), paragraph(`运行 ID：${cellText(run.id)}；模型版本：${cellText(run.modelVersion)}；结果哈希：${cellText(run.resultHash)}；报告状态：${statusText(run.status)}`))
+  return Packer.toBuffer(new Document({ styles: { default: { document: { run: { font: FONT, size: 22 } } } }, sections: [{ children }] }))
 }

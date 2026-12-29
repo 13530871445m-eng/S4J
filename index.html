@@ -6,18 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="dark light">
     <title>S4J 化工事故系统安全分析平台</title>
-    <script>
-      // 防 FOUC：渲染前先按 存储值 > 系统偏好 > 暗色默认 定好 data-theme（与 useTheme.js 口径一致）
-      try {
-        var s4jTheme = localStorage.getItem('s4j-theme')
-        if (s4jTheme !== 'dark' && s4jTheme !== 'light') {
-          s4jTheme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
-        }
-        document.documentElement.dataset.theme = s4jTheme
-      } catch (e) {
-        document.documentElement.dataset.theme = 'dark'
-      }
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="app"></div>

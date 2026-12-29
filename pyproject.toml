@@ -17,10 +17,18 @@ dependencies = [
     "causal-learn>=0.1.3,<0.2",
     "pypdf>=4,<7",
     "pdfplumber>=0.11,<0.12",
+    "onnxruntime>=1.17",
+    "tokenizers>=0.21,<1",
 ]
 
 [project.optional-dependencies]
 semantic = [
+    "onnxruntime>=1.17",
+    "tokenizers>=0.21,<1",
+]
+gnn-research = [
+    "torch",
+    "torch-geometric",
     "sentence-transformers>=3,<6",
 ]
 

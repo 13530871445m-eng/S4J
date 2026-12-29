@@ -37,7 +37,7 @@ describe('special gas workspace store', () => {
     expect(store.telemetryStatus).toBe('valid')
     store.run = { id: 'run-1' }
     await store.downloadReport()
-    expect(api.downloadSpecialGasReport).toHaveBeenCalledWith('run-1')
+    expect(api.downloadSpecialGasReport).toHaveBeenCalledWith('run-1', { compareRunId: undefined })
     expect(store.reportStatus).toBe('exported')
   })
 })

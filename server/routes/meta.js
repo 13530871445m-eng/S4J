@@ -6,15 +6,25 @@ export default function register(router, {
   getAllAccidents,
   summarizeAccimapValidation,
   databasePath = '',
-  capabilities = []
+  capabilities = [],
+  getPythonSidecarStatus
 }) {
-  router.get('/api/health', (req, res, url) => {
+  router.get('/api/health', async (req, res, url) => {
+    let pythonSidecar = { state: 'stopped', pid: null, rssMb: null }
+    if (typeof getPythonSidecarStatus === 'function') {
+      pythonSidecar = await getPythonSidecarStatus({ start: true })
+    }
     sendJson(res, 200, {
       status: 'ok',
       ok: true,
       ready: true,
       databasePath,
-      capabilities
+      capabilities,
+      pythonSidecar: {
+        state: pythonSidecar?.state || 'stopped',
+        pid: pythonSidecar?.pid ?? null,
+        rssMb: pythonSidecar?.rssMb ?? null
+      }
     })
   })
 

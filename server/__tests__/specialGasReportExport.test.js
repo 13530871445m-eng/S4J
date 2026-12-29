@@ -20,6 +20,9 @@ describe('special gas report export', () => {
     const text = zip.readAsText('word/document.xml')
     for (const required of ['仿真数据', '输入快照哈希', '模型版本', '适用限制', 'FMEA', 'HAZOP', 'LOPA', '证据来源']) expect(text).toContain(required)
     expect(text).not.toMatch(/[A-Z]:\\|Traceback|必然安全|绝对准确/)
+    expect((text.match(/<w:tbl/g) || []).length).toBeGreaterThanOrEqual(6)
+    expect(text).not.toMatch(/\{"|\[\{"|\[object Object\]/)
+    expect(text).toMatch(/待原件核验|candidate/)
   })
 })
 

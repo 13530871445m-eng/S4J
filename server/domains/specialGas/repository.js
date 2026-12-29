@@ -8,6 +8,60 @@ function parseJson(value, fallback = {}) {
   try { return JSON.parse(value) } catch { return fallback }
 }
 
+function annotationFingerprint(item) {
+  if (!item || typeof item !== 'object') return ''
+  const keys = ['scenarioUsability', 'failureModes', 'hazopDeviation', 'barrierIndependence', 'lopaQuantifiability', 'certainty']
+  return JSON.stringify(keys.map((key) => item[key] ?? null))
+}
+
+function computeRoundDisputes(roundRows = []) {
+  const byRound = new Map(roundRows.map((row) => [row.round_key, parseJson(row.payload_json, [])]))
+  const roundA = Array.isArray(byRound.get('round-a')) ? byRound.get('round-a') : []
+  const roundB = Array.isArray(byRound.get('round-b')) ? byRound.get('round-b') : []
+  if (roundA.length === 0 || roundB.length === 0) return []
+  const mapB = new Map(roundB.map((item) => [String(item.caseId || item.case_id || ''), item]))
+  const disputes = []
+  for (const left of roundA) {
+    const caseId = String(left.caseId || left.case_id || '')
+    const right = mapB.get(caseId)
+    if (!right) {
+      disputes.push({ caseId, status: 'open', reasons: [{ type: 'missing-round-b' }] })
+      continue
+    }
+    if (annotationFingerprint(left) !== annotationFingerprint(right)) {
+      disputes.push({ caseId, status: 'open', reasons: [{ type: 'annotation-disagreement' }] })
+    }
+  }
+  return disputes
+}
+
+function mapFindingLink(row) {
+  if (!row) return null
+  return {
+    id: row.id,
+    runId: row.run_id,
+    findingKind: row.finding_kind,
+    findingRef: row.finding_ref,
+    targetType: row.target_type,
+    targetId: row.target_id,
+    snapshot: parseJson(row.snapshot_json),
+    createdBy: row.created_by,
+    createdAt: row.created_at
+  }
+}
+
+function mapCaseEvidenceLink(row) {
+  if (!row) return null
+  return {
+    id: row.id,
+    runId: row.run_id,
+    accidentExternalId: row.accident_external_id,
+    linkSource: row.link_source,
+    payload: parseJson(row.payload_json),
+    createdAt: row.created_at
+  }
+}
+
 export function createSpecialGasRepository(db, { now = () => new Date().toISOString(), randomUUID = systemRandomUUID } = {}) {
   if (!db || typeof db.prepare !== 'function') throw new TypeError('A SQLite database is required')
 
@@ -114,10 +168,12 @@ export function createSpecialGasRepository(db, { now = () => new Date().toISOStr
       const cases = db.prepare('SELECT case_id, material_id, scenario_json, reference_json, selection_order FROM special_gas_validation_cases WHERE project_id = ? ORDER BY selection_order').all(projectId).map((row) => ({ caseId: row.case_id, materialId: row.material_id, scenario: parseJson(row.scenario_json), reference: parseJson(row.reference_json), selectionOrder: row.selection_order }))
       const rounds = db.prepare('SELECT round_key, status, handbook_hash, file_hash, payload_json FROM special_gas_annotation_rounds WHERE project_id = ? ORDER BY round_key').all(projectId).map((row) => ({ roundKey: row.round_key, status: row.status, handbookHash: row.handbook_hash, fileHash: row.file_hash, caseCount: parseJson(row.payload_json, []).length }))
       const userReviews = db.prepare('SELECT case_id, reviewer_id, decision_json FROM special_gas_review_decisions WHERE project_id = ?').all(projectId).map((row) => ({ caseId: row.case_id, reviewerId: row.reviewer_id, status: 'human-reviewed', decision: parseJson(row.decision_json) }))
+      const roundPayloads = db.prepare('SELECT round_key, payload_json FROM special_gas_annotation_rounds WHERE project_id = ?').all(projectId)
+      const disputes = computeRoundDisputes(roundPayloads)
       const manifest = parseJson(project.manifest_json)
       const manifestHash = hashPayload(manifest)
       const frozenSnapshot = project.frozen_snapshot_hash ? { frozenSnapshotHash: project.frozen_snapshot_hash, frozenAt: project.frozen_at, status: project.status } : null
-      return { projectId, handbookHash: project.handbook_hash, manifestHash, manifest, cases, rounds, userReviews, disputes: [], frozenSnapshot, frozenSnapshotHash: project.frozen_snapshot_hash, frozen: project.status === 'frozen' }
+      return { projectId, handbookHash: project.handbook_hash, manifestHash, manifest, cases, rounds, userReviews, disputes, frozenSnapshot, frozenSnapshotHash: project.frozen_snapshot_hash, frozen: project.status === 'frozen' }
     },
     saveValidationFreeze: (projectId, frozen) => { db.prepare('UPDATE special_gas_validation_projects SET status = ?, frozen_snapshot_hash = ?, frozen_at = ? WHERE id = ?').run('frozen', frozen.frozenSnapshotHash, frozen.frozenAt, projectId); return frozen },
     getLatestValidationReport: (projectId) => reportFromRow(db.prepare("SELECT * FROM special_gas_reports WHERE project_id = ? AND report_type = 'internal-validation' ORDER BY created_at DESC, id DESC LIMIT 1").get(String(projectId))),
@@ -129,6 +185,21 @@ export function createSpecialGasRepository(db, { now = () => new Date().toISOStr
         .run(id, report.projectId || null, report.runId, report.reportType || 'internal', report.status || 'research', report.validationStatus || 'research', reportJson, report.frozenSnapshotHash || report.snapshotHash || null, report.handbookHash || null, report.manifestHash || null, report.modelVersion || '', report.resultHash || null, report.jsonPath || null, report.markdownPath || null, report.docxPath || null, report.fileHash || hashPayload(payload), report.createdBy || null, now())
       return id
     },
-    getLatestReport: (runId) => reportFromRow(db.prepare('SELECT * FROM special_gas_reports WHERE run_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(String(runId)))
+    getLatestReport: (runId) => reportFromRow(db.prepare('SELECT * FROM special_gas_reports WHERE run_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(String(runId))),
+    getFindingLink: ({ runId, findingKind, findingRef, targetType }) => mapFindingLink(db.prepare('SELECT * FROM special_gas_finding_links WHERE run_id = ? AND finding_kind = ? AND finding_ref = ? AND target_type = ?').get(String(runId), String(findingKind), String(findingRef), String(targetType))),
+    listFindingLinks: (runId) => db.prepare('SELECT * FROM special_gas_finding_links WHERE run_id = ? ORDER BY created_at, id').all(String(runId)).map(mapFindingLink),
+    saveFindingLink: ({ id = randomUUID(), runId, findingKind, findingRef, targetType, targetId, snapshot = {}, createdBy = null }) => {
+      db.prepare('INSERT INTO special_gas_finding_links (id, run_id, finding_kind, finding_ref, target_type, target_id, snapshot_json, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, runId, findingKind, findingRef, targetType, targetId, JSON.stringify(snapshot || {}), createdBy, now())
+      return mapFindingLink(db.prepare('SELECT * FROM special_gas_finding_links WHERE id = ?').get(id))
+    },
+    listCaseEvidenceLinks: (runId) => db.prepare('SELECT * FROM special_gas_case_evidence_links WHERE run_id = ? ORDER BY created_at, id').all(String(runId)).map(mapCaseEvidenceLink),
+    saveCaseEvidenceLink: ({ id = randomUUID(), runId, accidentExternalId, linkSource, payload = {} }) => {
+      db.prepare(`
+        INSERT INTO special_gas_case_evidence_links (id, run_id, accident_external_id, link_source, payload_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(run_id, accident_external_id, link_source) DO UPDATE SET payload_json = excluded.payload_json
+      `).run(id, runId, accidentExternalId, linkSource, JSON.stringify(payload || {}), now())
+      return mapCaseEvidenceLink(db.prepare('SELECT * FROM special_gas_case_evidence_links WHERE run_id = ? AND accident_external_id = ? AND link_source = ?').get(runId, accidentExternalId, linkSource))
+    }
   })
 }

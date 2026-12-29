@@ -1,4 +1,5 @@
 import { hasPermission } from '../auth/permissions.js'
+import { assertReportDocxRequest } from '../../shared/domain/specialGas/bridgeContract.js'
 
 function deny(sendJson, req, res) {
   sendJson(res, req.auth?.user ? 403 : 401, { code: req.auth?.user ? 'PERMISSION_DENIED' : 'AUTH_REQUIRED', message: req.auth?.user ? '权限不足。' : '请先登录。' })
@@ -12,7 +13,7 @@ function requirePermission(sendJson, req, res, permission) {
 
 function userId(req) { return req.auth?.user?.id || null }
 
-export default function registerSpecialGas(router, { specialGasService: service, service: serviceAlias, sendJson, sendAttachment, readJsonBody } = {}) {
+export default function registerSpecialGas(router, { specialGasService: service, specialGasBridgeService, service: serviceAlias, sendJson, sendAttachment, readJsonBody } = {}) {
   const activeService = service || serviceAlias
   if (!activeService) return
 
@@ -61,6 +62,39 @@ export default function registerSpecialGas(router, { specialGasService: service,
     if (!run) { sendJson(res, 404, { code: 'SPECIAL_GAS_RUN_NOT_FOUND', message: '分析运行不存在。' }); return }
     sendJson(res, 200, { run })
   })
+  router.post('/api/domains/special-gas/analysis-runs/:id/promote-risk-point', async (req, res, _url, params) => {
+    if (!requirePermission(sendJson, req, res, 'data.import')) return
+    if (!specialGasBridgeService) { sendJson(res, 503, { code: 'BRIDGE_UNAVAILABLE', message: '桥接服务不可用。' }); return }
+    try {
+      const result = await specialGasBridgeService.promoteRiskPoint(params.id, await readJsonBody(req), { userId: userId(req) })
+      sendJson(res, result.created ? 201 : 200, result)
+    } catch (error) {
+      const status = error?.code === 'SPECIAL_GAS_RUN_NOT_FOUND' || error?.code === 'FINDING_NOT_FOUND' ? 404 : 400
+      sendJson(res, status, { code: error?.code || 'PROMOTE_RISK_POINT_FAILED', message: error?.message || '转入风险点失败。' })
+    }
+  })
+  router.post('/api/domains/special-gas/analysis-runs/:id/promote-measure', async (req, res, _url, params) => {
+    if (!requirePermission(sendJson, req, res, 'data.edit')) return
+    if (!specialGasBridgeService) { sendJson(res, 503, { code: 'BRIDGE_UNAVAILABLE', message: '桥接服务不可用。' }); return }
+    try {
+      const result = await specialGasBridgeService.promoteMeasure(params.id, await readJsonBody(req), { userId: userId(req) })
+      sendJson(res, result.created ? 201 : 200, result)
+    } catch (error) {
+      const status = error?.code === 'SPECIAL_GAS_RUN_NOT_FOUND' || error?.code === 'FINDING_NOT_FOUND' ? 404 : 400
+      sendJson(res, status, { code: error?.code || 'PROMOTE_MEASURE_FAILED', message: error?.message || '转入整改项失败。' })
+    }
+  })
+  router.get('/api/domains/special-gas/analysis-runs/:id/related-cases', async (req, res, url, params) => {
+    if (!requirePermission(sendJson, req, res, 'workbench.read')) return
+    if (!specialGasBridgeService) { sendJson(res, 503, { code: 'BRIDGE_UNAVAILABLE', message: '桥接服务不可用。' }); return }
+    try {
+      const related = await specialGasBridgeService.listRelatedCases(params.id, { limit: url.searchParams.get('limit') })
+      sendJson(res, 200, related)
+    } catch (error) {
+      const status = error?.code === 'SPECIAL_GAS_RUN_NOT_FOUND' ? 404 : 400
+      sendJson(res, status, { code: error?.code || 'RELATED_CASES_FAILED', message: error?.message || '相似案例检索失败。' })
+    }
+  })
   router.post('/api/domains/special-gas/telemetry/replay', async (req, res) => {
     if (!requirePermission(sendJson, req, res, 'analysis.run')) return
     try {
@@ -73,9 +107,15 @@ export default function registerSpecialGas(router, { specialGasService: service,
   router.post('/api/domains/special-gas/reports/docx', async (req, res) => {
     if (!requirePermission(sendJson, req, res, 'report.export')) return
     const body = await readJsonBody(req)
-    if (!body || Object.keys(body).some((key) => key !== 'runId') || !String(body.runId || '').trim()) { sendJson(res, 400, { code: 'INVALID_REPORT_REQUEST', message: '报告导出只允许提交 runId。' }); return }
+    let request
     try {
-      const report = await activeService.createReport(String(body.runId), { userId: userId(req) })
+      request = assertReportDocxRequest(body)
+    } catch (error) {
+      sendJson(res, 400, { code: 'INVALID_REPORT_REQUEST', message: error?.message || '报告导出只允许提交 runId、compareRunId 与 sections。' })
+      return
+    }
+    try {
+      const report = await activeService.createReport(request.runId, { userId: userId(req), compareRunId: request.compareRunId, sections: request.sections })
       sendAttachment(res, report.filename, report.buffer)
     } catch (error) {
       sendJson(res, 409, { code: error?.code || 'SPECIAL_GAS_REPORT_FAILED', message: error?.message || '报告生成失败。' })

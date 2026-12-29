@@ -1,6 +1,6 @@
 /**
  * 语义相似度桥接: 调用后端 /api/semantic/similarity
- * 后端使用 sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 (Reimers & Gurevych, 2019)
+ * 后端使用本地 ONNX bge-small-zh-v1.5（CLS 池化 + L2 归一化）
  * 本地无可用 Python 环境时降级到归一化编辑距离。
  */
 import { apiJson } from '../apiClient.js'

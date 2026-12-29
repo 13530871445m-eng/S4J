@@ -1,23 +1,78 @@
 GAS_CONSTANT = 8.314462618
 
 
-def _derivatives(state, payload):
-    cabinet, room, released, exhausted = state
-    flow = max(float(payload.get('massFlowKgS', 0.0)), 0.0)
+def _flow_at(payload, time_seconds):
+    series = payload.get('massFlowSeriesKgS')
+    times = payload.get('timeSeconds')
+    if isinstance(series, list) and series:
+        if isinstance(times, list) and len(times) == len(series):
+            if time_seconds <= times[0]:
+                return max(float(series[0]), 0.0)
+            for index in range(1, len(times)):
+                if time_seconds <= times[index]:
+                    left_t = float(times[index - 1])
+                    right_t = float(times[index])
+                    span = max(right_t - left_t, 1e-12)
+                    weight = (time_seconds - left_t) / span
+                    return max((1.0 - weight) * float(series[index - 1]) + weight * float(series[index]), 0.0)
+            return max(float(series[-1]), 0.0)
+        return max(float(series[0]), 0.0)
+    base = max(float(payload.get('massFlowKgS', 0.0)), 0.0)
+    shutdown_start = payload.get('shutdownCommandSeconds')
+    shutdown_end = payload.get('shutdownCompleteSeconds')
+    if shutdown_start in (None, '') or payload.get('shutdownAvailable') is False:
+        return base
+    start = float(shutdown_start)
+    end = float(shutdown_end if shutdown_end not in (None, '') else start)
+    if time_seconds <= start:
+        return base
+    if end <= start or time_seconds >= end:
+        return 0.0
+    return base * max(0.0, (end - time_seconds) / (end - start))
+
+
+def _derivatives(state, payload, time_seconds):
+    cabinet, room, released, lev_exhausted, room_exhausted, scrubbed, stack = state
+    flow = _flow_at(payload, time_seconds)
     cabinet_volume = float(payload['cabinetVolumeM3'])
     room_volume = float(payload['roomVolumeM3'])
     mixing_flow = max(float(payload.get('mixingFlowM3S', 0.0)), 0.0)
-    exhaust_flow = max(float(payload.get('exhaustFlowM3S', 0.0)), 0.0)
-    transfer = mixing_flow * max(cabinet, 0.0) / cabinet_volume
-    exhausted_rate = exhaust_flow * max(room, 0.0) / room_volume
-    return (flow - transfer, transfer - exhausted_rate, flow, exhausted_rate)
+    lev_flow = payload.get('levFlowM3S')
+    if lev_flow in (None, ''):
+        lev_flow = payload.get('exhaustFlowM3S', 0.0)
+    lev_flow = max(float(lev_flow or 0.0), 0.0)
+    room_exhaust = max(float(payload.get('roomExhaustFlowM3S', 0.0)), 0.0)
+    eta = float(payload.get('tailGasRemovalEfficiency', payload.get('scrubberEfficiency', 0.0)) or 0.0)
+    eta = min(max(eta, 0.0), 1.0)
+
+    if lev_flow <= 0.0:
+        # LEV 失效时释放全额逃逸到房间，不再假装气柜捕集。
+        escape = flow + mixing_flow * max(cabinet, 0.0) / cabinet_volume
+        lev_rate = 0.0
+        cabinet_in = 0.0
+    else:
+        cabinet_in = flow
+        lev_rate = lev_flow * max(cabinet, 0.0) / cabinet_volume
+        escape = mixing_flow * max(cabinet, 0.0) / cabinet_volume
+    room_rate = room_exhaust * max(room, 0.0) / room_volume
+    scrubbed_rate = eta * lev_rate
+    stack_rate = (1.0 - eta) * lev_rate
+    return (
+        cabinet_in - lev_rate - escape,
+        escape - room_rate,
+        flow,
+        lev_rate,
+        room_rate,
+        scrubbed_rate,
+        stack_rate,
+    )
 
 
-def _rk4(state, step, payload):
-    k1 = _derivatives(state, payload)
-    k2 = _derivatives(tuple(value + step * slope / 2.0 for value, slope in zip(state, k1)), payload)
-    k3 = _derivatives(tuple(value + step * slope / 2.0 for value, slope in zip(state, k2)), payload)
-    k4 = _derivatives(tuple(value + step * slope for value, slope in zip(state, k3)), payload)
+def _rk4(state, step, payload, time_seconds):
+    k1 = _derivatives(state, payload, time_seconds)
+    k2 = _derivatives(tuple(value + step * slope / 2.0 for value, slope in zip(state, k1)), payload, time_seconds + step / 2.0)
+    k3 = _derivatives(tuple(value + step * slope / 2.0 for value, slope in zip(state, k2)), payload, time_seconds + step / 2.0)
+    k4 = _derivatives(tuple(value + step * slope for value, slope in zip(state, k3)), payload, time_seconds + step)
     return tuple(max(0.0, value + step * (a + 2.0 * b + 2.0 * c + d) / 6.0) for value, a, b, c, d in zip(state, k1, k2, k3, k4))
 
 
@@ -35,6 +90,18 @@ def _concentration(mass, volume, payload):
     return mass_concentration / density * 1_000_000.0, 'ppm-v'
 
 
+def _event_times(payload):
+    marks = []
+    for key in ('shutdownCommandSeconds', 'shutdownCompleteSeconds', 'detectorTripSeconds'):
+        value = payload.get(key)
+        if value not in (None, ''):
+            marks.append(float(value))
+    series_times = payload.get('timeSeconds')
+    if isinstance(series_times, list):
+        marks.extend(float(value) for value in series_times)
+    return sorted(set(marks))
+
+
 def simulate_two_zone(payload):
     duration = float(payload.get('durationSeconds', 60.0))
     step = float(payload.get('timeStepSeconds', 0.5))
@@ -47,6 +114,9 @@ def simulate_two_zone(payload):
         max(float(payload.get('initialRoomMassKg', 0.0)), 0.0),
         0.0,
         0.0,
+        0.0,
+        0.0,
+        0.0,
     )
     initial_inventory = state[0] + state[1]
     concentration_unit = 'ppm-v' if payload.get('molarMassKgMol') not in (None, '') else 'mg/m3'
@@ -55,28 +125,73 @@ def simulate_two_zone(payload):
         cabinet_value, unit = _concentration(current[0], cabinet_volume, payload)
         room_value, _unit = _concentration(current[1], room_volume, payload)
         inventory = current[0] + current[1]
-        balance = current[2] - current[3] - (inventory - initial_inventory)
-        return cabinet_value, room_value, inventory, balance
+        exhausted = current[3] + current[4]
+        balance = current[2] - exhausted - (inventory - initial_inventory)
+        return cabinet_value, room_value, inventory, exhausted, balance
 
-    cabinet_value, room_value, inventory_value, balance_value = snapshot(state)
+    cabinet_value, room_value, inventory_value, exhausted_value, balance_value = snapshot(state)
     times = [0.0]
     cabinet_ppm = [cabinet_value]
     room_ppm = [room_value]
     released = [state[2]]
-    exhausted = [state[3]]
+    lev_exhausted = [state[3]]
+    room_exhausted = [state[4]]
+    exhausted = [exhausted_value]
+    scrubbed = [state[5]]
+    stack = [state[6]]
     inventory = [inventory_value]
     residual = [balance_value]
     elapsed = 0.0
+    discontinuities = [mark for mark in _event_times(payload) if 0.0 < mark < duration]
+    shutdown_time = payload.get('shutdownCompleteSeconds')
+    shutdown_time = None if shutdown_time in (None, '') else float(shutdown_time)
+    detector_available = payload.get('detectorAvailable', True) is not False
+    shutdown_available = payload.get('shutdownAvailable', True) is not False
+    threshold = payload.get('detectorThresholdPpm')
+    threshold = None if threshold in (None, '') else float(threshold)
+    detector_delay = max(float(payload.get('detectorDelaySeconds', 0.0) or 0.0), 0.0)
+    shutdown_delay = max(float(payload.get('shutdownDelaySeconds', 0.0) or 0.0), 0.0)
+    completion_delay = max(float(payload.get('shutdownCompletionDelaySeconds', 0.0) or 0.0), 0.0)
+    tripped_at = None
+
     while elapsed < duration - 1e-12:
         current_step = min(step, duration - elapsed)
-        state = _rk4(state, current_step, payload)
+        next_marks = [mark for mark in discontinuities if elapsed < mark < elapsed + current_step - 1e-15]
+        if next_marks:
+            current_step = min(next_marks) - elapsed
+        state = _rk4(state, current_step, payload, elapsed)
+        if (
+            tripped_at is None
+            and detector_available
+            and shutdown_available
+            and threshold is not None
+            and threshold > 0
+        ):
+            cabinet_now, _unit = _concentration(state[0], cabinet_volume, payload)
+            if cabinet_now >= threshold:
+                tripped_at = elapsed + current_step
+                command_at = tripped_at + detector_delay + shutdown_delay
+                complete_at = command_at + completion_delay
+                payload = {
+                    **payload,
+                    'detectorTripSeconds': tripped_at,
+                    'shutdownCommandSeconds': command_at,
+                    'shutdownCompleteSeconds': complete_at,
+                    'shutdownAvailable': True
+                }
+                shutdown_time = complete_at
+                discontinuities = [mark for mark in _event_times(payload) if 0.0 < mark < duration]
         elapsed += current_step
-        cabinet_value, room_value, inventory_value, balance_value = snapshot(state)
+        cabinet_value, room_value, inventory_value, exhausted_value, balance_value = snapshot(state)
         times.append(elapsed)
         cabinet_ppm.append(cabinet_value)
         room_ppm.append(room_value)
         released.append(state[2])
-        exhausted.append(state[3])
+        lev_exhausted.append(state[3])
+        room_exhausted.append(state[4])
+        exhausted.append(exhausted_value)
+        scrubbed.append(state[5])
+        stack.append(state[6])
         inventory.append(inventory_value)
         residual.append(balance_value)
     limitations = ['两区完全混合近似，不代表 CFD 局部浓度场']
@@ -89,9 +204,13 @@ def simulate_two_zone(payload):
         'cabinetPpm': cabinet_ppm,
         'roomPpm': room_ppm,
         'releasedMassKg': released,
+        'levExhaustedMassKg': lev_exhausted,
+        'roomExhaustedMassKg': room_exhausted,
         'exhaustedMassKg': exhausted,
+        'scrubbedMassKg': scrubbed,
+        'stackReleaseMassKg': stack,
+        'shutdownTimeSeconds': shutdown_time,
         'inventoryMassKg': inventory,
         'massBalanceResidualKg': residual,
         'limitations': limitations
     }
-

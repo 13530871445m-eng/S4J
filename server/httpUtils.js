@@ -12,7 +12,7 @@ export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'X-XSS-Protection': '1; mode=block',
-  'Content-Security-Policy': "default-src 'self'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains'
 }
 
@@ -37,6 +37,7 @@ export function sendJson(res, statusCode, payload) {
 
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'private, no-cache',
     ...corsHeaders()
   }
 
@@ -54,7 +55,10 @@ export function sendJson(res, statusCode, payload) {
 }
 
 export function sendNoContent(res) {
-  res.writeHead(204, corsHeaders())
+  res.writeHead(204, {
+    'Cache-Control': 'private, no-cache',
+    ...corsHeaders()
+  })
   res.end()
 }
 

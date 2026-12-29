@@ -33,9 +33,12 @@ function normalizePreviousEvent(event) {
   const signalIds = signalIdsOf(event)
   const providerId = String(event?.providerId || event?.snapshot?.providerId || '')
   const ruleId = String(event?.ruleId || 'threshold')
+  const canonicalKey = eventKey(providerId, signalIds, ruleId)
+  const storedEventKey = String(event?.eventKey || canonicalKey)
   return {
     ...event,
-    eventKey: String(event?.eventKey || eventKey(providerId, signalIds, ruleId)),
+    eventKey: canonicalKey,
+    storedEventKey,
     providerId,
     ruleId,
     signalIds,
@@ -221,8 +224,16 @@ export function evaluateWarningEvents(snapshot, { previousEvents = [], now = Dat
     }
   }
 
+  const events = [...eventMap.values()]
+  for (const event of previous) {
+    if (event.storedEventKey && event.storedEventKey !== event.eventKey) {
+      events.push(recoverEvent({ ...event, eventKey: event.storedEventKey }, timestamp))
+      transitions.push({ type: 'recovered', eventKey: event.storedEventKey, severity: event.severity, reason: 'stale-event-key' })
+    }
+  }
+
   return {
-    events: [...eventMap.values()],
+    events,
     transitions
   }
 }

@@ -33,7 +33,7 @@ describe('workbench consequence prediction and occurrence gate', () => {
     expect(wilsonInterval(0, 0)).toEqual({ lower: 0, upper: 1, mean: 0 })
   })
 
-  it('counts retrieved cases equally and keeps ranking scores out of the share', async () => {
+  it('weights retrieved cases with an RRF kernel and keeps ranking scores out of the share', async () => {
     const corpus = [
       { id: '1', 事故名称: '查询事故', 事故类型: '泄漏' },
       { id: '2', 事故名称: '高分爆炸', 事故类型: '爆炸', 死亡人数: 2, 受伤人数: 1 },
@@ -56,18 +56,19 @@ describe('workbench consequence prediction and occurrence gate', () => {
     })
     const explosion = result.predictions.find((item) => item.accidentType === '爆炸')
     const leak = result.predictions.find((item) => item.accidentType === '泄漏')
-    const weightedExplosionShare = (0.95 + 0.2) / (0.95 + 0.05 + 0.2)
+    const w1 = 1 / 61
+    const w2 = 1 / 62
+    const w3 = 1 / 63
+    const weightedExplosionShare = Number(((w1 + w3) / (w1 + w2 + w3)).toFixed(4))
 
     expect(result.method).toBe('retrieval-empirical-distribution')
     expect(result.sampleCount).toBe(3)
     expect(explosion.sampleCount).toBe(2)
-    expect(explosion.empiricalShare).toBe(wilsonInterval(2, 3).mean)
-    expect(explosion.shareInterval).toEqual({
-      lower: wilsonInterval(2, 3).lower,
-      upper: wilsonInterval(2, 3).upper
-    })
-    expect(leak.empiricalShare).toBe(wilsonInterval(1, 3).mean)
-    expect(explosion.empiricalShare).not.toBeCloseTo(weightedExplosionShare, 2)
+    expect(explosion.empiricalShare).toBe(weightedExplosionShare)
+    expect(explosion.intervalMethod).toBe('kish-wilson')
+    expect(leak.empiricalShare).toBe(Number((w2 / (w1 + w2 + w3)).toFixed(4)))
+    const rankingScoreWeightedShare = Number((((0.95 + 0.2) / (0.95 + 0.05 + 0.2))).toFixed(4))
+    expect(explosion.empiricalShare).not.toBe(rankingScoreWeightedShare)
     expect(explosion.typicalCases).toEqual([
       expect.objectContaining({ id: '2', rankingScore: 0.95, scoreKind: 'ranking-score' }),
       expect.objectContaining({ id: '4', rankingScore: 0.2, scoreKind: 'ranking-score' })
@@ -81,7 +82,7 @@ describe('workbench consequence prediction and occurrence gate', () => {
     expect(result.predictions.length).toBeGreaterThan(0)
     expect(result.predictions[0]).toEqual(expect.objectContaining({
       scoreKind: 'empirical-consequence-share',
-      intervalMethod: 'wilson',
+      intervalMethod: 'kish-wilson',
       empiricalShare: expect.any(Number),
       shareInterval: expect.objectContaining({ lower: expect.any(Number), upper: expect.any(Number) }),
       evidenceRefs: expect.any(Array)

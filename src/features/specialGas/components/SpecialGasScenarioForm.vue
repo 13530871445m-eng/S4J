@@ -1,5 +1,6 @@
 <script setup>
 import S4jButton from '@/components/ui/S4jButton.vue'
+import { FAB_CABINET_PRESETS, findFabCabinetPreset } from '../config/fabCabinetPresets.js'
 
 const props = defineProps({ draft: { type: Object, default: () => ({}) }, materials: { type: Array, default: () => [] }, equipment: { type: Array, default: () => [] } })
 const emit = defineEmits(['update:draft', 'save'])
@@ -16,10 +17,22 @@ function update(path, value) {
   emit('update:draft', next)
 }
 function numberInput(path) { return (event) => update(path, Number(event.target.value)) }
+function applyPreset(id) {
+  const preset = findFabCabinetPreset(id)
+  if (preset) emit('update:draft', structuredClone(preset.draft))
+}
 </script>
 
 <template>
   <form class="special-gas-form" @submit.prevent="emit('save')">
+    <fieldset class="preset-fieldset">
+      <legend>气柜预设工况</legend>
+      <div class="preset-list">
+        <button v-for="preset in FAB_CABINET_PRESETS" :key="preset.id" type="button" class="preset-button" :data-preset-id="preset.id" @click="applyPreset(preset.id)">
+          {{ preset.label }}
+        </button>
+      </div>
+    </fieldset>
     <div class="field"><label for="material-id">物质</label><select id="material-id" :value="valueAt('materialId')" @change="update('materialId', $event.target.value)"><option value="" disabled>请选择物质</option><option v-for="item in materials" :key="item.id" :value="item.id">{{ item.name }}</option></select></div>
     <div class="field"><label for="equipment-template-id">设备模板</label><select id="equipment-template-id" :value="valueAt('equipmentTemplateId')" @change="update('equipmentTemplateId', $event.target.value)"><option value="" disabled>请选择设备</option><option v-for="item in equipment" :key="item.id" :value="item.id">{{ item.name }}</option></select></div>
     <div class="field"><label for="leak-diameter">泄漏孔径</label><div class="unit-input"><input id="leak-diameter" type="number" inputmode="decimal" step="any" :value="valueAt('leak.diameter.value')" @input="numberInput('leak.diameter.value')" /><span data-unit="mm">mm</span></div></div>
@@ -38,10 +51,12 @@ function numberInput(path) { return (event) => update(path, Number(event.target.
 
 <style scoped>
 .special-gas-form { display: grid; gap: 12px; }
+.preset-fieldset { margin: 0; padding: 10px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); }
+.preset-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.preset-button { min-height: 40px; padding: 0 10px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); color: var(--s4j-text-primary); background: var(--s4j-surface-overlay); font-size: 16px; }
 .field { display: grid; gap: 5px; }
-label { color: var(--s4j-text-secondary); font-size:var(--s4j-text-md); }
+label, legend { color: var(--s4j-text-secondary); font-size:var(--s4j-text-md); }
 input,select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); color: var(--s4j-text-primary); background: var(--s4j-surface-overlay); font-size: 16px; }
 .unit-input { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; }
 .unit-input span { color: var(--s4j-accent-soft); font-size:var(--s4j-text-base); white-space: nowrap; }
 </style>
-

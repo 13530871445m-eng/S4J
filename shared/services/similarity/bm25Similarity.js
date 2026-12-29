@@ -3,12 +3,14 @@
  * 标准: Robertson & Zaragoza (2009) "The Probabilistic Relevance Framework: BM25 and Beyond"
  */
 import { normalizeText } from '../../utils/dataFormat.js'
+import { tokenizeChemicalDomain } from './chemicalDomainLexicon.js'
 
 const TOKEN_PATTERN = /[\u4e00-\u9fa5]|[A-Za-z][A-Za-z0-9_-]+|\d+(?:\.\d+)?/g
 
-function tokenize(text = '') {
+function tokenize(text = '', { domain = true } = {}) {
   const cleaned = normalizeText(text)
   if (!cleaned) return []
+  if (domain) return tokenizeChemicalDomain(cleaned)
   return cleaned.match(TOKEN_PATTERN) || []
 }
 

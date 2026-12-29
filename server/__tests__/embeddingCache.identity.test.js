@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('node:fs', () => ({
   existsSync: () => true,
   mkdirSync: () => {},
+  readdirSync: () => [],
+  statSync: () => ({ mtimeMs: 0 }),
+  unlinkSync: () => {},
   readFileSync: () => {
     throw new Error('cache miss')
   },

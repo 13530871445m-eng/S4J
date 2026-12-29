@@ -10,20 +10,37 @@ import InterlockTimeline from '../components/InterlockTimeline.vue'
 import SpecialGasAssessmentTabs from '../components/SpecialGasAssessmentTabs.vue'
 import SpecialGasCausalGraph from '../components/SpecialGasCausalGraph.vue'
 import SpecialGasEvidenceDrawer from '../components/SpecialGasEvidenceDrawer.vue'
+import SpecialGasPromoteModal from '../components/SpecialGasPromoteModal.vue'
+import SpecialGasReportPreview from '../components/SpecialGasReportPreview.vue'
 import S4jLoading from '@/components/ui/S4jLoading.vue'
 import { notifyCaught, notifySuccess } from '@/services/notify.js'
+import { useAccount } from '@/stores/account.js'
 import { useSpecialGasWorkspaceStore } from '../stores/specialGasWorkspace.js'
+import { promoteMeasure, promoteRiskPoint } from '../services/specialGasApi.js'
 
 const store = useSpecialGasWorkspaceStore()
+const account = useAccount()
 const evidenceOpen = ref(false)
 const selectedEvidence = ref('')
+const promoteOpen = ref(false)
+const promoteTarget = ref({ findingKind: '', findingRef: '', title: '' })
+const canWrite = computed(() => account.hasPermission('data.edit') || account.hasPermission('data.import'))
 const defaultSimulationSignals = [
   { recordedAt: '2026-07-14T00:00:00.000Z', status: 'normal', signals: { cabinetPpm: 0.4, roomPpm: 0, exhaustFlowM3h: 720 } },
   { recordedAt: '2026-07-14T00:00:10.000Z', status: 'warning', signals: { cabinetPpm: 18.5, roomPpm: 1.2, exhaustFlowM3h: 715 } }
 ]
 const simulationSnapshot = { provider: 'simulation', sourceType: 'simulation', quality: 'synthetic', scenarioId: 'connection-leak', seed: 20260714, generatedAt: '2026-07-14T00:00:00.000Z', signals: defaultSimulationSignals }
 const defaultDraft = { materialId: 'hydrogen-v1', equipmentTemplateId: 'gas-cabinet-v1', leak: { diameter: { value: 2, unit: 'mm' }, upstreamPressure: { value: 0.8, unit: 'MPa' }, downstreamPressure: { value: 101325, unit: 'Pa' }, temperature: { value: 25, unit: 'C' }, dischargeCoefficient: 0.72 }, environment: { cabinetVolume: { value: 1.2, unit: 'm3' }, roomVolume: { value: 80, unit: 'm3' }, exhaustFlow: { value: 720, unit: 'm3/h' } }, telemetry: simulationSnapshot, barriers: { detectorDelaySeconds: 2, shutdownDelaySeconds: 3, tailGasRemovalEfficiency: 0.8 } }
-const series = computed(() => { const result = store.run?.result?.concentration || {}; return (result.timeSeconds || []).map((time, index) => ({ timeSeconds: time, cabinetPpm: result.cabinetPpm?.[index] || 0, roomPpm: result.roomPpm?.[index] || 0 })) })
+function seriesFromRun(run) {
+  const result = run?.result?.concentration || {}
+  return (result.timeSeconds || []).map((time, index) => ({ timeSeconds: time, cabinetPpm: result.cabinetPpm?.[index] || 0, roomPpm: result.roomPpm?.[index] || 0 }))
+}
+const series = computed(() => seriesFromRun(store.baselineRun || store.run))
+const compareSeries = computed(() => store.compareRun ? seriesFromRun(store.compareRun) : [])
+const diameterError = computed(() => {
+  const value = Number(store.draft?.leak?.diameter?.value)
+  return Number.isFinite(value) && value <= 0 ? '泄漏孔径必须大于 0' : ''
+})
 const telemetrySnapshot = computed(() => store.telemetryReplay || simulationSnapshot)
 const reportReady = computed(() => Boolean(store.run?.id))
 const resultStep = computed(() => ['consequence', 'barriers', 'report'].includes(store.step))
@@ -39,6 +56,10 @@ onMounted(() => {
   store.loadCatalog().catch((error) => notifyCaught(error, '特气目录加载失败'))
 })
 async function saveScenario() {
+  if (diameterError.value) {
+    notifyCaught(new Error(diameterError.value), diameterError.value)
+    return
+  }
   try {
     const scenario = await store.saveScenario()
     if (!scenario?.id) return
@@ -104,6 +125,30 @@ async function validateReplay(overrideSamples, baseSnapshot = telemetrySnapshot.
     notifyCaught(error, '遥测回放校验失败')
   }
 }
+function openPromote(target) {
+  promoteTarget.value = target
+  promoteOpen.value = true
+}
+async function submitPromote(kind, payload) {
+  if (!store.run?.id) return
+  try {
+    if (kind === 'risk') await promoteRiskPoint(store.run.id, payload)
+    else await promoteMeasure(store.run.id, payload)
+    notifySuccess(kind === 'risk' ? '已转入风险点' : '已转入整改项')
+    promoteOpen.value = false
+  } catch (error) {
+    notifyCaught(error, '转入台账失败')
+  }
+}
+async function rerunCompare() {
+  try {
+    const scenario = await store.saveScenario()
+    if (!scenario?.id) return
+    await store.runAnalysis(scenario.id)
+  } catch (error) {
+    notifyCaught(error, '对照工况重算失败')
+  }
+}
 async function exportReport() {
   try {
     const blob = await store.downloadReport()
@@ -142,6 +187,7 @@ async function exportReport() {
     <SpecialGasStepBar :step="store.step" @change="store.step = $event" />
     <div :class="['special-gas-layout', { 'special-gas-layout--result': resultStep, 'summary-collapsed': resultStep && summaryCollapsed }]">
       <aside v-if="!resultStep" class="special-gas-input">
+        <p v-if="diameterError" class="report-error" role="alert">{{ diameterError }}</p>
         <SpecialGasScenarioForm v-if="store.step === 'scenario'" :draft="store.draft || defaultDraft" :materials="store.catalog.materials" :equipment="store.catalog.equipment" @update:draft="store.setDraft" @save="saveScenario" />
         <SpecialGasTelemetryPanel
           v-else
@@ -166,6 +212,17 @@ async function exportReport() {
             <div><dt>排风量</dt><dd>{{ quantityText(activeDraft.environment?.exhaustFlow) }}</dd></div>
           </dl>
           <button type="button" @click="store.step = 'scenario'">返回修改参数</button>
+          <button type="button" @click="store.cloneAsCompare()">克隆为对照工况 B</button>
+          <label for="quick-exhaust">排风量微调</label>
+          <input id="quick-exhaust" type="number" :value="activeDraft.environment?.exhaustFlow?.value" @change="store.applyQuickTweak('environment.exhaustFlow.value', Number($event.target.value))" />
+          <label for="quick-diameter">孔径微调</label>
+          <input id="quick-diameter" type="number" :value="activeDraft.leak?.diameter?.value" @change="store.applyQuickTweak('leak.diameter.value', Number($event.target.value))" />
+          <label for="quick-pressure">压力微调</label>
+          <input id="quick-pressure" type="number" :value="activeDraft.leak?.upstreamPressure?.value" @change="store.applyQuickTweak('leak.upstreamPressure.value', Number($event.target.value))" />
+          <label for="quick-shutdown">切断延迟微调</label>
+          <input id="quick-shutdown" type="number" :value="activeDraft.barriers?.shutdownDelaySeconds" @change="store.applyQuickTweak('barriers.shutdownDelaySeconds', Number($event.target.value))" />
+          <button type="button" @click="rerunCompare">按当前参数重算</button>
+          <p v-if="store.compareDraft && store.baselineDraft">对照工况已建立，基准 A 参数保持不变。</p>
         </div>
       </aside>
       <main class="special-gas-main">
@@ -179,14 +236,14 @@ async function exportReport() {
         <template v-else-if="store.step === 'consequence'">
           <template v-if="store.run?.result">
             <SpecialGasResultSummary :run="store.run" />
-            <ConcentrationChart :series="series" :thresholds="store.run.result.consequence?.thresholdCrossings || []" :max-points="600" />
+            <ConcentrationChart :series="series" :compare-series="compareSeries" :events="store.run.result.interlock?.events || []" :shutdown-time-seconds="store.run.result.concentration?.shutdownTimeSeconds ?? store.run.result.interlock?.shutdownTimeSeconds ?? null" :thresholds="store.run.result.consequence?.thresholdCrossings || []" :max-points="600" />
           </template>
           <p v-else>尚无服务端分析结果。</p>
         </template>
         <template v-else-if="store.step === 'barriers'">
           <template v-if="store.run?.result">
             <InterlockTimeline :events="store.run.result.interlock?.events" />
-            <SpecialGasAssessmentTabs :fmea="store.run.result.fmea" :hazop="store.run.result.hazop" :lopa="store.run.result.lopa" @open-evidence="openEvidence" />
+            <SpecialGasAssessmentTabs :fmea="store.run.result.fmea" :hazop="store.run.result.hazop" :lopa="store.run.result.lopa" :can-write="canWrite" @open-evidence="openEvidence" @promote="openPromote" />
             <SpecialGasCausalGraph :graph="store.run.result.graph" @open-evidence="openEvidence" />
           </template>
           <p v-else>尚无服务端屏障评估结果。</p>
@@ -194,6 +251,7 @@ async function exportReport() {
         <section v-else class="report-workspace" aria-labelledby="special-gas-report-title">
           <h2 id="special-gas-report-title">报告与证据</h2>
           <p>报告由服务端根据运行 ID 生成；研究级结果不代表现场验证，只有完成外部验证后才能正式发布。</p>
+          <SpecialGasReportPreview :run="store.baselineRun || store.run" :compare-run="store.compareRun" :related-cases="store.relatedCases" />
           <button data-report-export type="button" :disabled="!reportReady || store.reportStatus === 'exporting'" @click="exportReport">{{ store.reportStatus === 'exporting' ? '正在导出…' : '导出 DOCX 报告' }}</button>
           <p v-if="store.reportStatus === 'failed'" class="report-error">{{ store.reportError || '报告导出失败。' }}</p>
           <p v-else-if="!reportReady">完成一次服务端分析后才能导出报告。</p>
@@ -201,7 +259,8 @@ async function exportReport() {
         </section>
       </main>
     </div>
-    <SpecialGasEvidenceDrawer :open="evidenceOpen" :records="store.evidence" :selected-ref="selectedEvidence" @close="evidenceOpen = false" @select="selectedEvidence = $event" />
+    <SpecialGasEvidenceDrawer :open="evidenceOpen" :records="store.evidence" :related-cases="store.relatedCases" :selected-ref="selectedEvidence" @close="evidenceOpen = false" @select="selectedEvidence = $event" />
+    <SpecialGasPromoteModal :open="promoteOpen" :finding-kind="promoteTarget.findingKind" :finding-ref="promoteTarget.findingRef" :title="promoteTarget.title" :can-write="canWrite" @close="promoteOpen = false" @promote-risk-point="submitPromote('risk', $event)" @promote-measure="submitPromote('measure', $event)" />
   </section>
 </template>
 
@@ -224,6 +283,8 @@ h2 { margin: 2px 0 0; font-size: var(--s4j-text-lg); }
 .special-gas-summary dt { color: var(--s4j-text-secondary); font-size: var(--s4j-text-base); }
 .special-gas-summary dd { margin: 0; font-size: var(--s4j-text-md); }
 .special-gas-summary button { min-height: 40px; padding: 0 12px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); color: var(--s4j-accent-soft); background: var(--s4j-accent-bg); cursor: pointer; }
+.special-gas-summary label { color: var(--s4j-text-secondary); font-size: 16px; }
+.special-gas-summary input { min-height: 44px; font-size: 16px; padding: 0 10px; }
 .report-workspace { display:grid; gap:14px; } .report-workspace h2 { margin:0; } .report-workspace p { margin:0; color:var(--s4j-text-secondary); } .report-workspace button { min-height:44px; padding:0 14px; border:1px solid var(--s4j-border); border-radius:var(--s4j-radius-control); color:var(--s4j-accent-soft); background:color-mix(in srgb, var(--s4j-accent) 15%, transparent); } .report-workspace button:disabled { opacity:.45; } .report-success { color:var(--s4j-accent-soft) !important; } .report-error { color:var(--risk-high) !important; }
 @media (max-width: 1080px) { .special-gas-layout { grid-template-columns: 1fr; } .special-gas-heading { flex-direction: column; } }
 </style>

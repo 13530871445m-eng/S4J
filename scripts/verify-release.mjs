@@ -7,6 +7,7 @@ import {
   listFiles,
   projectRoot,
   releaseFileEntries,
+  RELEASE_SIZE_LIMIT_BYTES,
   RELEASE_VERSION,
   validateAccidentData
 } from './releaseCommon.mjs'
@@ -28,9 +29,6 @@ export function findLatestRelease(rootDir = projectRoot) {
 function assertRequiredLayout(releaseDir) {
   const projectDir = path.join(releaseDir, '01程序', '项目文件')
   const required = [
-    'src/App.vue',
-    'src/views/WorkbenchPage.vue',
-    'src/features/specialGas',
     'server/index.js',
     'server/app/lifecycle.js',
     'server/routes/router.js',
@@ -38,10 +36,13 @@ function assertRequiredLayout(releaseDir) {
     'server/workspace/accidents.json',
     'public/data/accidents.json',
     'dist/.vite/manifest.json',
+    'dist/index.html',
     'node_modules',
-    '.venv_runtime/Scripts/python.exe',
-    '.venv_runtime/pyvenv.cfg',
+    '_runtime/python/python.exe',
     '_runtime/node/node.exe',
+    'server/models/bge-small-zh-v1.5-onnx/model_fp32.onnx',
+    'server/models/bge-small-zh-v1.5-onnx/tokenizer.json',
+    'server/models/bge-small-zh-v1.5-onnx/model_manifest.json',
     'Start-S4J-Workspace.bat',
     'Stop-S4J-Workspace.bat'
   ]
@@ -58,7 +59,13 @@ function assertForbiddenFiles(releaseDir) {
     const basename = segments.at(-1) || ''
     if (segments.includes('.git') || segments.includes('.superpowers') || segments.includes('archives')) forbidden.push(relative)
     if (segments.includes('python-cache') || segments.includes('gnn-runs')) forbidden.push(relative)
-    if (/\.(?:sqlite|db)(?:[-.].*)?$/i.test(basename) || /\.(?:wal|shm|log)$/i.test(basename)) forbidden.push(relative)
+    if (relative === '01程序/项目文件/src' || relative.startsWith('01程序/项目文件/src/')) forbidden.push(relative)
+    if (segments.includes('gold-case-review') || segments.includes('source-backed-review')) forbidden.push(relative)
+    if (basename === 'pyvenv.cfg' || basename === 'vite.config.js') forbidden.push(relative)
+    if (/\.(?:sqlite|db)(?:[-.].*)?$/i.test(basename) || /\.(?:wal|shm|log|key|dpapi)$/i.test(basename)) forbidden.push(relative)
+    const sitePackagesIndex = segments.lastIndexOf('site-packages')
+    const packageName = sitePackagesIndex >= 0 ? (segments[sitePackagesIndex + 1] || '') : ''
+    if (/^(?:torch|torch_geometric|transformers|sympy)(?:[-_].*)?$/i.test(packageName)) forbidden.push(relative)
   }
   if (forbidden.length > 0) throw new Error(`Forbidden runtime files in release: ${forbidden.slice(0, 10).join(', ')}`)
 }
@@ -107,7 +114,11 @@ export function verifyRelease(releaseDir) {
     throw new Error('Release manifest file list or hash is stale')
   }
   const checksumCount = verifyChecksums(releaseDir, actualEntries)
-  return { releaseDir, version: packageJson.version, accidentCount: data.count, fileCount: actualEntries.length, checksumCount }
+  const bytes = listFiles(projectDir).reduce((sum, file) => sum + file.size, 0)
+  if (bytes >= RELEASE_SIZE_LIMIT_BYTES) {
+    throw new Error(`Release package size ${bytes} B exceeds ${RELEASE_SIZE_LIMIT_BYTES} B`)
+  }
+  return { releaseDir, version: packageJson.version, accidentCount: data.count, fileCount: actualEntries.length, checksumCount, bytes }
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)

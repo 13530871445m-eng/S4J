@@ -37,6 +37,12 @@ describe('special gas validation metrics', () => {
     expect(result.unsupportedConclusionRateMax).toBe(1)
   })
 
+  it('treats an empty conclusions array as a failed unsupported-conclusion metric', () => {
+    const result = computeSpecialGasCaseMetrics(reference, { ...reference, conclusions: [] })
+    expect(result.unsupportedConclusionRateMax).toBe(1)
+    expect(result.formalEvidence.conclusionCount).toBe(0)
+  })
+
   it('aggregates case values with seeded bootstrap intervals and threshold failures', () => {
     const caseMetrics = [
       { caseId: 'case-1', releaseAnalyticRelativeErrorMax: 0, massBalanceRelativeResidualMax: 0, thresholdCrossingMaeSeconds: 0, interlockSequenceExactMatchRate: 1, fmeaMacroF1: 1, hazopMacroF1: 1, lopaIndependenceViolationRecall: 1, evidenceCompletenessRate: 1, unsupportedConclusionRateMax: 0 },

@@ -1,11 +1,11 @@
 <script setup>
 import S4jDataTable from '@/components/ui/S4jDataTable.vue'
-defineProps({ rows: { type: Array, default: () => [] } })
-defineEmits(['open-evidence'])
+defineProps({ rows: { type: Array, default: () => [] }, canWrite: { type: Boolean, default: false } })
+defineEmits(['open-evidence', 'promote'])
 </script>
 <template>
   <S4jDataTable title="FMEA" min-width="720px">
-    <thead><tr><th>部件</th><th>功能</th><th>失效模式</th><th>S/O/D</th><th>排序分值</th><th>证据</th></tr></thead>
+    <thead><tr><th>部件</th><th>功能</th><th>失效模式</th><th>S/O/D</th><th>排序分值</th><th>证据</th><th>台账</th></tr></thead>
     <tbody>
       <tr v-for="row in rows" :key="row.id || row.component">
         <td>{{ row.component }}</td>
@@ -14,6 +14,7 @@ defineEmits(['open-evidence'])
         <td>{{ row.severity ?? '—' }}/{{ row.occurrence ?? '—' }}/{{ row.detectability ?? '—' }}</td>
         <td>{{ row.rankingScore ?? '—' }}<small>（仅用于排序）</small></td>
         <td><button type="button" @click="$emit('open-evidence', row.evidenceRefs?.[0])">查看</button></td>
+        <td><button v-if="canWrite" type="button" @click="$emit('promote', { findingKind: 'fmea', findingRef: row.id || row.component, title: row.failureMode || row.component })">转台账</button></td>
       </tr>
     </tbody>
   </S4jDataTable>
