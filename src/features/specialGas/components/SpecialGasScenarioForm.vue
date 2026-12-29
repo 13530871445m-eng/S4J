@@ -1,6 +1,6 @@
 <script setup>
 import S4jButton from '@/components/ui/S4jButton.vue'
-import { FAB_CABINET_PRESETS, findFabCabinetPreset } from '../config/fabCabinetPresets.js'
+import { FAB_CABINET_PRESETS, FAB_P2_PRESETS, findFabCabinetPreset } from '../config/fabCabinetPresets.js'
 import { cabinetLopaHasCommonCause, withCabinetLopaCommonCause } from '../../../../shared/domain/specialGas/defaultCabinetLopa.js'
 
 const props = defineProps({ draft: { type: Object, default: () => ({}) }, materials: { type: Array, default: () => [] }, equipment: { type: Array, default: () => [] } })
@@ -42,6 +42,9 @@ function toggleCommonCause(event) {
         <button v-for="preset in FAB_CABINET_PRESETS" :key="preset.id" type="button" class="preset-button" :data-preset-id="preset.id" @click="applyPreset(preset.id)">
           {{ preset.label }}
         </button>
+        <button v-for="preset in FAB_P2_PRESETS" :key="preset.id" type="button" class="preset-button" :data-preset-id="preset.id" @click="applyPreset(preset.id)">
+          {{ preset.label }}
+        </button>
       </div>
     </fieldset>
     <div class="field"><label for="material-id">物质</label><select id="material-id" :value="valueAt('materialId')" @change="update('materialId', $event.target.value)"><option value="" disabled>请选择物质</option><option v-for="item in materials" :key="item.id" :value="item.id">{{ item.name }}</option></select></div>
@@ -58,6 +61,8 @@ function toggleCommonCause(event) {
     <div class="field"><label for="shutdown-delay">切断延迟</label><div class="unit-input"><input id="shutdown-delay" type="number" inputmode="decimal" step="any" :value="valueAt('barriers.shutdownDelaySeconds')" @input="numberInput('barriers.shutdownDelaySeconds', $event)" @change="numberInput('barriers.shutdownDelaySeconds', $event)" /><span data-unit="s">s</span></div></div>
     <div class="field"><label for="removal-efficiency">尾气处理效率</label><div class="unit-input"><input id="removal-efficiency" type="number" inputmode="decimal" min="0" max="1" step="0.01" :value="valueAt('barriers.tailGasRemovalEfficiency')" @input="numberInput('barriers.tailGasRemovalEfficiency', $event)" @change="numberInput('barriers.tailGasRemovalEfficiency', $event)" /><span data-unit="ratio">0–1</span></div></div>
     <div class="field checkbox-field"><label for="lopa-common-cause"><input id="lopa-common-cause" type="checkbox" :checked="cabinetLopaHasCommonCause(draft.lopa)" @change="toggleCommonCause" />探测器与切断阀共用独立组（共因）</label></div>
+    <div class="field"><label for="interlock-voting">联锁表决</label><select id="interlock-voting" :value="valueAt('interlockPolicy.voting', '1oo1')" @change="update('interlockPolicy.voting', $event.target.value)"><option value="1oo1">1oo1</option><option value="1oo2">1oo2</option><option value="2oo2">2oo2</option><option value="2oo3">2oo3</option></select></div>
+    <div class="field"><label for="detector-count">探测器数量</label><div class="unit-input"><input id="detector-count" type="number" inputmode="numeric" min="1" max="8" step="1" :value="valueAt('interlockPolicy.detectorCount', 1)" @input="numberInput('interlockPolicy.detectorCount', $event)" @change="numberInput('interlockPolicy.detectorCount', $event)" /><span data-unit="count">台</span></div></div>
     <S4jButton type="submit">保存场景</S4jButton>
   </form>
 </template>

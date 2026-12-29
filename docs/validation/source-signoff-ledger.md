@@ -21,6 +21,15 @@
 | gb-t-50493-2019 | GB/T 50493-2019 | 待人工填写 |  |  | candidate |
 | gbz-2-1-2019 | GBZ 2.1-2019 表1 | 待人工填写 |  |  | candidate |
 
+## P2 新增候选来源（未签字前一律 candidate）
+
+| 来源 ID | 原件 | 精确条文/表号 | 核验人 | 核验日期 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| nist-phosphine | NIST Chemistry WebBook: Phosphine | 待人工填写 |  |  | candidate |
+| nist-arsine | NIST Chemistry WebBook: Arsine | 待人工填写 |  |  | candidate |
+| nist-ammonia | NIST Chemistry WebBook: Ammonia | 待人工填写 |  |  | candidate |
+| tno-probit | TNO Green Book / Probit 系数原件 | 待人工填写 |  |  | candidate |
+
 ## 商业标准（未签字前一律 candidate）
 
 | 来源 ID | 状态 |

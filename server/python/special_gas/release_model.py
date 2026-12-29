@@ -1,5 +1,10 @@
 import math
 
+if __package__:
+    from .two_phase_flash import calculate_two_phase_release
+else:
+    from two_phase_flash import calculate_two_phase_release
+
 
 def _positive(payload, key):
     value = float(payload[key])
@@ -155,13 +160,18 @@ def calculate_release(payload):
         raise ValueError('gamma must be greater than 1')
 
     mode = str(payload.get('mode') or 'steady')
+    if mode == 'two-phase':
+        result = calculate_two_phase_release(payload, diameter, coefficient)
+        result['leakDiameterM'] = leak_diameter
+        result['rfoDiameterM'] = rfo_diameter
+        return result
     if mode == 'transient':
         result = _transient_release(payload, diameter, coefficient, gamma, molar_mass, temperature, downstream)
         result['leakDiameterM'] = leak_diameter
         result['rfoDiameterM'] = rfo_diameter
         return result
     if mode != 'steady':
-        raise ValueError('mode must be steady or transient')
+        raise ValueError('mode must be steady, transient or two-phase')
 
     steady = _steady_mass_flow(upstream, downstream, temperature, diameter, coefficient, gamma, molar_mass)
     return {

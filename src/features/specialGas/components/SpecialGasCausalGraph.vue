@@ -1,10 +1,35 @@
 <script setup>
 import { computed } from 'vue'
+import AccimapWaterfall from '@/components/analysis/AccimapWaterfall.vue'
 
 const props = defineProps({
   graph: { type: Object, default: () => ({ nodes: [], edges: [] }) }
 })
-const emit = defineEmits(['open-evidence'])
+const emit = defineEmits(['open-evidence', 'select-node'])
+
+const LANE_DEFS = Object.freeze([
+  { id: 'lane-management', levelId: 4, levelLabel: '管理与复核', types: ['management'] },
+  { id: 'lane-equipment', levelId: 3, levelLabel: '设备与偏差', types: ['equipment', 'failure-mode', 'deviation'] },
+  { id: 'lane-barrier', levelId: 2, levelLabel: '屏障与联锁', types: ['barrier', 'detector', 'interlock', 'shutdown'] },
+  { id: 'lane-consequence', levelId: 1, levelLabel: '释放与后果', types: ['release', 'consequence'] }
+])
+
+const fourLanes = computed(() => LANE_DEFS.map((lane) => ({
+  ...lane,
+  color: '#0f4c5c',
+  dataStatus: (props.graph?.nodes || []).some((node) => lane.types.includes(node.type)) ? 'available' : 'insufficient',
+  nodes: (props.graph?.nodes || []).filter((node) => lane.types.includes(node.type)).map((node) => ({
+    id: node.id,
+    label: node.label,
+    evidenceRefs: node.evidenceRefs || [],
+    validationStatus: 'research'
+  }))
+})))
+
+function onLaneSelect(node) {
+  emit('select-node', node)
+  emit('open-evidence', node?.evidenceRefs?.[0] || node?.id)
+}
 
 const NODE_WIDTH = 152
 const NODE_HEIGHT = 48
@@ -201,6 +226,7 @@ const layout = computed(() => {
       <h3 id="special-gas-causal-graph-title">因果证据图</h3>
       <span class="causal-graph__meta">节点 {{ layout.nodes.length }} · 有向边 {{ layout.edges.length }}</span>
     </header>
+    <AccimapWaterfall :layers="fourLanes" compact @select-node="onLaneSelect" />
 
     <p v-if="!layout.nodes.length" class="empty">暂无因果图节点数据。</p>
     <div v-else class="graph-scroll">

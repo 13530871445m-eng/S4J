@@ -222,5 +222,61 @@ export const SPECIAL_GAS_SOURCES = Object.freeze([
     verifiedAt: null,
     verifiedBy: null,
     applicability: 'LOPA independence assumptions and SIF architecture'
+  },
+  {
+    id: 'nist-phosphine',
+    title: 'NIST Chemistry WebBook: Phosphine (CAS 7803-51-2)',
+    publisher: 'NIST',
+    year: 2024,
+    version: 'web',
+    locator: 'Phosphine thermochemistry and molecular mass entry (CAS 7803-51-2)',
+    url: 'https://webbook.nist.gov/cgi/cbook.cgi?ID=C7803512&Mask=1',
+    level: 'A',
+    verificationStatus: 'candidate',
+    verifiedAt: null,
+    verifiedBy: null,
+    applicability: 'molecular mass and thermophysical reference'
+  },
+  {
+    id: 'nist-arsine',
+    title: 'NIST Chemistry WebBook: Arsine (CAS 7784-42-1)',
+    publisher: 'NIST',
+    year: 2024,
+    version: 'web',
+    locator: 'Arsine thermochemistry and molecular mass entry (CAS 7784-42-1)',
+    url: 'https://webbook.nist.gov/cgi/cbook.cgi?ID=C7784421&Mask=1',
+    level: 'A',
+    verificationStatus: 'candidate',
+    verifiedAt: null,
+    verifiedBy: null,
+    applicability: 'molecular mass and thermophysical reference'
+  },
+  {
+    id: 'nist-ammonia',
+    title: 'NIST Chemistry WebBook: Ammonia (CAS 7664-41-7)',
+    publisher: 'NIST',
+    year: 2024,
+    version: 'web',
+    locator: 'Ammonia thermochemistry and molecular mass entry (CAS 7664-41-7)',
+    url: 'https://webbook.nist.gov/cgi/cbook.cgi?ID=C7664417&Mask=1',
+    level: 'A',
+    verificationStatus: 'candidate',
+    verifiedAt: null,
+    verifiedBy: null,
+    applicability: 'molecular mass and thermophysical reference'
+  },
+  {
+    id: 'tno-probit',
+    title: 'TNO Green Book / Purple Book Probit relations for toxic dose',
+    publisher: 'TNO',
+    year: 1999,
+    version: 'CPR 16E/18E',
+    locator: 'Probit 致死剂量关系（待人工核对 TNO 原件，未签字前保持 candidate）',
+    url: 'https://www.tno.nl/',
+    level: 'B',
+    verificationStatus: 'candidate',
+    verifiedAt: null,
+    verifiedBy: null,
+    applicability: 'toxic dose Probit coefficients pending licensed source sign-off'
   }
 ])

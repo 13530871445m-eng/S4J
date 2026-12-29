@@ -1,0 +1,66 @@
+import { DatabaseSync } from 'node:sqlite'
+import { describe, expect, it } from 'vitest'
+import { initializeAuthSchema } from '../auth/schema.js'
+import { initializeReviewArchiveSchema, REVIEW_ARCHIVE_SCHEMA_VERSION } from '../domains/specialGas/reviewArchiveSchema.js'
+import { createReviewArchiveStore } from '../services/workbench/reviewArchiveStore.js'
+import { archiveFromPack, buildKnowledgePack, readKnowledgePack } from '../domains/specialGas/knowledgePack.js'
+import { createSpecialGasCopilotService } from '../domains/specialGas/copilotService.js'
+import { createSpecialGasReportPdf } from '../domains/specialGas/reports/reportPdf.js'
+import { renderConcentrationPng } from '../domains/specialGas/reports/concentrationPng.js'
+import { createSpecialGasReportDocx } from '../domains/specialGas/reports/reportExport.js'
+import AdmZip from 'adm-zip'
+
+describe('P2 runtime deliverables', () => {
+  it('roundtrips an empty-archive knowledge pack without hash drift', () => {
+    const db = new DatabaseSync(':memory:')
+    initializeAuthSchema(db)
+    expect(initializeReviewArchiveSchema(db).appliedVersions).toEqual([REVIEW_ARCHIVE_SCHEMA_VERSION])
+    const store = createReviewArchiveStore(db)
+    const exported = buildKnowledgePack({ archive: store.exportSnapshot() })
+    const parsed = readKnowledgePack(exported.buffer)
+    store.importSnapshot(archiveFromPack(parsed))
+    const again = buildKnowledgePack({ archive: store.exportSnapshot() })
+    expect(readKnowledgePack(again.buffer).files['catalogs/materials.json'].some((item) => item.id === 'phosphine-v1')).toBe(true)
+    expect(store.exportSnapshot().gold).toEqual([])
+    db.close()
+  })
+
+  it('keeps copilot on loopback mock and requires human approval before write', async () => {
+    const calls = []
+    const fetchImpl = async (url, options = {}) => {
+      calls.push({ url, method: options.method || 'GET' })
+      if (String(url).includes('/api/tags')) return { ok: true, json: async () => ({ models: [{ name: 'qwen2.5:7b' }] }) }
+      return { ok: true, json: async () => ({ response: '保持 candidate，等待人工审批。' }) }
+    }
+    const copilot = createSpecialGasCopilotService({ fetchImpl })
+    const status = await copilot.discover()
+    expect(status.available).toBe(true)
+    expect(status.cloudBlocked).toBe(true)
+    expect(calls.every((item) => String(item.url).startsWith('http://127.0.0.1:11434'))).toBe(true)
+    const draft = await copilot.chat({ prompt: '解释 AEGL-1 NR', runId: 'run-1' })
+    expect(draft.status).toBe('pending-approval')
+    expect(() => copilot.approve({ draftId: draft.id, reviewer: 'ming' })).toThrowError(expect.objectContaining({ code: 'COPILOT_APPROVAL_REQUIRED' }))
+    expect(copilot.approve({ draftId: draft.id, reviewer: 'ming', confirm: 'APPROVE_COPILOT_WRITE' }).status).toBe('approved')
+  })
+
+  it('embeds a PNG concentration chart into DOCX and PDF reports', async () => {
+    const png = renderConcentrationPng({
+      series: [{ timeSeconds: 0, cabinetPpm: 0, roomPpm: 0 }, { timeSeconds: 2, cabinetPpm: 12, roomPpm: 1 }],
+      events: [{ timeSeconds: 2, kind: 'alarm' }]
+    })
+    expect(png.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))).toBe(true)
+    const fixture = {
+      run: { id: 'run-1', status: 'complete', modelVersion: 'special-gas-v2', inputHash: 'h', resultHash: 'r', result: { sourceType: 'simulation', release: { mode: 'two-phase', massFlowKgS: 0.01 }, concentration: { roomPpm: [0, 1], cabinetPpm: [0, 12] }, interlock: { events: [] }, fmea: { rows: [] }, hazop: { deviations: [] }, lopa: {}, limitations: ['研究级'] } },
+      scenario: { id: 's-1', input: { telemetry: { sourceType: 'simulation' } } },
+      evidence: [],
+      models: [],
+      sources: [],
+      chartPng: png
+    }
+    const docx = await createSpecialGasReportDocx(fixture)
+    const zip = new AdmZip(docx)
+    expect(zip.getEntries().some((entry) => entry.entryName.startsWith('word/media/'))).toBe(true)
+    const pdf = await createSpecialGasReportPdf(fixture)
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF')
+  })
+})

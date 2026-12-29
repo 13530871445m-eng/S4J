@@ -4,7 +4,7 @@ import sys
 from release_model import calculate_release
 from room_concentration import simulate_two_zone
 from consequence_model import evaluate_consequence
-from sensitivity_analysis import run_uncertainty
+from sensitivity_analysis import run_uncertainty, run_uncertainty_v2, scan_interlock_tradeoff
 
 
 def handle(request):
@@ -18,6 +18,10 @@ def handle(request):
         return evaluate_consequence(payload)
     if command == 'uncertainty':
         return run_uncertainty(payload, iterations=int(request.get('iterations', 1000)), seed=int(request.get('seed', 20260714)))
+    if command == 'uncertainty-v2':
+        return run_uncertainty_v2(payload, iterations=int(request.get('iterations', 128)), seed=int(request.get('seed', 20260714)))
+    if command == 'tradeoff':
+        return scan_interlock_tradeoff(payload)
     if command == 'analyze':
         release_payload = request.get('releasePayload') or payload.get('releasePayload') or payload.get('release') or payload
         concentration_payload = request.get('concentrationPayload') or payload.get('concentrationPayload') or payload.get('concentration') or payload

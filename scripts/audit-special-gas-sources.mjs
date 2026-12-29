@@ -5,7 +5,7 @@ import { SPECIAL_GAS_BARRIERS } from '../shared/domain/specialGas/barrierCatalog
 import { CLASSIC_SPECIAL_GAS_ACCIDENTS } from '../shared/domain/specialGas/classicAccidents.js'
 
 const PRIORITY_SOURCE_IDS = [
-  'nist-silane', 'nist-h2', 'nist-chlorine', 'niosh-npg', 'epa-aegl-tsds',
+  'nist-silane', 'nist-h2', 'nist-chlorine', 'nist-phosphine', 'nist-arsine', 'nist-ammonia', 'niosh-npg', 'epa-aegl-tsds',
   'osha-hydrogen', 'gb-50646-2020', 'gb-t-50493-2019', 'gbz-2-1-2019'
 ]
 const COMMERCIAL_SOURCE_IDS = ['semi-s2', 'cga-g13', 'nfpa-318', 'nfpa-silane', 'iec-61511', 'isa-84', 'aiha-chlorine']

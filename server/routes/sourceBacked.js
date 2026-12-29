@@ -1,8 +1,10 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { sanitizeRecordId } from '../security/dataPaths.js'
 import {
   applySourceBackedLabels,
   getSourceBackedReviewItem,
-  loadSourceBackedReview
+  loadSourceBackedReview,
+  resolveSourceBackedDraftsPath
 } from '../services/workbench/sourceBackedReview.js'
 
 function requestId(req) {
@@ -25,7 +27,8 @@ export default function register(router, {
   getAccidentById,
   updateAccident,
   audit,
-  sourceBackedDraftsPath
+  sourceBackedDraftsPath,
+  reviewArchiveStore
 }) {
   const reviewOptions = sourceBackedDraftsPath ? { draftsPath: sourceBackedDraftsPath } : {}
 
@@ -63,6 +66,10 @@ export default function register(router, {
         updateAccident,
         ...reviewOptions
       })
+      if (reviewArchiveStore) {
+        const draftsPath = sourceBackedDraftsPath || resolveSourceBackedDraftsPath()
+        if (existsSync(draftsPath)) reviewArchiveStore.importSourceDrafts(JSON.parse(readFileSync(draftsPath, 'utf8')))
+      }
       writeAudit(audit, req, {
         action: 'source-backed.apply',
         targetType: 'accident',

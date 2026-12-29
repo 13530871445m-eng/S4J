@@ -1,8 +1,10 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { sanitizeRecordId } from '../security/dataPaths.js'
 import {
   applyGoldCaseLabels,
   getGoldCaseReviewItem,
-  loadGoldCaseReview
+  loadGoldCaseReview,
+  resolveGoldCaseLabelsPath
 } from '../services/workbench/goldCaseReview.js'
 
 function requestId(req) {
@@ -26,7 +28,8 @@ export default function register(router, {
   updateAccident,
   audit,
   goldCaseQueuePath,
-  goldCaseLabelsPath
+  goldCaseLabelsPath,
+  reviewArchiveStore
 }) {
   const reviewOptions = {
     ...(goldCaseQueuePath ? { queuePath: goldCaseQueuePath } : {}),
@@ -67,6 +70,10 @@ export default function register(router, {
         updateAccident,
         ...reviewOptions
       })
+      if (reviewArchiveStore) {
+        const labelsPath = goldCaseLabelsPath || resolveGoldCaseLabelsPath()
+        if (existsSync(labelsPath)) reviewArchiveStore.importGoldLabels(JSON.parse(readFileSync(labelsPath, 'utf8')))
+      }
       writeAudit(audit, req, {
         action: 'gold-case.apply',
         targetType: 'accident',

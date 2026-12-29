@@ -338,8 +338,18 @@ onMounted(() => {
   if (!isMobileLayout.value && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1080px)').matches) {
     navCollapsed.value = true
   }
+  if (typeof window !== 'undefined' && String(window.location.hash || '').startsWith('#/special-gas')) {
+    activeView.value = 'special-gas'
+  }
+  if (typeof window !== 'undefined') window.addEventListener('hashchange', syncSpecialGasHashView)
 })
+function syncSpecialGasHashView() {
+  if (typeof window !== 'undefined' && String(window.location.hash || '').startsWith('#/special-gas')) {
+    activeView.value = 'special-gas'
+  }
+}
 onUnmounted(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('hashchange', syncSpecialGasHashView)
   if (mobileQuery) {
     if (typeof mobileQuery.removeEventListener === 'function') mobileQuery.removeEventListener('change', syncMobileLayout)
     else if (typeof mobileQuery.removeListener === 'function') mobileQuery.removeListener(syncMobileLayout)

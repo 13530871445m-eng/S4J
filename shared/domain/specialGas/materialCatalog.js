@@ -171,5 +171,183 @@ export const SPECIAL_GAS_MATERIALS = Object.freeze([
         }
       ]
     }
+  },
+  {
+    id: 'phosphine-v1',
+    name: '磷烷',
+    formula: 'PH3',
+    cas: '7803-51-2',
+    status: 'candidate',
+    references: ['nist-phosphine', 'niosh-npg', 'epa-aegl-tsds', 'gb-t-50493-2019', 'gb-50646-2020', 'tno-probit'],
+    properties: {
+      molarMassKgMol: 0.033997,
+      gamma: 1.17,
+      pyrophoric: true,
+      storagePhase: 'liquefied',
+      boilingPointK: 185.4,
+      liquidDensityKgM3: 746,
+      liquidHeatCapacityJKgK: 2100,
+      heatOfVaporizationJKg: 429000,
+      flammability: { lowerVolumeFraction: 0.018, upperVolumeFraction: 0.98 },
+      exposure: { aegl1: 'NR', idlhPpm: 50 },
+      aeglTables: {
+        aegl1: { 10: 'NR', 30: 'NR', 60: 'NR', 240: 'NR', 480: 'NR' },
+        aegl2: { 10: 4.0, 30: 4.0, 60: 2.0, 240: 0.5, 480: 0.25 },
+        aegl3: { 10: 7.2, 30: 7.2, 60: 3.6, 240: 0.9, 480: 0.45 }
+      },
+      thresholdReferences: [
+        {
+          id: 'phosphine-aegl-1',
+          label: '磷烷 EPA AEGL-1 = NR（不得虚填数值）',
+          valuePpm: null,
+          notRecommended: true,
+          sourceRef: 'epa-aegl-tsds',
+          sourceLocator: 'US EPA AEGLs: Phosphine (CAS 7803-51-2), AEGL-1 NR for all durations',
+          verificationStatus: 'candidate'
+        },
+        {
+          id: 'phosphine-aegl-2-60m',
+          label: '磷烷 EPA AEGL-2 (60 min, 2.0 ppm)',
+          valuePpm: 2.0,
+          sourceRef: 'epa-aegl-tsds',
+          sourceLocator: 'US EPA AEGLs: Phosphine (CAS 7803-51-2), AEGL-2 60 min',
+          verificationStatus: 'candidate'
+        },
+        {
+          id: 'phosphine-aegl-3-60m',
+          label: '磷烷 EPA AEGL-3 (60 min, 3.6 ppm)',
+          valuePpm: 3.6,
+          sourceRef: 'epa-aegl-tsds',
+          sourceLocator: 'US EPA AEGLs: Phosphine (CAS 7803-51-2), AEGL-3 60 min',
+          verificationStatus: 'candidate'
+        },
+        {
+          id: 'phosphine-idlh',
+          label: '磷烷 NIOSH IDLH (50 ppm)',
+          valuePpm: 50,
+          sourceRef: 'niosh-npg',
+          sourceLocator: 'NIOSH IDLH Table: Phosphine (CAS 7803-51-2)',
+          verificationStatus: 'candidate'
+        }
+      ]
+    }
+  },
+  {
+    id: 'arsine-v1',
+    name: '砷烷',
+    formula: 'AsH3',
+    cas: '7784-42-1',
+    status: 'candidate',
+    references: ['nist-arsine', 'niosh-npg', 'epa-aegl-tsds', 'gb-t-50493-2019', 'gb-50646-2020', 'tno-probit'],
+    properties: {
+      molarMassKgMol: 0.077945,
+      gamma: 1.16,
+      pyrophoric: false,
+      storagePhase: 'liquefied',
+      boilingPointK: 210.7,
+      liquidDensityKgM3: 1634,
+      liquidHeatCapacityJKgK: 1160,
+      heatOfVaporizationJKg: 214000,
+      exposure: { aegl1: 'NR', idlhPpm: 3 },
+      aeglTables: {
+        aegl1: { 10: 'NR', 30: 'NR', 60: 'NR', 240: 'NR', 480: 'NR' },
+        aegl2: { 10: 0.30, 30: 0.21, 60: 0.17, 240: 0.040, 480: 0.020 },
+        aegl3: { 10: 0.91, 30: 0.63, 60: 0.50, 240: 0.13, 480: 0.060 }
+      },
+      thresholdReferences: [
+        {
+          id: 'arsine-aegl-1',
+          label: '砷烷 EPA AEGL-1 = NR（不得虚填数值）',
+          valuePpm: null,
+          notRecommended: true,
+          sourceRef: 'epa-aegl-tsds',
+          sourceLocator: 'US EPA AEGLs: Arsine (CAS 7784-42-1), AEGL-1 NR for all durations',
+          verificationStatus: 'candidate'
+        },
+        {
+          id: 'arsine-aegl-2-60m',
+          label: '砷烷 EPA AEGL-2 (60 min, 0.17 ppm)',
+          valuePpm: 0.17,
+          sourceRef: 'epa-aegl-tsds',
+          sourceLocator: 'US EPA AEGLs: Arsine (CAS 7784-42-1), AEGL-2 60 min',
+          verificationStatus: 'candidate'
+        },
+        {
+          id: 'arsine-aegl-3-60m',
+          label: '砷烷 EPA AEGL-3 (60 min, 0.50 ppm)',
+          valuePpm: 0.50,
+          sourceRef: 'epa-aegl-tsds',
+          sourceLocator: 'US EPA AEGLs: Arsine (CAS 7784-42-1), AEGL-3 60 min',
+          verificationStatus: 'candidate'
+        },
+        {
+          id: 'arsine-idlh',
+          label: '砷烷 NIOSH IDLH (3 ppm)',
+          valuePpm: 3,
+          sourceRef: 'niosh-npg',
+          sourceLocator: 'NIOSH IDLH Table: Arsine (CAS 7784-42-1)',
+          verificationStatus: 'candidate'
+        }
+      ]
+    }
+  },
+  {
+    id: 'ammonia-v1',
+    name: '氨气',
+    formula: 'NH3',
+    cas: '7664-41-7',
+    status: 'candidate',
+    references: ['nist-ammonia', 'niosh-npg', 'epa-aegl-tsds', 'gb-t-50493-2019', 'gb-50646-2020', 'tno-probit'],
+    properties: {
+      molarMassKgMol: 0.017031,
+      gamma: 1.31,
+      pyrophoric: false,
+      storagePhase: 'liquefied',
+      boilingPointK: 239.8,
+      liquidDensityKgM3: 682,
+      liquidHeatCapacityJKgK: 4700,
+      heatOfVaporizationJKg: 1371000,
+      flammability: { lowerVolumeFraction: 0.15, upperVolumeFraction: 0.28 },
+      exposure: { aegl1: 30, idlhPpm: 300 },
+      aeglTables: {
+        aegl1: { 10: 30, 30: 30, 60: 30, 240: 30, 480: 30 },
+        aegl2: { 10: 220, 30: 220, 60: 160, 240: 110, 480: 110 },
+        aegl3: { 10: 2700, 30: 1600, 60: 1100, 240: 550, 480: 390 }
+      },
+      thresholdReferences: [
+        {
+          id: 'ammonia-aegl-1-60m',
+          label: '氨气 EPA AEGL-1 (60 min, 30 ppm)',
+          valuePpm: 30,
+          sourceRef: 'epa-aegl-tsds',
+          sourceLocator: 'US EPA AEGLs: Ammonia (CAS 7664-41-7), AEGL-1 60 min',
+          verificationStatus: 'candidate'
+        },
+        {
+          id: 'ammonia-aegl-2-60m',
+          label: '氨气 EPA AEGL-2 (60 min, 160 ppm)',
+          valuePpm: 160,
+          sourceRef: 'epa-aegl-tsds',
+          sourceLocator: 'US EPA AEGLs: Ammonia (CAS 7664-41-7), AEGL-2 60 min',
+          verificationStatus: 'candidate'
+        },
+        {
+          id: 'ammonia-idlh',
+          label: '氨气 NIOSH IDLH (300 ppm)',
+          valuePpm: 300,
+          sourceRef: 'niosh-npg',
+          sourceLocator: 'NIOSH IDLH Table: Ammonia (CAS 7664-41-7)',
+          verificationStatus: 'candidate'
+        },
+        {
+          id: 'ammonia-aegl-3-60m',
+          label: '氨气 EPA AEGL-3 (60 min, 1100 ppm)',
+          valuePpm: 1100,
+          sourceRef: 'epa-aegl-tsds',
+          sourceLocator: 'US EPA AEGLs: Ammonia (CAS 7664-41-7), AEGL-3 60 min',
+          verificationStatus: 'candidate'
+        }
+      ]
+    }
   }
 ])

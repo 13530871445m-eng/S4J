@@ -11,6 +11,9 @@ import { buildSpecialGasCausalGraph } from '../calculators/causalGraphBuilder.js
 import { buildEvidenceRecords } from '../evidence/evidenceBuilder.js'
 import { SPECIAL_GAS_MODELS } from '../modelCatalog.js'
 import { createSpecialGasReportDocx } from '../reports/reportExport.js'
+import { createSpecialGasReportPdf } from '../reports/reportPdf.js'
+import { renderConcentrationPng, seriesFromRun } from '../reports/concentrationPng.js'
+import { evaluateComplianceRules } from '../../../../shared/domain/specialGas/complianceRules.js'
 
 function hash(value) { return createHash('sha256').update(JSON.stringify(value)).digest('hex') }
 
@@ -77,7 +80,9 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
     const relatedCases = typeof repository.listCaseEvidenceLinks === 'function'
       ? repository.listCaseEvidenceLinks(runId).map((item) => ({ accidentId: item.accidentExternalId || item.accident_external_id, title: item.payload?.title || item.accidentExternalId }))
       : []
-    const buffer = await createSpecialGasReportDocx({
+    const chartPng = actor.chartPng || renderConcentrationPng({ series: seriesFromRun(run), events: run.result?.interlock?.events || [] })
+    const format = actor.format === 'pdf' ? 'pdf' : 'docx'
+    const payload = {
       run,
       compareRun,
       scenario,
@@ -85,11 +90,13 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
       models: SPECIAL_GAS_MODELS,
       sources: catalogRegistry.listSources(),
       relatedCases,
-      sections: actor.sections
-    })
+      sections: actor.sections,
+      chartPng
+    }
+    const buffer = format === 'pdf' ? await createSpecialGasReportPdf(payload) : await createSpecialGasReportDocx(payload)
     const fileHash = hash(buffer.toString('base64'))
     const reportId = repository.saveReport({ id: randomUUID(), runId, reportType: 'internal', status: 'research', validationStatus: 'research', fileHash, createdBy: actor.userId || actor.id || null })
-    return { reportId, filename: `S4J_半导体特气安全分析_${runId}.docx`, buffer, fileHash, validationStatus: 'research' }
+    return { reportId, filename: `S4J_半导体特气安全分析_${runId}.${format}`, buffer, fileHash, validationStatus: 'research', format }
   }
 
   function createScenario(input, actor = {}) {
@@ -115,7 +122,8 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
     const input = scenario.input
     const material = catalogRegistry.requireMaterial(input.materialId)
     const equipment = catalogRegistry.requireEquipment(input.equipmentTemplateId)
-    const run = repository.createAnalysisRun({ scenarioId: scenario.id, runKind: 'analysis', modelVersion: 'special-gas-v1', inputHash: scenario.inputHash, createdBy: actor.userId || actor.id || null })
+    const modelVersion = input.schemaVersion === 'special-gas-scenario-v2' ? 'special-gas-v2' : 'special-gas-v1'
+    const run = repository.createAnalysisRun({ scenarioId: scenario.id, runKind: 'analysis', modelVersion, inputHash: scenario.inputHash, createdBy: actor.userId || actor.id || null })
     const promise = jobManager.run(`special-gas:${run.id}`, async () => {
       try {
         const si = input.si
@@ -123,6 +131,9 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
         const barriersSi = si.barriers || {}
         const interlockInput = input.original?.interlock || {}
         const defaultThresholdPpm = resolveDefaultDetectorThresholdPpm(material)
+        const storagePhase = input.storage?.phase || input.original?.storage?.phase || material.properties?.storagePhase || 'gas'
+        const requestedMode = input.original?.releaseMode || input.original?.mode
+        const releaseMode = requestedMode || ((storagePhase === 'liquefied' || storagePhase === 'two-phase') ? 'two-phase' : 'steady')
         const pythonPayload = {
           command: 'analyze',
           releasePayload: {
@@ -130,12 +141,17 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
             diameterM: leakDiameterM,
             gamma: material.properties?.gamma,
             molarMassKgMol: material.properties?.molarMassKgMol,
-            mode: input.original?.releaseMode || input.original?.mode || 'steady',
+            mode: releaseMode,
             rfoDiameterM: input.original?.leak?.rfoDiameterM ?? input.original?.rfoDiameterM,
             cylinderVolumeM3: input.original?.cylinderVolumeM3 ?? input.original?.leak?.cylinderVolumeM3,
             compressibilityZ: input.original?.compressibilityZ ?? 1,
             durationSeconds: Number(input.original?.durationSeconds || 60),
-            timeStepSeconds: Number(input.original?.timeStepSeconds || 1)
+            timeStepSeconds: Number(input.original?.timeStepSeconds || 1),
+            boilingPointK: material.properties?.boilingPointK,
+            liquidDensityKgM3: material.properties?.liquidDensityKgM3,
+            liquidHeatCapacityJKgK: material.properties?.liquidHeatCapacityJKgK,
+            heatOfVaporizationJKg: material.properties?.heatOfVaporizationJKg,
+            aerosolEvaporationFraction: Number(input.original?.aerosolEvaporationFraction ?? 1)
           },
           concentrationPayload: {
             cabinetVolumeM3: si.cabinetVolumeM3,
@@ -187,12 +203,15 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
           tailGasRemovalEfficiency: Number(barriersSi.tailGasRemovalEfficiency ?? 0),
           ...(interlockInput.ventilation || {})
         }
+        const policy = input.interlockPolicy || input.original?.interlockPolicy || {}
         const interlock = evaluateInterlock({
           series,
           ...interlockInput,
           detector: detectorConfig,
           shutdown: shutdownConfig,
-          ventilation: ventilationConfig
+          ventilation: ventilationConfig,
+          voting: policy.voting || interlockInput.voting || '1oo1',
+          detectorCount: policy.detectorCount || interlockInput.detectorCount
         })
 
         const catalogSourceIds = [...new Set([...(material.references || []), ...(equipment.references || [])])]
@@ -218,14 +237,36 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
           zone: consequenceZone,
           series,
           concentrationPpm: Math.max(...(zoneSeriesValues.length ? zoneSeriesValues : [0])),
-          thresholdReferences: input.original?.thresholdReferences || material.properties?.thresholdReferences || []
+          thresholdReferences: input.original?.thresholdReferences || material.properties?.thresholdReferences || [],
+          aeglTables: material.properties?.aeglTables,
+          aegl1: material.properties?.exposure?.aegl1,
+          pyrophoric: material.properties?.pyrophoric === true,
+          lflPpm: material.properties?.flammability?.lowerVolumeFraction ? material.properties.flammability.lowerVolumeFraction * 1_000_000 : undefined,
+          lowerVolumeFraction: material.properties?.flammability?.lowerVolumeFraction,
+          probit: input.original?.probit || material.properties?.probit
         }
         const consequence = pythonResult.consequence || (await pythonRegistry.run('special-gas', { command: 'consequence', payload: consequencePayload })).result
+        const compliance = evaluateComplianceRules({ scenario: input, material, equipment, release: calculations.release, interlock })
+        let tradeoff = null
+        try {
+          const tradeoffResult = await pythonRegistry.run('special-gas', {
+            command: 'tradeoff',
+            payload: {
+              series,
+              thresholdPpm: detectorConfig.thresholdPpm,
+              detectorDelaySeconds: detectorConfig.responseDelaySeconds,
+              detectorLocations: input.detectorLocations || input.original?.detectorLocations || ['cabinet-exhaust', 'cabinet-interior', 'room']
+            }
+          })
+          tradeoff = tradeoffResult.result || tradeoffResult
+        } catch {
+          tradeoff = { status: 'unavailable', limitations: ['联锁权衡扫描未完成'] }
+        }
         const evidence = buildEvidenceRecords(run.id, { release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence }, { randomUUID })
         for (const item of evidence) repository.addEvidence(item)
         const graph = buildSpecialGasCausalGraph({ scenario: input, interlock, fmea, hazop, lopa, consequence, evidence })
         const conclusions = buildConclusions({ release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence, evidence })
-        const result = { status: 'research', modelVersion: 'special-gas-v1', sourceType: input.telemetry?.sourceType || 'simulation', release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence, graph, conclusions, evidenceRefs: evidence.map((item) => item.id), limitations: ['研究级工程分析，结果不代表现场验证或 qualified 发布'] }
+        const result = { status: 'research', modelVersion, sourceType: input.telemetry?.sourceType || 'simulation', release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence, compliance, tradeoff, graph, conclusions, evidenceRefs: evidence.map((item) => item.id), limitations: ['研究级工程分析，结果不代表现场验证或 qualified 发布'] }
         const resultHash = hash(result)
         return repository.updateAnalysisRun(run.id, { status: 'complete', result, resultHash, completedAt: now() })
       } catch (cause) {
@@ -236,5 +277,31 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
     return { runId: run.id, promise }
   }
 
-  return Object.freeze({ listMaterials, listEquipmentTemplates, listScenarios, validateTelemetryReplay: validateReplay, createScenario, startAnalysis, getAnalysisRun, listEvidence, createReport })
+  async function runTradeoff(runId, body = {}) {
+    const run = repository.getAnalysisRun(runId)
+    if (!run) {
+      const error = new Error('分析运行不存在。')
+      error.code = 'SPECIAL_GAS_RUN_NOT_FOUND'
+      throw error
+    }
+    const concentration = run.result?.concentration || {}
+    const series = (concentration.timeSeconds || []).map((time, index) => ({
+      timeSeconds: time,
+      cabinetPpm: concentration.cabinetPpm?.[index] || 0,
+      roomPpm: concentration.roomPpm?.[index] || 0
+    }))
+    const pythonResult = await pythonRegistry.run('special-gas', {
+      command: 'tradeoff',
+      payload: {
+        series,
+        thresholdPpm: body.thresholdPpm || run.result?.interlock?.thresholdPpm,
+        detectorDelaySeconds: body.detectorDelaySeconds ?? 0,
+        detectorLocations: body.detectorLocations,
+        votingPolicies: body.votingPolicies
+      }
+    })
+    return pythonResult.result || pythonResult
+  }
+
+  return Object.freeze({ listMaterials, listEquipmentTemplates, listScenarios, validateTelemetryReplay: validateReplay, createScenario, startAnalysis, getAnalysisRun, listEvidence, createReport, runTradeoff })
 }

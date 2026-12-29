@@ -36,6 +36,46 @@ function draft(overrides) {
   }
 }
 
+export const FAB_P2_PRESETS = Object.freeze([
+  {
+    id: 'ph3-liquefied-flash',
+    label: 'PH3 液化闪蒸',
+    materialId: 'phosphine-v1',
+    summary: '磷烷液化泄漏，AEGL-1 保持 NR。',
+    draft: draft({
+      schemaVersion: 'special-gas-scenario-v2',
+      materialId: 'phosphine-v1',
+      storage: { phase: 'liquefied', fillFraction: 0.8 },
+      leak: { diameter: { value: 0.6, unit: 'mm' }, upstreamPressure: { value: 0.7, unit: 'MPa' }, downstreamPressure: { value: 101325, unit: 'Pa' }, temperature: { value: 25, unit: 'C' }, dischargeCoefficient: 0.72, rfoDiameterM: 0.0003 }
+    })
+  },
+  {
+    id: 'ash3-vmb-leak',
+    label: 'AsH3 VMB 泄漏',
+    materialId: 'arsine-v1',
+    summary: '砷烷阀箱泄漏，AEGL-1 保持 NR。',
+    draft: draft({
+      schemaVersion: 'special-gas-scenario-v2',
+      materialId: 'arsine-v1',
+      equipmentTemplateId: 'vmb-v1',
+      storage: { phase: 'liquefied', fillFraction: 0.75 },
+      detectorLocations: ['vmb']
+    })
+  },
+  {
+    id: 'nh3-scrubber',
+    label: 'NH3 洗涤塔工况',
+    materialId: 'ammonia-v1',
+    summary: '氨气尾气洗涤工况。',
+    draft: draft({
+      schemaVersion: 'special-gas-scenario-v2',
+      materialId: 'ammonia-v1',
+      equipmentTemplateId: 'scrubber-v1',
+      storage: { phase: 'liquefied', fillFraction: 0.8 }
+    })
+  }
+])
+
 export const FAB_CABINET_PRESETS = Object.freeze([
   {
     id: 'sih4-micro-leak',
@@ -117,7 +157,7 @@ export const FAB_CABINET_PRESETS = Object.freeze([
 export const FAB_CABINET_PRESET_IDS = Object.freeze(FAB_CABINET_PRESETS.map((item) => item.id))
 
 export function findFabCabinetPreset(id) {
-  return FAB_CABINET_PRESETS.find((item) => item.id === id) || null
+  return [...FAB_CABINET_PRESETS, ...FAB_P2_PRESETS].find((item) => item.id === id) || null
 }
 
 export function cloneScenarioDraft(value) {

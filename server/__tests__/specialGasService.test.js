@@ -86,6 +86,8 @@ describe('special gas analysis service', () => {
     expect(result.result.conclusions.every((item) => Array.isArray(item.evidenceRefs) && item.evidenceRefs.length > 0)).toBe(true)
     expect(result.result.lopa.status).toBe('complete')
     expect(result.result.lopa.mitigatedFrequencyPerYear).toBeGreaterThan(0)
+    expect(result.modelVersion).toBe('special-gas-v1')
+    expect(result.result.modelVersion).toBe('special-gas-v1')
   })
 
   it('consumes non-throwing invalid-independence LOPA result without failing the analysis run', async () => {

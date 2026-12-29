@@ -4,7 +4,18 @@ function parsePositiveThreshold(value) {
   return Number.isFinite(num) && num > 0 ? num : null
 }
 
-export function evaluateInterlock({ series = [], detector = {}, shutdown = {}, ventilation = {} } = {}) {
+const VOTING_NEEDED = Object.freeze({ '1oo1': 1, '1oo2': 1, '2oo2': 2, '2oo3': 2 })
+
+function detectorHits(sample, threshold, detectorCount, delaySeconds) {
+  let hits = 0
+  for (let index = 0; index < detectorCount; index += 1) {
+    const stagger = Math.max(0, Number(delaySeconds || 0)) * index
+    if (Number(sample.timeSeconds) + 1e-12 >= stagger && Number(sample.cabinetPpm) >= threshold) hits += 1
+  }
+  return hits
+}
+
+export function evaluateInterlock({ series = [], detector = {}, shutdown = {}, ventilation = {}, voting = '1oo1', detectorCount } = {}) {
   const threshold = parsePositiveThreshold(detector.thresholdPpm)
   if (threshold === null || !Array.isArray(series) || series.length === 0) {
     return {
@@ -29,7 +40,12 @@ export function evaluateInterlock({ series = [], detector = {}, shutdown = {}, v
     }
   }
 
-  const trigger = series.find((sample) => Number(sample.cabinetPpm) >= threshold)
+  const policy = VOTING_NEEDED[voting] ? voting : '1oo1'
+  const votesNeeded = VOTING_NEEDED[policy]
+  const count = Number.isInteger(Number(detectorCount)) && Number(detectorCount) > 0
+    ? Number(detectorCount)
+    : (policy === '1oo1' ? 1 : policy === '2oo3' ? 3 : 2)
+  const trigger = series.find((sample) => detectorHits(sample, threshold, count, detector.responseDelaySeconds) >= votesNeeded)
   if (!trigger) {
     return {
       status: 'complete',
@@ -56,6 +72,8 @@ export function evaluateInterlock({ series = [], detector = {}, shutdown = {}, v
     status: shutdown.available === false ? 'partial' : 'complete',
     triggered: true,
     thresholdPpm: threshold,
+    voting: policy,
+    detectorCount: count,
     events,
     ventilationAvailable: ventilation.available !== false,
     tailGasRemovalEfficiency: ventilation.tailGasRemovalEfficiency ?? null,

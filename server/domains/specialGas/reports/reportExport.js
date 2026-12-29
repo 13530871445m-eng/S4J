@@ -47,10 +47,11 @@ export async function createSpecialGasReportDocx({
   sources = [],
   relatedCases = [],
   measures = [],
-  sections = null
+  sections = null,
+  chartPng = null
 } = {}) {
   if (!run || !['complete', 'partial'].includes(run.status)) throw new Error('只有 complete 或 partial 运行可以导出报告。')
-  const { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType, BorderStyle } = await loadDocx()
+  const { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType, BorderStyle, ImageRun } = await loadDocx()
   const border = { style: BorderStyle.SINGLE, size: 4, color: '0F4C5C' }
   const borders = { top: border, bottom: border, left: border, right: border }
   const paragraph = (value) => new Paragraph({ children: [new TextRun({ text: cellText(value), font: FONT, size: 22 })], spacing: { after: 100 } })
@@ -96,15 +97,31 @@ export async function createSpecialGasReportDocx({
         ['质量流率 kg/s', result.release?.massFlowKgS, compare?.release?.massFlowKgS],
         ['累计释放量 kg', result.concentration?.releasedMassKg?.at?.(-1), compare?.concentration?.releasedMassKg?.at?.(-1)],
         ['房间峰值 ppm', peak(result.concentration?.roomPpm), peak(compare?.concentration?.roomPpm)],
-        ['气柜峰值 ppm', peak(result.concentration?.cabinetPpm), peak(compare?.concentration?.cabinetPpm)]
+        ['气柜峰值 ppm', peak(result.concentration?.cabinetPpm), peak(compare?.concentration?.cabinetPpm)],
+        ['释放模式', result.release?.mode, compare?.release?.mode]
       ]
     ))
+    if (chartPng) {
+      children.push(new Paragraph({
+        children: [new ImageRun({ data: chartPng, transformation: { width: 540, height: 236 }, type: 'png' })],
+        spacing: { after: 120 }
+      }))
+    }
   }
   if (include('interlock')) {
     children.push(heading('联锁时间线'), table(
       ['事件', '时间 s', '来源'],
       (result.interlock?.events || []).map((event) => [event.kind, event.timeSeconds, event.source])
     ))
+    if (result.tradeoff?.recommended) {
+      children.push(paragraph(`权衡建议：${result.tradeoff.recommended.voting} @ ${result.tradeoff.recommended.detectorLocation}`))
+    }
+    if (result.compliance?.rules) {
+      children.push(heading('规范符合性'), table(
+        ['规则', '状态', '说明'],
+        result.compliance.rules.map((rule) => [rule.id, rule.status, rule.detail])
+      ))
+    }
   }
   if (include('fmea')) {
     children.push(heading('FMEA'), table(

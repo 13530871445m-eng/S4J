@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import SpecialGasBoundaryNotice from '../components/SpecialGasBoundaryNotice.vue'
 import SpecialGasStepBar from '../components/SpecialGasStepBar.vue'
 import SpecialGasScenarioForm from '../components/SpecialGasScenarioForm.vue'
@@ -12,15 +12,19 @@ import SpecialGasCausalGraph from '../components/SpecialGasCausalGraph.vue'
 import SpecialGasEvidenceDrawer from '../components/SpecialGasEvidenceDrawer.vue'
 import SpecialGasPromoteModal from '../components/SpecialGasPromoteModal.vue'
 import SpecialGasReportPreview from '../components/SpecialGasReportPreview.vue'
+import InterlockTradeoffSimulator from '../components/InterlockTradeoffSimulator.vue'
+import ContextCopilotDrawer from '../components/ContextCopilotDrawer.vue'
 import S4jLoading from '@/components/ui/S4jLoading.vue'
 import { notifyCaught, notifySuccess } from '@/services/notify.js'
 import { useAccount } from '@/stores/account.js'
 import { useSpecialGasWorkspaceStore } from '../stores/specialGasWorkspace.js'
-import { promoteMeasure, promoteRiskPoint } from '../services/specialGasApi.js'
+import { promoteMeasure, promoteRiskPoint, runTradeoff } from '../services/specialGasApi.js'
+import { buildSpecialGasHash, parseSpecialGasHash } from '../services/specialGasHash.js'
 
 const store = useSpecialGasWorkspaceStore()
 const account = useAccount()
 const evidenceOpen = ref(false)
+const copilotOpen = ref(false)
 const selectedEvidence = ref('')
 const promoteOpen = ref(false)
 const promoteTarget = ref({ findingKind: '', findingRef: '', title: '' })
@@ -51,9 +55,29 @@ function quantityText(quantity) {
   if (quantity?.value == null || quantity.value === '') return '未填写'
   return `${quantity.value} ${quantity.unit || ''}`.trim()
 }
+function syncHash() {
+  if (typeof window === 'undefined') return
+  const next = buildSpecialGasHash({ step: store.step, runId: store.run?.id || '' })
+  if (window.location.hash !== next) window.location.hash = next
+}
+async function restoreFromHash() {
+  const parsed = typeof window !== 'undefined' ? parseSpecialGasHash(window.location.hash) : null
+  if (!parsed) return
+  if (parsed.step) store.step = parsed.step
+  if (parsed.runId && parsed.runId !== store.run?.id) {
+    await store.loadExistingRun(parsed.runId).catch((error) => notifyCaught(error, '特气运行加载失败'))
+    if (parsed.runId) await store.openEvidence(parsed.runId).catch(() => {})
+  }
+  syncHash()
+}
 onMounted(() => {
   store.setDraft(defaultDraft)
+  restoreFromHash()
   store.loadCatalog().catch((error) => notifyCaught(error, '特气目录加载失败'))
+  if (typeof window !== 'undefined') window.addEventListener('hashchange', restoreFromHash)
+})
+onUnmounted(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('hashchange', restoreFromHash)
 })
 async function saveScenario() {
   if (diameterError.value) {
@@ -66,6 +90,7 @@ async function saveScenario() {
     const finalRun = await store.runAnalysis(scenario.id)
     if (finalRun && finalRun.status !== 'failed') {
       store.step = 'consequence'
+      syncHash()
       await store.openEvidence(finalRun.id).catch(() => {})
     }
   } catch (error) {
@@ -171,6 +196,31 @@ async function exportReport() {
     notifyCaught(error, store.reportError || '报告导出失败')
   }
 }
+async function exportPdfReport() {
+  try {
+    const blob = await store.downloadPdfReport()
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && blob) {
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `S4J_半导体特气安全分析_${store.run.id}.pdf`
+      link.click()
+      URL.revokeObjectURL(url)
+    }
+    notifySuccess('PDF 报告已导出')
+  } catch (error) {
+    notifyCaught(error, store.reportError || 'PDF 报告导出失败')
+  }
+}
+async function rescanTradeoff(payload) {
+  if (!store.run?.id) return
+  try {
+    const response = await runTradeoff(store.run.id, payload)
+    store.run = { ...store.run, result: { ...store.run.result, tradeoff: response.tradeoff || response } }
+  } catch (error) {
+    notifyCaught(error, '联锁权衡扫描失败')
+  }
+}
 </script>
 
 <template>
@@ -178,6 +228,7 @@ async function exportReport() {
     <header class="special-gas-heading">
       <div><span class="eyebrow">半导体特气 · 安全分析</span><h2 id="special-gas-title">半导体特气安全工作台</h2></div>
       <span class="status-chip">研究级工程分析 · 仿真数据不代表现场观测</span>
+      <button type="button" @click="copilotOpen = true">打开情境副驾</button>
     </header>
     <SpecialGasBoundaryNotice />
     <div v-if="store.loading" class="special-gas-data-state"><S4jLoading text="正在加载特气物质和设备目录…" /></div>
@@ -190,7 +241,7 @@ async function exportReport() {
       <strong>特气目录暂无可用数据</strong>
       <span>需要物质和设备模板后才能保存分析场景。</span>
     </div>
-    <SpecialGasStepBar :step="store.step" @change="store.step = $event" />
+    <SpecialGasStepBar :step="store.step" @change="store.step = $event; syncHash()" />
     <div :class="['special-gas-layout', { 'special-gas-layout--result': resultStep, 'summary-collapsed': resultStep && summaryCollapsed }]">
       <aside v-if="!resultStep" class="special-gas-input">
         <SpecialGasScenarioForm v-if="store.step === 'scenario'" :draft="store.draft || defaultDraft" :materials="store.catalog.materials" :equipment="store.catalog.equipment" @update:draft="store.setDraft" @save="saveScenario" />
@@ -249,6 +300,7 @@ async function exportReport() {
           <template v-if="store.run?.result">
             <InterlockTimeline :events="store.run.result.interlock?.events" />
             <SpecialGasAssessmentTabs :fmea="store.run.result.fmea" :hazop="store.run.result.hazop" :lopa="store.run.result.lopa" :can-write="canWrite" @open-evidence="openEvidence" @promote="openPromote" />
+            <InterlockTradeoffSimulator :tradeoff="store.run.result.tradeoff" :run-id="store.run.id" @rescan="rescanTradeoff" />
             <SpecialGasCausalGraph :graph="store.run.result.graph" @open-evidence="openEvidence" />
           </template>
           <p v-else>尚无服务端屏障评估结果。</p>
@@ -258,6 +310,7 @@ async function exportReport() {
           <p>报告由服务端根据运行 ID 生成；研究级结果不代表现场验证，只有完成外部验证后才能正式发布。</p>
           <SpecialGasReportPreview :run="store.baselineRun || store.run" :compare-run="store.compareRun" :related-cases="store.relatedCases" />
           <button data-report-export type="button" :disabled="!reportReady || store.reportStatus === 'exporting'" @click="exportReport">{{ store.reportStatus === 'exporting' ? '正在导出…' : '导出 DOCX 报告' }}</button>
+          <button data-report-export-pdf type="button" :disabled="!reportReady || store.reportStatus === 'exporting'" @click="exportPdfReport">导出 PDF 报告</button>
           <p v-if="store.reportStatus === 'failed'" class="report-error">{{ store.reportError || '报告导出失败。' }}</p>
           <p v-else-if="!reportReady">完成一次服务端分析后才能导出报告。</p>
           <button v-if="store.run?.id" type="button" @click="openEvidence(store.evidence[0]?.id)">查看证据（{{ store.evidence.length }}）</button>
@@ -266,6 +319,7 @@ async function exportReport() {
     </div>
     <SpecialGasEvidenceDrawer :open="evidenceOpen" :records="store.evidence" :related-cases="store.relatedCases" :selected-ref="selectedEvidence" @close="evidenceOpen = false" @select="selectedEvidence = $event" />
     <SpecialGasPromoteModal :open="promoteOpen" :finding-kind="promoteTarget.findingKind" :finding-ref="promoteTarget.findingRef" :title="promoteTarget.title" :can-write="canWrite" @close="promoteOpen = false" @promote-risk-point="submitPromote('risk', $event)" @promote-measure="submitPromote('measure', $event)" />
+    <ContextCopilotDrawer :open="copilotOpen" :run-id="store.run?.id || ''" @close="copilotOpen = false" />
   </section>
 </template>
 

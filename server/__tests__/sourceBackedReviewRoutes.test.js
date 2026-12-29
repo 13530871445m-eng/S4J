@@ -1,9 +1,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Router } from '../routes/router.js'
 import registerSourceBacked from '../routes/sourceBacked.js'
 import { SOURCE_BACKED_APPLY_CONFIRM } from '../../shared/services/sourceBackedReview.js'
+import { initializeAuthSchema } from '../auth/schema.js'
+import { initializeReviewArchiveSchema } from '../domains/specialGas/reviewArchiveSchema.js'
+import { createReviewArchiveStore } from '../services/workbench/reviewArchiveStore.js'
 
 function writeJson(filePath, payload) {
   writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
@@ -17,7 +21,7 @@ afterEach(() => {
   }
 })
 
-function createHarness({ heuristic = false } = {}) {
+function createHarness({ heuristic = false, reviewArchiveStore = null } = {}) {
   mkdirSync(path.join(process.cwd(), 'tmp'), { recursive: true })
   const dir = mkdtempSync(path.join(process.cwd(), 'tmp', 'source-backed-review-'))
   tempDirs.push(dir)
@@ -62,7 +66,8 @@ function createHarness({ heuristic = false } = {}) {
       return next
     },
     audit: { write: (entry) => audits.push(entry) },
-    sourceBackedDraftsPath: draftsPath
+    sourceBackedDraftsPath: draftsPath,
+    reviewArchiveStore
   })
   return { router, responses, audits, accidents }
 }
@@ -105,6 +110,21 @@ describe('source-backed review routes', () => {
       action: 'source-backed.apply',
       outcome: 'success'
     }))
+  })
+
+  it('archives applied source-backed drafts into SQLite', async () => {
+    const db = new DatabaseSync(':memory:')
+    initializeAuthSchema(db)
+    initializeReviewArchiveSchema(db)
+    const reviewArchiveStore = createReviewArchiveStore(db)
+    const { router, responses } = createHarness({ reviewArchiveStore })
+    await invoke(router, 'POST', '/api/source-backed-drafts/9/apply', {
+      confirm: SOURCE_BACKED_APPLY_CONFIRM,
+      reviewer: 'ming'
+    })
+    expect(responses.at(-1).statusCode).toBe(200)
+    expect(reviewArchiveStore.listSource()[0]).toMatchObject({ id: '9', status: 'applied-runtime' })
+    db.close()
   })
 
   it('refuses heuristic backfill records', async () => {

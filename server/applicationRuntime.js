@@ -67,6 +67,11 @@ import { createSpecialGasService } from './domains/specialGas/application/servic
 import { initializeSpecialGasValidationSchema } from './domains/specialGas/validation/schema.js'
 import { initializeSpecialGasReportsSchema } from './domains/specialGas/reports/schema.js'
 import { initializeSpecialGasBridgeSchema } from './domains/specialGas/bridgeSchema.js'
+import { initializeReviewArchiveSchema } from './domains/specialGas/reviewArchiveSchema.js'
+import { createReviewArchiveStore } from './services/workbench/reviewArchiveStore.js'
+import { createSpecialGasCopilotService } from './domains/specialGas/copilotService.js'
+import { resolveGoldCaseLabelsPath } from './services/workbench/goldCaseReview.js'
+import { resolveSourceBackedDraftsPath } from './services/workbench/sourceBackedReview.js'
 import { initializeAccidentCurationSchema } from './services/workbench/accidentCurationSchema.js'
 import { createSpecialGasBridgeService } from './domains/specialGas/application/bridgeService.js'
 import { createAccidentCurationRepository } from './services/workbench/accidentCurationRepository.js'
@@ -362,6 +367,13 @@ export function createRuntime(config = {}) {
   initializeSpecialGasReportsSchema(db)
   initializeAccidentCurationSchema(db)
   initializeSpecialGasBridgeSchema(db)
+  initializeReviewArchiveSchema(db)
+  const reviewArchiveStore = createReviewArchiveStore(db)
+  reviewArchiveStore.migrateFromJson({
+    goldLabelsPath: resolveGoldCaseLabelsPath(),
+    sourceDraftsPath: resolveSourceBackedDraftsPath()
+  })
+  const specialGasCopilotService = createSpecialGasCopilotService()
 
   const accidentCuration = createAccidentCurationRepository(db)
   const workbenchModelsPath = path.join(__dirname, 'data', 'workbenchModels.json')
@@ -700,6 +712,8 @@ const apiRouter = buildApiRouter({
   specialGasBridgeService,
   specialGasReviewService,
   specialGasValidationRunner,
+  specialGasCopilotService,
+  reviewArchiveStore,
   loginRateLimiter,
   recoveryRateLimiter,
   analysisRateLimiter,

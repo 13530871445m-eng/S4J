@@ -18,6 +18,8 @@
   - Britter & McQuaid (1988) Workbook on the Dispersion of Dense Gases
 """
 
+import math
+
 
 VALID_ZONES = ('room', 'cabinet')
 
@@ -102,6 +104,30 @@ def evaluate_consequence(payload):
         value = reference.get('valuePpm')
         source_ref = reference.get('sourceRef')
         source_locator = reference.get('sourceLocator')
+        not_recommended = reference.get('notRecommended') is True or str(reference.get('status') or '').upper() == 'NR'
+        if not_recommended:
+            if not source_ref or not source_locator:
+                return {
+                    'status': 'data-insufficient',
+                    'code': 'THRESHOLD_REFERENCE_INCOMPLETE',
+                    'thresholdCrossings': []
+                }
+            crossings.append({
+                'id': reference.get('id', ''),
+                'label': reference.get('label', ''),
+                'zone': str(reference.get('zone') or default_zone).strip().lower() or default_zone,
+                'valuePpm': None,
+                'observedPpm': None,
+                'peakObservedPpm': None,
+                'crossed': False,
+                'notRecommended': True,
+                'timeSeconds': None,
+                'durationAboveSeconds': None,
+                'sourceRef': source_ref,
+                'sourceLocator': source_locator,
+                'verificationStatus': reference.get('verificationStatus', 'candidate')
+            })
+            continue
         if value is None or not source_ref or not source_locator:
             return {
                 'status': 'data-insufficient',
@@ -146,20 +172,138 @@ def evaluate_consequence(payload):
             'verificationStatus': reference.get('verificationStatus', 'candidate')
         })
 
+    numeric_peaks = [item['peakObservedPpm'] for item in crossings if item.get('peakObservedPpm') is not None]
     overall_peak = (
-        max(item['peakObservedPpm'] for item in crossings)
-        if crossings
+        max(numeric_peaks)
+        if numeric_peaks
         else (float(concentration) if concentration is not None else 0.0)
     )
+    aegl_windows = _aegl_time_windows(payload, crossings, has_series, raw_series, default_zone, series_cache)
+    probit = _evaluate_probit(payload, overall_peak, has_series, raw_series, default_zone)
+    combustion = _silane_combustion_branch(payload, raw_series if has_series else None, overall_peak)
     return {
         'status': 'complete',
         'materialId': payload.get('materialId'),
         'zone': default_zone,
         'peakObservedPpm': float(overall_peak),
         'thresholdCrossings': crossings,
-        'eventTree': {'ignition': 'conditional-branch', 'probability': None},
+        'aeglWindows': aegl_windows,
+        'probit': probit,
+        'eventTree': combustion,
         'limitations': [
-            '未估计点燃概率，也不预测人员伤亡',
-            '当前为阈值比对（含时间序列相邻时间步线性插值越阈时刻），未集成物理扩散模型（升级路线见 docs/research/research_special_gas_models.md）'
+            '未估计点燃概率数值，也不预测人员伤亡',
+            'AEGL 时间窗与 Probit 使用 candidate 来源；AEGL-1 = NR 的条目不参与数值越阈',
+            '当前室内后果仍基于两区混合浓度序列，未集成室外扩散模型'
         ]
+    }
+
+
+def _aegl_bucket_minutes(duration_seconds):
+    minutes = max(0.0, float(duration_seconds) / 60.0)
+    for bucket in (10, 30, 60, 240, 480):
+        if minutes <= bucket:
+            return bucket
+    return 480
+
+
+def _aegl_time_windows(payload, crossings, has_series, raw_series, default_zone, series_cache):
+    windows = []
+    tables = payload.get('aeglTables') or {}
+    duration = 0.0
+    if has_series:
+        points = series_cache.get(default_zone) or _extract_series_points(raw_series, default_zone)
+        if points:
+            duration = max(0.0, points[-1][0] - points[0][0])
+    bucket = _aegl_bucket_minutes(duration if duration > 0 else 3600.0)
+    for level in ('aegl1', 'aegl2', 'aegl3'):
+        table = tables.get(level) or {}
+        raw = table.get(str(bucket), table.get(bucket))
+        if raw in (None, '', 'NR'):
+            windows.append({
+                'level': level.upper().replace('AEGL', 'AEGL-'),
+                'durationMinutes': bucket,
+                'valuePpm': None,
+                'notRecommended': raw == 'NR' or (level == 'aegl1' and payload.get('aegl1') == 'NR'),
+                'crossed': False
+            })
+            continue
+        threshold = float(raw)
+        peak = max((item.get('peakObservedPpm') or 0.0) for item in crossings) if crossings else 0.0
+        windows.append({
+            'level': level.upper().replace('AEGL', 'AEGL-'),
+            'durationMinutes': bucket,
+            'valuePpm': threshold,
+            'notRecommended': False,
+            'crossed': peak >= threshold,
+            'peakObservedPpm': peak
+        })
+    return windows
+
+
+def _evaluate_probit(payload, peak_ppm, has_series, raw_series, default_zone):
+    spec = payload.get('probit') or {}
+    required = ('a', 'b', 'n')
+    if any(spec.get(key) is None for key in required):
+        return {
+            'status': 'data-insufficient',
+            'code': 'PROBIT_COEFFICIENTS_REQUIRED',
+            'probability': None,
+            'limitations': ['缺少带来源定位的 Probit 系数，未计算致死概率']
+        }
+    if not spec.get('sourceRef') or not spec.get('sourceLocator'):
+        return {
+            'status': 'data-insufficient',
+            'code': 'PROBIT_SOURCE_REQUIRED',
+            'probability': None
+        }
+    duration_min = 1.0
+    concentration = float(peak_ppm or 0.0)
+    if has_series:
+        points = _extract_series_points(raw_series, default_zone)
+        if points:
+            duration_min = max((points[-1][0] - points[0][0]) / 60.0, 1.0 / 60.0)
+            concentration = max(ppm for _, ppm in points)
+    if concentration <= 0:
+        return {'status': 'complete', 'probit': None, 'probability': 0.0, 'sourceRef': spec.get('sourceRef'), 'verificationStatus': spec.get('verificationStatus', 'candidate')}
+    dose = (concentration ** float(spec['n'])) * duration_min
+    probit = float(spec['a']) + float(spec['b']) * math.log(dose)
+    # Standard normal CDF via erf; research-grade only.
+    probability = 0.5 * (1.0 + math.erf((probit - 5.0) / math.sqrt(2.0)))
+    return {
+        'status': 'complete',
+        'probit': probit,
+        'probability': min(1.0, max(0.0, probability)),
+        'concentrationPpm': concentration,
+        'durationMinutes': duration_min,
+        'sourceRef': spec.get('sourceRef'),
+        'sourceLocator': spec.get('sourceLocator'),
+        'verificationStatus': spec.get('verificationStatus', 'candidate'),
+        'limitations': ['Probit 系数为 candidate，未完成 TNO 原件人工签字']
+    }
+
+
+def _silane_combustion_branch(payload, series, peak_ppm):
+    material_id = str(payload.get('materialId') or '')
+    lfl_ppm = payload.get('lflPpm')
+    if lfl_ppm is None and payload.get('lowerVolumeFraction') is not None:
+        lfl_ppm = float(payload.get('lowerVolumeFraction')) * 1_000_000.0
+    if material_id != 'silane-v1' or lfl_ppm in (None, ''):
+        return {'ignition': 'conditional-branch', 'probability': None, 'branch': 'not-applicable'}
+    cabinet_peak = float(peak_ppm or 0.0)
+    if series:
+        cabinet_peak = max(float(item.get('cabinetPpm', item.get('ppm', 0.0)) or 0.0) for item in series)
+    lfl = float(lfl_ppm)
+    if cabinet_peak >= lfl:
+        branch = 'combustion-possible'
+    elif cabinet_peak >= 0.25 * lfl:
+        branch = 'flammable-alarm'
+    else:
+        branch = 'below-lfl'
+    return {
+        'ignition': 'conditional-branch',
+        'probability': None,
+        'branch': branch,
+        'cabinetPeakPpm': cabinet_peak,
+        'lflPpm': lfl,
+        'limitations': ['硅烷燃爆分支只比较浓度与 LFL/25% LEL，不给出点燃概率']
     }

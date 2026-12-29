@@ -139,6 +139,13 @@ const POLICY_CASES = [
   ['PUT', '/api/measures/measure-1', false, 'data.edit', true],
   ['POST', '/api/domains/special-gas/telemetry/replay', false, 'analysis.run', true],
   ['POST', '/api/domains/special-gas/reports/docx', false, 'report.export', true],
+  ['POST', '/api/domains/special-gas/reports/pdf', false, 'report.export', true],
+  ['POST', '/api/domains/special-gas/analysis-runs/run-1/tradeoff', false, 'analysis.run', true],
+  ['GET', '/api/domains/special-gas/copilot/status', false, 'workbench.read', false],
+  ['POST', '/api/domains/special-gas/copilot/chat', false, 'analysis.run', true],
+  ['POST', '/api/domains/special-gas/copilot/approve', false, 'data.edit', true],
+  ['POST', '/api/domains/special-gas/knowledge-pack/export', false, 'report.export', true],
+  ['POST', '/api/domains/special-gas/knowledge-pack/import', false, 'data.import', true],
 
   ['GET', '/api/validation/projects', false, 'validation.read', false],
   ['GET', '/api/validation/projects/v-1/cases', false, 'validation.read', false],

@@ -1,9 +1,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Router } from '../routes/router.js'
 import registerGoldCases from '../routes/goldCases.js'
 import { GOLD_CASE_APPLY_CONFIRM } from '../../shared/services/goldCaseReview.js'
+import { initializeAuthSchema } from '../auth/schema.js'
+import { initializeReviewArchiveSchema } from '../domains/specialGas/reviewArchiveSchema.js'
+import { createReviewArchiveStore } from '../services/workbench/reviewArchiveStore.js'
 
 function writeJson(filePath, payload) {
   writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
@@ -17,7 +21,7 @@ afterEach(() => {
   }
 })
 
-function createHarness({ heuristic = false } = {}) {
+function createHarness({ heuristic = false, reviewArchiveStore = null } = {}) {
   mkdirSync(path.join(process.cwd(), 'tmp'), { recursive: true })
   const dir = mkdtempSync(path.join(process.cwd(), 'tmp', 'gold-case-review-'))
   tempDirs.push(dir)
@@ -74,7 +78,8 @@ function createHarness({ heuristic = false } = {}) {
     },
     audit: { write: (entry) => audits.push(entry) },
     goldCaseQueuePath: queuePath,
-    goldCaseLabelsPath: labelsPath
+    goldCaseLabelsPath: labelsPath,
+    reviewArchiveStore
   })
   return { router, responses, audits, accidents, labelsPath }
 }
@@ -120,6 +125,21 @@ describe('gold-case review routes', () => {
       action: 'gold-case.apply',
       outcome: 'success'
     }))
+  })
+
+  it('archives applied gold-case labels into SQLite', async () => {
+    const db = new DatabaseSync(':memory:')
+    initializeAuthSchema(db)
+    initializeReviewArchiveSchema(db)
+    const reviewArchiveStore = createReviewArchiveStore(db)
+    const { router, responses } = createHarness({ reviewArchiveStore })
+    await invoke(router, 'POST', '/api/gold-cases/23/apply', {
+      confirm: GOLD_CASE_APPLY_CONFIRM,
+      reviewer: 'ming'
+    })
+    expect(responses.at(-1).statusCode).toBe(200)
+    expect(reviewArchiveStore.listGold()[0]).toMatchObject({ id: '23', status: 'applied-runtime' })
+    db.close()
   })
 
   it('refuses heuristic backfill records', async () => {

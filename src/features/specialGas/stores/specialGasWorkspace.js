@@ -120,6 +120,40 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
     }
   }
 
+  async function loadExistingRun(runId) {
+    if (!runId) return null
+    loading.value = true
+    error.value = ''
+    try {
+      const response = await api.getAnalysisRun(runId)
+      const nextRun = response?.run || response
+      if (!nextRun?.id) throw new Error('特气运行不存在')
+      run.value = nextRun
+      baselineRun.value = nextRun
+      if (nextRun.scenarioId) {
+        const listed = catalog.value.scenarios.length ? catalog.value.scenarios : ((await api.listScenarios())?.scenarios || [])
+        const scenario = listed.find((item) => item.id === nextRun.scenarioId)
+        const restored = scenario?.input?.original || scenario?.input
+        if (restored?.materialId) {
+          draft.value = clonePlain(restored)
+          baselineDraft.value = clonePlain(restored)
+        }
+      }
+      try {
+        const related = await api.listRelatedCases(nextRun.id, 5)
+        relatedCases.value = related?.items || related?.cases || []
+      } catch {
+        relatedCases.value = []
+      }
+      return nextRun
+    } catch (cause) {
+      error.value = cause?.message || '特气运行加载失败'
+      throw cause
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function openEvidence(runId = run.value?.id) {
     if (!runId) return []
     const response = await api.listRunEvidence(runId)
@@ -142,16 +176,17 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
     }
   }
 
-  async function downloadReport(runId = run.value?.id) {
+  async function downloadReport(runId = run.value?.id, format = 'docx') {
     if (!runId) throw new Error('尚无可导出的分析运行')
     reportStatus.value = 'exporting'
     reportError.value = ''
     try {
-      const blob = await api.downloadSpecialGasReport(runId, {
+      const extra = {
         compareRunId: compareRun.value?.id && baselineRun.value?.id && compareRun.value.id !== baselineRun.value.id
           ? compareRun.value.id
           : undefined
-      })
+      }
+      const blob = format === 'pdf' ? await api.downloadSpecialGasReportPdf(runId, extra) : await api.downloadSpecialGasReport(runId, extra)
       reportStatus.value = 'exported'
       return blob
     } catch (cause) {
@@ -159,6 +194,10 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
       reportError.value = cause?.message || '报告导出失败'
       throw cause
     }
+  }
+
+  async function downloadPdfReport(runId = run.value?.id) {
+    return downloadReport(runId, 'pdf')
   }
 
   function reset() {
@@ -184,5 +223,5 @@ export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', ()
     error.value = ''
   }
 
-  return { step, catalog, draft, savedScenario, run, baselineDraft, baselineRun, compareDraft, compareRun, relatedCases, evidence, telemetryReplay, telemetryStatus, telemetryError, reportStatus, reportError, loading, error, hasResult, loadCatalog, setDraft, cloneAsCompare, applyQuickTweak, saveScenario, runAnalysis, pollRun, openEvidence, validateTelemetryReplay, downloadReport, reset }
+  return { step, catalog, draft, savedScenario, run, baselineDraft, baselineRun, compareDraft, compareRun, relatedCases, evidence, telemetryReplay, telemetryStatus, telemetryError, reportStatus, reportError, loading, error, hasResult, loadCatalog, setDraft, cloneAsCompare, applyQuickTweak, saveScenario, runAnalysis, pollRun, loadExistingRun, openEvidence, validateTelemetryReplay, downloadReport, downloadPdfReport, reset }
 })
