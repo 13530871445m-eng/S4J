@@ -20,12 +20,14 @@ export function resolveCabinetLopa(lopa) {
 }
 
 export function cabinetLopaHasCommonCause(lopa) {
+  if (lopa?.commonCause === true) return true
   const groups = (lopa?.ipls || []).map((layer) => String(layer?.independentGroup || '').trim()).filter(Boolean)
   return groups.length !== new Set(groups).size
 }
 
 export function withCabinetLopaCommonCause(lopa, enabled) {
   const next = structuredClone(resolveCabinetLopa(lopa))
+  next.commonCause = Boolean(enabled)
   next.ipls = (next.ipls || []).map((layer) => {
     if (layer.id === 'detector-v1' || layer.id === 'shutdown-v1') {
       return { ...layer, independentGroup: enabled ? 'shared-power' : (layer.id === 'detector-v1' ? 'gds' : 'esd') }

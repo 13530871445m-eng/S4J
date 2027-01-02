@@ -22,5 +22,37 @@ describe('special gas scenario form', () => {
     expect(emitted?.length).toBeGreaterThan(0)
     expect(emitted.at(-1)[0].leak.diameter.value).toBe(0)
   })
+
+  it('upgrades liquefied materials to scenario-v2 with storage phase matching the current pressure', async () => {
+    const materials = [{ id: 'hydrogen-v1', name: '氢气' }, { id: 'phosphine-v1', name: '磷烷' }]
+    const gasWrapper = mount(SpecialGasScenarioForm, { props: { draft: validDraft(), materials, equipment: [{ id: 'gas-cabinet-v1', name: '气柜' }] } })
+    await gasWrapper.get('#material-id').setValue('phosphine-v1')
+    const gasDraft = gasWrapper.emitted('update:draft').at(-1)[0]
+    expect(gasDraft.materialId).toBe('phosphine-v1')
+    expect(gasDraft.schemaVersion).toBe('special-gas-scenario-v2')
+    // 0.8 MPa at 25 °C is below PH3 saturation pressure (~3.6 MPa): stored as gas, not liquid.
+    expect(gasDraft.storage).toEqual({ phase: 'gas', fillFraction: null })
+
+    const liquidDraft = validDraft()
+    liquidDraft.leak.upstreamPressure = { value: 4.2, unit: 'MPa' }
+    const liquidWrapper = mount(SpecialGasScenarioForm, { props: { draft: liquidDraft, materials, equipment: [{ id: 'gas-cabinet-v1', name: '气柜' }] } })
+    await liquidWrapper.get('#material-id').setValue('phosphine-v1')
+    const upgraded = liquidWrapper.emitted('update:draft').at(-1)[0]
+    expect(upgraded.storage).toEqual({ phase: 'liquefied', fillFraction: 0.8 })
+  })
+
+  it('switches storage back to gas when a liquefied draft changes to a gas material', async () => {
+    const wrapper = mount(SpecialGasScenarioForm, {
+      props: {
+        draft: { ...validDraft(), materialId: 'phosphine-v1', schemaVersion: 'special-gas-scenario-v2', storage: { phase: 'liquefied', fillFraction: 0.8 } },
+        materials: [{ id: 'hydrogen-v1', name: '氢气' }, { id: 'phosphine-v1', name: '磷烷' }],
+        equipment: [{ id: 'gas-cabinet-v1', name: '气柜' }]
+      }
+    })
+    await wrapper.get('#material-id').setValue('hydrogen-v1')
+    const draft = wrapper.emitted('update:draft').at(-1)[0]
+    expect(draft.storage).toEqual({ phase: 'gas', fillFraction: null })
+    expect(draft.schemaVersion).toBe('special-gas-scenario-v2')
+  })
 })
 

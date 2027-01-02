@@ -161,7 +161,11 @@ def _sobol_indices(payload, names, ranges, iterations, seed):
         raise ValueError('sensitivity v2 requires numpy and scipy Sobol') from error
     dim = len(names)
     sampler = Sobol(d=dim * 2, scramble=True, seed=int(seed))
-    draws = max(int(iterations), 8)
+    # Sobol balance improves on powers of two; round the capped draw count down to 2^m.
+    capped = max(int(iterations), 8)
+    capped = min(capped, 64)
+    draws = 2 ** int(math.floor(math.log2(capped)))
+    draws = max(draws, 8)
     sample = sampler.random(n=draws)
     matrix_a = sample[:, :dim]
     matrix_b = sample[:, dim:]
@@ -201,6 +205,8 @@ def run_uncertainty_v2(payload, iterations=128, seed=20260714):
     iterations = int(iterations)
     if iterations <= 0:
         raise ValueError('iterations must be positive')
+    if iterations > 4096:
+        raise ValueError('iterations must be <= 4096')
     ranges = payload.get('ranges') or {}
     if not ranges:
         raise ValueError('ranges are required')
@@ -212,7 +218,7 @@ def run_uncertainty_v2(payload, iterations=128, seed=20260714):
         values = [row[name] for row in rows]
         sensitivity.append({'parameter': name, 'spearmanRho': _correlation(_rank(values), ranked_outcomes), 'sampleCount': iterations})
     sensitivity.sort(key=lambda item: abs(item['spearmanRho']), reverse=True)
-    sobol = _sobol_indices(payload, names, ranges, min(iterations, 64), seed)
+    sobol = _sobol_indices(payload, names, ranges, iterations, seed)
     return {
         'status': 'complete',
         'schemaVersion': 'sensitivity-v2',
@@ -228,25 +234,82 @@ def run_uncertainty_v2(payload, iterations=128, seed=20260714):
     }
 
 
+VOTING_SPEC = {
+    '1oo1': {'channels': 1, 'votes': 1},
+    '1oo2': {'channels': 2, 'votes': 1},
+    '2oo2': {'channels': 2, 'votes': 2},
+    '2oo3': {'channels': 3, 'votes': 2},
+}
+# Declared research-grade single-detector failure assumptions (IEC 61508 relative comparison only).
+SINGLE_DETECTOR_FAILURE_PROBABILITY = 0.1
+SINGLE_DETECTOR_SPURIOUS_PROBABILITY = 0.1
+
+
+def _voting_metrics(voting):
+    spec = VOTING_SPEC.get(voting)
+    if spec is None:
+        raise ValueError(f'unsupported voting policy: {voting}')
+    channels = spec['channels']
+    votes = spec['votes']
+    d = SINGLE_DETECTOR_FAILURE_PROBABILITY
+    s = SINGLE_DETECTOR_SPURIOUS_PROBABILITY
+    # PFD: on demand, fewer than `votes` channels actually operate.
+    pfd = sum(
+        math.comb(channels, operating) * ((1.0 - d) ** operating) * (d ** (channels - operating))
+        for operating in range(0, votes)
+    )
+    # Spurious trip: at least `votes` healthy channels false-trip (1oo2 trips on either channel).
+    spurious = 1.0 - sum(
+        math.comb(channels, tripped) * (s ** tripped) * ((1.0 - s) ** (channels - tripped))
+        for tripped in range(0, votes)
+    )
+    return {
+        'channels': channels,
+        'votes': votes,
+        'pfd': pfd,
+        'spuriousTripProbability': spurious,
+        # Relative scores normalized to 1oo1 (single channel) for easy UI comparison.
+        'pfdScore': pfd / d,
+        'spuriousTripScore': spurious / s,
+    }
+
+
 def _series_value(sample, location):
     if location in ('room',):
         return float(sample.get('roomPpm', sample.get('ppm', 0.0)) or 0.0)
     return float(sample.get('cabinetPpm', sample.get('ppm', 0.0)) or 0.0)
 
 
-def _trip_time(series, threshold, voting, detector_count, delay_seconds):
-    votes_needed = {'1oo1': 1, '1oo2': 1, '2oo2': 2, '2oo3': 2}.get(voting, 1)
-    detector_count = max(int(detector_count), votes_needed)
-    for sample in series:
-        hits = 0
-        for detector_index in range(detector_count):
-            # Location series is shared; later detectors carry a declared stagger to model imperfect coincidence.
-            stagger = delay_seconds * detector_index
-            if float(sample.get('timeSeconds', 0.0)) + 1e-12 >= stagger and _series_value(sample, sample.get('_location', 'cabinet-exhaust')) >= threshold:
-                hits += 1
-        if hits >= votes_needed:
-            return float(sample.get('timeSeconds', 0.0))
+def _crossing_time(series, threshold, location):
+    points = sorted(
+        ((float(sample.get('timeSeconds', 0.0) or 0.0), _series_value(sample, location)) for sample in series),
+        key=lambda pair: pair[0],
+    )
+    if not points:
+        return None
+    if points[0][1] >= threshold:
+        return points[0][0]
+    for (t0, c0), (t1, c1) in zip(points, points[1:]):
+        if c0 < threshold <= c1:
+            if c1 == c0 or t1 <= t0:
+                return t1
+            return t0 + (threshold - c0) / (c1 - c0) * (t1 - t0)
     return None
+
+
+def _trip_time(series, threshold, voting, detector_count, delay_seconds, location='cabinet-exhaust', location_delay_seconds=0.0):
+    spec = VOTING_SPEC.get(voting) or VOTING_SPEC['1oo1']
+    votes_needed = spec['votes']
+    if int(detector_count) < votes_needed:
+        return None
+    crossing = _crossing_time(series, threshold, location)
+    if crossing is None:
+        return None
+    # Detectors confirm relative to the threshold crossing: adjacent voters stagger by delay_seconds,
+    # so reaching V votes takes (V - 1) stagger intervals after the crossing (1oo2 trips at the crossing).
+    stagger = max(float(delay_seconds or 0.0), 0.0)
+    transport = max(float(location_delay_seconds or 0.0), 0.0)
+    return crossing + transport + (votes_needed - 1) * stagger
 
 
 def scan_interlock_tradeoff(payload):
@@ -257,42 +320,62 @@ def scan_interlock_tradeoff(payload):
     if threshold <= 0:
         raise ValueError('thresholdPpm must be positive')
     delay = float(payload.get('detectorDelaySeconds') or 0.0)
+    location_delays = payload.get('locationDelaySeconds') or {}
     locations = payload.get('detectorLocations') or ['cabinet-exhaust', 'cabinet-interior', 'room']
     policies = payload.get('votingPolicies') or ['1oo1', '1oo2', '2oo2', '2oo3']
     rows = []
+    window_end = max(float(sample.get('timeSeconds', 0.0) or 0.0) for sample in series)
     for location in locations:
-        located = [{**sample, '_location': location} for sample in series]
-        peak = max(_series_value(sample, location) for sample in located)
+        transport = float(location_delays.get(location, 0.0) or 0.0)
+        peak = max(_series_value(sample, location) for sample in series)
         for voting in policies:
-            detector_count = 1 if voting == '1oo1' else 3 if voting == '2oo3' else 2
-            trip = _trip_time(located, threshold, voting, detector_count, delay)
+            metrics = _voting_metrics(voting)
+            detector_count = metrics['channels']
+            trip = _trip_time(series, threshold, voting, detector_count, delay, location, transport)
+            if trip is not None and trip > window_end + 1e-12:
+                # Confirmation completes after the simulated window: no effective trip within the series.
+                trip = None
             missed = trip is None and peak >= threshold
-            spurious_weight = {'1oo1': 1.0, '1oo2': 0.55, '2oo3': 0.35, '2oo2': 0.2}[voting]
-            delayed = 0.0 if trip is None else trip
             rows.append({
                 'voting': voting,
                 'detectorLocation': location,
                 'detectorCount': detector_count,
+                'votesRequired': metrics['votes'],
                 'tripTimeSeconds': trip,
+                'coincidenceDelaySeconds': (metrics['votes'] - 1) * max(delay, 0.0),
+                'transportDelaySeconds': transport,
                 'missedTrip': missed,
-                'spuriousTripScore': spurious_weight,
-                'shutdownDelayScore': delayed,
+                'spuriousTripScore': round(metrics['spuriousTripScore'], 4),
+                'spuriousTripProbability': round(metrics['spuriousTripProbability'], 6),
+                'pfdScore': round(metrics['pfdScore'], 4),
+                'pfd': round(metrics['pfd'], 6),
+                'shutdownDelayScore': 0.0 if trip is None else trip,
                 'peakPpm': peak
             })
     ranked = sorted(rows, key=lambda item: (
         item['tripTimeSeconds'] is None,
         item['missedTrip'],
         item['shutdownDelayScore'] if item['tripTimeSeconds'] is not None else float('inf'),
+        round(item['spuriousTripScore'] + item['pfdScore'], 9),
+        item['pfdScore'],
         item['spuriousTripScore']
     ))
     return {
         'status': 'complete',
-        'schemaVersion': 'interlock-tradeoff-v1',
+        'schemaVersion': 'interlock-tradeoff-v2',
         'thresholdPpm': threshold,
+        'assumptions': {
+            'singleDetectorFailureProbability': SINGLE_DETECTOR_FAILURE_PROBABILITY,
+            'singleDetectorSpuriousProbability': SINGLE_DETECTOR_SPURIOUS_PROBABILITY,
+            'coincidenceModel': 'detectors confirm (votes-1)*detectorDelaySeconds after threshold crossing'
+        },
         'candidates': rows,
         'recommended': ranked[0] if ranked else None,
         'limitations': [
             '防误切停产与联锁切源双衡为研究级扫描，不代表现场 SIL 验证',
+            '1oo2 任一通道误报即切源，误切评分高于 1oo1；2oo2 拒动 PFD 高于 1oo1，排序同时计入 PFD 与误切',
+            '多探头表决按越阈后 (votes-1)×探测延迟确认建模，而非绝对时刻错峰',
+            '房间以外的探头位置共用气柜浓度曲线，可用 locationDelaySeconds 声明传输延迟',
             '未完成人工原件签字的规范条款保持 candidate'
         ]
     }

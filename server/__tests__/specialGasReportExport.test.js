@@ -24,5 +24,18 @@ describe('special gas report export', () => {
     expect(text).not.toMatch(/\{"|\[\{"|\[object Object\]/)
     expect(text).toMatch(/待原件核验|candidate/)
   })
+
+  it('redacts full Windows drive paths without corrupting URLs', async () => {
+    const fixture = reportFixture()
+    fixture.evidence = [{ sourceRef: 'x', sourceLocator: 'C:\\Users\\demo\\confidential\\report.xlsx', text: 'see https://example.com/a and D:/data/x.json', validationStatus: 'candidate' }]
+    const buffer = await createSpecialGasReportDocx(fixture)
+    const text = new AdmZip(buffer).readAsText('word/document.xml')
+    expect(text).toContain('https://example.com/a')
+    expect(text).toContain('[path omitted]')
+    expect(text).not.toContain('Users')
+    expect(text).not.toContain('confidential')
+    expect(text).not.toContain('report.xlsx')
+    expect(text).not.toContain('data/x.json')
+  })
 })
 

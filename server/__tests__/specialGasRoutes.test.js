@@ -57,4 +57,57 @@ describe('special gas API routes', () => {
     await router.resolve('POST', '/api/domains/special-gas/reports/docx').handler(allowed, {}, null, {})
     expect(service.createReport).toHaveBeenCalled()
   })
+
+  it('restricts copilot cloud-blocked toggle to system.manage and audits approvals', async () => {
+    const audits = []
+    const service = { listMaterials: vi.fn(() => []), listEquipmentTemplates: vi.fn(() => []), listScenarios: vi.fn(() => []) }
+    const copilot = {
+      setCloudBlocked: vi.fn((value) => ({ cloudBlocked: value })),
+      approve: vi.fn(({ draftId }) => ({ id: draftId, reviewer: 'ming', runId: 'run-1', text: 'draft text', status: 'approved' })),
+      chat: vi.fn(),
+      discover: vi.fn()
+    }
+    const router = new Router()
+    const sent = []
+    registerSpecialGas(router, {
+      service,
+      specialGasCopilotService: copilot,
+      audit: { write: (entry) => audits.push(entry) },
+      sendJson: (_res, status, body) => sent.push({ status, body }),
+      sendAttachment: () => {},
+      readJsonBody: async (req) => req.body
+    })
+    const analyst = { auth: { user: { id: 'analyst-1', permissions: ['analysis.run'] } }, body: { cloudBlocked: false } }
+    await router.resolve('POST', '/api/domains/special-gas/copilot/cloud-blocked').handler(analyst, {}, null, {})
+    expect(sent.at(-1).status).toBe(403)
+    const admin = { auth: { user: { id: 'admin-1', permissions: ['system.manage'] } }, body: { cloudBlocked: true } }
+    await router.resolve('POST', '/api/domains/special-gas/copilot/cloud-blocked').handler(admin, {}, null, {})
+    expect(sent.at(-1)).toEqual({ status: 200, body: { cloudBlocked: true } })
+    expect(audits.at(-1)).toMatchObject({ action: 'special_gas.copilot.cloud_blocked', outcome: 'success' })
+    const approver = { auth: { user: { id: 'reviewer-1', username: 'rev', permissions: ['data.edit'] } }, body: { draftId: 'draft-1', reviewer: 'rev', confirm: 'APPROVE_COPILOT_WRITE' } }
+    await router.resolve('POST', '/api/domains/special-gas/copilot/approve').handler(approver, {}, null, {})
+    expect(sent.at(-1).status).toBe(200)
+    expect(audits.at(-1)).toMatchObject({ action: 'special_gas.copilot.approve', targetId: 'draft-1', outcome: 'success' })
+  })
+
+  it('requires an explicit confirmation token before importing a knowledge pack', async () => {
+    const audits = []
+    const service = { listMaterials: vi.fn(() => []), listEquipmentTemplates: vi.fn(() => []), listScenarios: vi.fn(() => []) }
+    const router = new Router()
+    const sent = []
+    registerSpecialGas(router, {
+      service,
+      audit: { write: (entry) => audits.push(entry) },
+      sendJson: (_res, status, body) => sent.push({ status, body }),
+      sendAttachment: () => {},
+      readJsonBody: async (req) => req.body
+    })
+    const importer = { auth: { user: { id: 'analyst-1', permissions: ['data.import'] } }, body: { packBase64: Buffer.from('x').toString('base64') } }
+    await router.resolve('POST', '/api/domains/special-gas/knowledge-pack/import').handler(importer, {}, null, {})
+    expect(sent.at(-1)).toMatchObject({ status: 400, body: { code: 'S4JPACK_CONFIRM_REQUIRED' } })
+    const missingPack = { auth: importer.auth, body: { confirm: 'IMPORT_S4JPACK' } }
+    await router.resolve('POST', '/api/domains/special-gas/knowledge-pack/import').handler(missingPack, {}, null, {})
+    expect(sent.at(-1)).toMatchObject({ status: 400, body: { code: 'S4JPACK_REQUIRED' } })
+    expect(audits.at(-1)).toMatchObject({ action: 'special_gas.knowledge_pack.import', outcome: 'failed' })
+  })
 })

@@ -11,7 +11,7 @@ function cellText(value) {
       .map(([key, item]) => `${key}=${cellText(item)}`)
       .join('；') || '—'
   }
-  return String(value).replace(/[A-Z]:\\/g, '[path omitted]')
+  return String(value).replace(/(^|[^A-Za-z0-9])[A-Za-z]:[\\/](?![\\/])[^\s"'<>|,;)\]]*/g, '$1[path omitted]')
 }
 
 function statusText(value) {
@@ -91,22 +91,31 @@ export async function createSpecialGasReportDocx({
     ))
   }
   if (include('consequence')) {
-    children.push(heading('泄漏与浓度'), table(
-      ['项目', '工况 A', '对照工况 B'],
-      [
-        ['质量流率 kg/s', result.release?.massFlowKgS, compare?.release?.massFlowKgS],
-        ['累计释放量 kg', result.concentration?.releasedMassKg?.at?.(-1), compare?.concentration?.releasedMassKg?.at?.(-1)],
-        ['房间峰值 ppm', peak(result.concentration?.roomPpm), peak(compare?.concentration?.roomPpm)],
-        ['气柜峰值 ppm', peak(result.concentration?.cabinetPpm), peak(compare?.concentration?.cabinetPpm)],
-        ['释放模式', result.release?.mode, compare?.release?.mode]
-      ]
-    ))
+    const consequenceHeaders = compare ? ['项目', '工况 A', '对照工况 B'] : ['项目', '工况 A']
+    const consequenceRows = [
+      ['质量流率 kg/s', result.release?.massFlowKgS, compare?.release?.massFlowKgS],
+      ['累计释放量 kg', result.concentration?.releasedMassKg?.at?.(-1), compare?.concentration?.releasedMassKg?.at?.(-1)],
+      ['房间峰值 ppm', peak(result.concentration?.roomPpm), peak(compare?.concentration?.roomPpm)],
+      ['气柜峰值 ppm', peak(result.concentration?.cabinetPpm), peak(compare?.concentration?.cabinetPpm)],
+      ['释放模式', result.release?.mode, compare?.release?.mode]
+    ].map((row) => (compare ? row : row.slice(0, 2)))
+    children.push(heading('泄漏与浓度'), table(consequenceHeaders, consequenceRows))
     if (chartPng) {
       children.push(new Paragraph({
         children: [new ImageRun({ data: chartPng, transformation: { width: 540, height: 236 }, type: 'png' })],
         spacing: { after: 120 }
       }))
     }
+  }
+  if (include('compare') && compare && !include('consequence')) {
+    children.push(heading('工况 A/B 对照'), table(
+      ['项目', '工况 A', '对照工况 B'],
+      [
+        ['质量流率 kg/s', result.release?.massFlowKgS, compare.release?.massFlowKgS],
+        ['房间峰值 ppm', peak(result.concentration?.roomPpm), peak(compare.concentration?.roomPpm)],
+        ['气柜峰值 ppm', peak(result.concentration?.cabinetPpm), peak(compare.concentration?.cabinetPpm)]
+      ]
+    ))
   }
   if (include('interlock')) {
     children.push(heading('联锁时间线'), table(
@@ -154,14 +163,20 @@ export async function createSpecialGasReportDocx({
       ['编号', '标题', '发布机构', '核验状态'],
       sources.map((source) => [source.id, source.title, source.publisher, statusText(source.verificationStatus)])
     ))
+    children.push(heading('关联整改与案例'), table(
+      ['类型', '标识', '摘要'],
+      [
+        ...measures.map((item) => ['整改', item.id, item.content || item.status]),
+        ...relatedCases.map((item) => ['案例', item.accidentId, item.title])
+      ]
+    ))
   }
-  children.push(heading('关联整改与案例'), table(
-    ['类型', '标识', '摘要'],
-    [
-      ...measures.map((item) => ['整改', item.id, item.content || item.status]),
-      ...relatedCases.map((item) => ['案例', item.accidentId, item.title])
-    ]
-  ))
+  if (measures.length && !include('evidence')) {
+    children.push(heading('关联整改'), table(
+      ['标识', '摘要'],
+      measures.map((item) => [item.id, item.content || item.status])
+    ))
+  }
   children.push(heading('模型与版本'), table(
     ['模型', '版本', '发布状态'],
     models.map((model) => [model.id, model.version, statusText(model.releaseStatus)])

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { initializeAuthSchema } from '../auth/schema.js'
 import { initializeReviewArchiveSchema, REVIEW_ARCHIVE_SCHEMA_VERSION } from '../domains/specialGas/reviewArchiveSchema.js'
 import { createReviewArchiveStore } from '../services/workbench/reviewArchiveStore.js'
-import { archiveFromPack, buildKnowledgePack, readKnowledgePack } from '../domains/specialGas/knowledgePack.js'
+import { archiveFromPack, buildKnowledgePack, compareKnowledgePackCatalogs, readKnowledgePack, readZipEntryBounded } from '../domains/specialGas/knowledgePack.js'
 import { createSpecialGasCopilotService } from '../domains/specialGas/copilotService.js'
 import { createSpecialGasReportPdf } from '../domains/specialGas/reports/reportPdf.js'
 import { renderConcentrationPng } from '../domains/specialGas/reports/concentrationPng.js'
@@ -80,6 +80,32 @@ describe('P2 runtime deliverables', () => {
     zip.deleteFile('archive/gold.json')
     expect(() => readKnowledgePack(zip.toBuffer())).toThrowError(expect.objectContaining({ code: 'S4JPACK_FILE_MISSING' }))
     expect(() => archiveFromPack({ files: { 'archive/source.json': [], 'archive/meta.json': [] } })).toThrowError(expect.objectContaining({ code: 'S4JPACK_ARCHIVE_REQUIRED' }))
+  })
+
+  it('guards knowledge pack imports against zip-slip paths and compares catalogs without applying them', () => {
+    expect(() => readKnowledgePack(Buffer.alloc(0))).toThrowError(expect.objectContaining({ code: 'S4JPACK_EMPTY' }))
+    const exported = buildKnowledgePack({ archive: { gold: [], source: [], meta: [] } })
+    const zip = new AdmZip(exported.buffer)
+    const manifest = JSON.parse(zip.readAsText('manifest.json'))
+    manifest.files['../evil.json'] = manifest.files['archive/meta.json']
+    zip.updateFile('manifest.json', Buffer.from(JSON.stringify(manifest), 'utf8'))
+    expect(() => readKnowledgePack(zip.toBuffer())).toThrowError(expect.objectContaining({ code: 'S4JPACK_INVALID_PATH' }))
+    const parsed = readKnowledgePack(exported.buffer)
+    const catalogs = compareKnowledgePackCatalogs(parsed)
+    expect(catalogs.matched).toBe(true)
+    expect(catalogs.applied).toBe(false)
+    const tampered = { ...parsed, files: { ...parsed.files, 'catalogs/materials.json': [{ id: 'fake' }] } }
+    expect(compareKnowledgePackCatalogs(tampered)).toMatchObject({ matched: false, mismatches: ['catalogs/materials.json'], applied: false })
+  })
+
+  it('caps decompressed entry output regardless of declared header sizes', () => {
+    const zip = new AdmZip()
+    zip.addFile('bomb.json', Buffer.alloc(3 * 1024 * 1024, 0x41))
+    const reopened = new AdmZip(zip.toBuffer())
+    expect(() => readZipEntryBounded(reopened, 'bomb.json', 1024)).toThrowError(expect.objectContaining({ code: 'S4JPACK_TOO_LARGE' }))
+    const full = readZipEntryBounded(reopened, 'bomb.json', 4 * 1024 * 1024)
+    expect(full.length).toBe(3 * 1024 * 1024)
+    expect(readZipEntryBounded(reopened, 'missing.json', 1024)).toBeNull()
   })
 
   it('migrates review JSON only once and writes imported packs back to JSON', () => {

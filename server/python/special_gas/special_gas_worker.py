@@ -45,6 +45,9 @@ def handle(request):
         if release.get('mode') == 'transient':
             concentration_input['massFlowSeriesKgS'] = release.get('massFlowSeriesKgS')
             concentration_input['timeSeconds'] = release.get('timeSeconds')
+        elif release.get('mode') == 'two-phase':
+            # Airborne source = flashed vapor + evaporated aerosol; rainout liquid does not enter the room model.
+            concentration_input['massFlowKgS'] = release.get('vaporSourceKgS', release['massFlowKgS'])
         concentration = simulate_two_zone(concentration_input)
         return {'release': release, 'concentration': concentration}
     raise ValueError('未知特气计算命令')

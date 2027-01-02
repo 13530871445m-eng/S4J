@@ -41,24 +41,24 @@ export const FAB_P2_PRESETS = Object.freeze([
     id: 'ph3-liquefied-flash',
     label: 'PH3 液化闪蒸',
     materialId: 'phosphine-v1',
-    summary: '磷烷液化泄漏，AEGL-1 保持 NR。',
+    summary: '磷烷压缩液化泄漏（25 °C 下 P_up 4.2 MPa 高于饱和蒸气压约 3.6 MPa），AEGL-1 保持 NR。',
     draft: draft({
       schemaVersion: 'special-gas-scenario-v2',
       materialId: 'phosphine-v1',
       storage: { phase: 'liquefied', fillFraction: 0.8 },
-      leak: { diameter: { value: 0.6, unit: 'mm' }, upstreamPressure: { value: 0.7, unit: 'MPa' }, downstreamPressure: { value: 101325, unit: 'Pa' }, temperature: { value: 25, unit: 'C' }, dischargeCoefficient: 0.72, rfoDiameterM: 0.0003 }
+      leak: { diameter: { value: 0.6, unit: 'mm' }, upstreamPressure: { value: 4.2, unit: 'MPa' }, downstreamPressure: { value: 101325, unit: 'Pa' }, temperature: { value: 25, unit: 'C' }, dischargeCoefficient: 0.72, rfoDiameterM: 0.0003 }
     })
   },
   {
     id: 'ash3-vmb-leak',
     label: 'AsH3 VMB 泄漏',
     materialId: 'arsine-v1',
-    summary: '砷烷阀箱泄漏，AEGL-1 保持 NR。',
+    summary: '砷烷经减压阀后 VMB 气相泄漏（0.7 MPa, 25 °C），AEGL-1 保持 NR。',
     draft: draft({
       schemaVersion: 'special-gas-scenario-v2',
       materialId: 'arsine-v1',
       equipmentTemplateId: 'vmb-v1',
-      storage: { phase: 'liquefied', fillFraction: 0.75 },
+      storage: { phase: 'gas', fillFraction: null },
       detectorLocations: ['vmb']
     })
   },
@@ -66,12 +66,13 @@ export const FAB_P2_PRESETS = Object.freeze([
     id: 'nh3-scrubber',
     label: 'NH3 洗涤塔工况',
     materialId: 'ammonia-v1',
-    summary: '氨气尾气洗涤工况。',
+    summary: '氨气尾气洗涤塔入口近常压气相泄漏（0.11 MPa, 25 °C）。',
     draft: draft({
       schemaVersion: 'special-gas-scenario-v2',
       materialId: 'ammonia-v1',
       equipmentTemplateId: 'scrubber-v1',
-      storage: { phase: 'liquefied', fillFraction: 0.8 }
+      storage: { phase: 'gas', fillFraction: null },
+      leak: { diameter: { value: 0.8, unit: 'mm' }, upstreamPressure: { value: 0.11, unit: 'MPa' }, downstreamPressure: { value: 101325, unit: 'Pa' }, temperature: { value: 25, unit: 'C' }, dischargeCoefficient: 0.72, rfoDiameterM: 0.0003 }
     })
   }
 ])

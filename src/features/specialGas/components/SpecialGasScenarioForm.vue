@@ -2,9 +2,50 @@
 import S4jButton from '@/components/ui/S4jButton.vue'
 import { FAB_CABINET_PRESETS, FAB_P2_PRESETS, findFabCabinetPreset } from '../config/fabCabinetPresets.js'
 import { cabinetLopaHasCommonCause, withCabinetLopaCommonCause } from '../../../../shared/domain/specialGas/defaultCabinetLopa.js'
+import { SPECIAL_GAS_MATERIALS } from '../../../../shared/domain/specialGas/materialCatalog.js'
+import { quantityToSi } from '../../../../shared/domain/specialGas/units.js'
 
 const props = defineProps({ draft: { type: Object, default: () => ({}) }, materials: { type: Array, default: () => [] }, equipment: { type: Array, default: () => [] } })
 const emit = defineEmits(['update:draft', 'save'])
+const LIQUEFIED_MATERIALS = new Set(['phosphine-v1', 'arsine-v1', 'ammonia-v1'])
+
+function saturationTemperatureAt(material, pressurePa) {
+  const boiling = Number(material?.properties?.boilingPointK)
+  const hv = Number(material?.properties?.heatOfVaporizationJKg)
+  const molar = Number(material?.properties?.molarMassKgMol)
+  if (!(boiling > 0) || !(hv > 0) || !(molar > 0) || !(pressurePa > 0)) return null
+  const rSpecific = 8.314462618 / molar
+  const value = 1 / (1 / boiling - (rSpecific / hv) * Math.log(pressurePa / 101325))
+  return Number.isFinite(value) && value > 0 ? value : null
+}
+
+function liquidStateFeasible(materialId, draft) {
+  const material = SPECIAL_GAS_MATERIALS.find((item) => item.id === materialId)
+  if (!material) return false
+  try {
+    const pressurePa = quantityToSi(draft?.leak?.upstreamPressure, 'Pa')
+    const temperatureK = quantityToSi(draft?.leak?.temperature, 'K')
+    const saturationK = saturationTemperatureAt(material, pressurePa)
+    return saturationK !== null && temperatureK <= saturationK * (1 + 1e-6)
+  } catch {
+    return false
+  }
+}
+
+function selectMaterial(event) {
+  const materialId = event.target.value
+  const next = clonePlain(props.draft || {})
+  next.materialId = materialId
+  if (LIQUEFIED_MATERIALS.has(materialId) || next.schemaVersion === 'special-gas-scenario-v2') {
+    next.schemaVersion = 'special-gas-scenario-v2'
+    // Store liquefied only when the current (T, P_up) actually supports a liquid state; otherwise gas.
+    const liquefied = LIQUEFIED_MATERIALS.has(materialId) && liquidStateFeasible(materialId, next)
+    next.storage = liquefied
+      ? { phase: 'liquefied', fillFraction: next.storage?.phase === 'liquefied' && next.storage?.fillFraction ? next.storage.fillFraction : 0.8 }
+      : { phase: 'gas', fillFraction: null }
+  }
+  emit('update:draft', next)
+}
 
 function clonePlain(value) {
   return value == null ? {} : JSON.parse(JSON.stringify(value))
@@ -47,7 +88,7 @@ function toggleCommonCause(event) {
         </button>
       </div>
     </fieldset>
-    <div class="field"><label for="material-id">物质</label><select id="material-id" :value="valueAt('materialId')" @change="update('materialId', $event.target.value)"><option value="" disabled>请选择物质</option><option v-for="item in materials" :key="item.id" :value="item.id">{{ item.name }}</option></select></div>
+    <div class="field"><label for="material-id">物质</label><select id="material-id" :value="valueAt('materialId')" @change="selectMaterial"><option value="" disabled>请选择物质</option><option v-for="item in materials" :key="item.id" :value="item.id">{{ item.name }}</option></select></div>
     <div class="field"><label for="equipment-template-id">设备模板</label><select id="equipment-template-id" :value="valueAt('equipmentTemplateId')" @change="update('equipmentTemplateId', $event.target.value)"><option value="" disabled>请选择设备</option><option v-for="item in equipment" :key="item.id" :value="item.id">{{ item.name }}</option></select></div>
     <div class="field"><label for="leak-diameter">泄漏孔径</label><div class="unit-input"><input id="leak-diameter" type="number" inputmode="decimal" step="any" :value="valueAt('leak.diameter.value')" @input="numberInput('leak.diameter.value', $event)" @change="numberInput('leak.diameter.value', $event)" /><span data-unit="mm">mm</span></div></div>
     <p v-if="Number(valueAt('leak.diameter.value')) <= 0" class="field-error" role="alert">泄漏孔径必须大于 0</p>

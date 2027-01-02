@@ -3,6 +3,7 @@ import { normalizeScenarioInput } from '../schemas/scenario.js'
 import { SPECIAL_GAS_MATERIALS } from '../materialCatalog.js'
 import { SPECIAL_GAS_EQUIPMENT } from '../equipmentCatalog.js'
 import { SPECIAL_GAS_COMPLIANCE_RULES, evaluateComplianceRules } from '../complianceRules.js'
+import { withCabinetLopaCommonCause } from '../defaultCabinetLopa.js'
 
 const base = {
   materialId: 'hydrogen-v1',
@@ -79,5 +80,91 @@ describe('P2 special gas contracts', () => {
       release: { mode: 'steady' }
     })
     expect(liquefiedSteady.rules.find((item) => item.id === 'SG-R09').status).toBe('fail')
+  })
+
+  it('SG-R02 uses the lower of toxic limit and 25% LEL instead of letting LEL mask toxicity', () => {
+    const ruleStatus = (materialId, thresholdPpm) => {
+      const material = SPECIAL_GAS_MATERIALS.find((item) => item.id === materialId)
+      const result = evaluateComplianceRules({
+        scenario: { original: { ...base, materialId, interlock: { detector: { thresholdPpm } } } },
+        material,
+        equipment: SPECIAL_GAS_EQUIPMENT[0],
+        release: { mode: 'steady' }
+      })
+      return result.rules.find((item) => item.id === 'SG-R02').status
+    }
+    expect(ruleStatus('ammonia-v1', 1000)).toBe('fail')
+    expect(ruleStatus('ammonia-v1', 30)).toBe('pass')
+    expect(ruleStatus('silane-v1', 500)).toBe('fail')
+    expect(ruleStatus('silane-v1', 5)).toBe('pass')
+    expect(ruleStatus('phosphine-v1', 2.5)).toBe('fail')
+    expect(ruleStatus('phosphine-v1', 2.0)).toBe('pass')
+    expect(ruleStatus('hydrogen-v1', 10000)).toBe('pass')
+    expect(ruleStatus('hydrogen-v1', 12000)).toBe('fail')
+  })
+
+  it('SG-R07 checks scenario detector and shutdown availability for VMB', () => {
+    const material = SPECIAL_GAS_MATERIALS.find((item) => item.id === 'arsine-v1')
+    const vmb = SPECIAL_GAS_EQUIPMENT.find((item) => item.id === 'vmb-v1')
+    const withInterlock = (interlock) => evaluateComplianceRules({
+      scenario: { original: { ...base, materialId: 'arsine-v1', interlock }, storage: { phase: 'gas' } },
+      material,
+      equipment: vmb,
+      release: { mode: 'steady' }
+    }).rules.find((item) => item.id === 'SG-R07').status
+    expect(withInterlock({})).toBe('pass')
+    expect(withInterlock({ detector: { available: false } })).toBe('fail')
+    expect(withInterlock({ shutdown: { available: false } })).toBe('fail')
+    const noBarrier = evaluateComplianceRules({
+      scenario: { original: { ...base, materialId: 'arsine-v1' } },
+      material,
+      equipment: { ...vmb, barrierIds: ['detector-v1'] },
+      release: { mode: 'steady' }
+    }).rules.find((item) => item.id === 'SG-R07').status
+    expect(noBarrier).toBe('fail')
+  })
+
+  it('SG-R10 fails duplicate independent groups even when two distinct groups exist', () => {
+    const material = SPECIAL_GAS_MATERIALS.find((item) => item.id === 'hydrogen-v1')
+    const withLopa = (lopa) => evaluateComplianceRules({
+      scenario: { original: { ...base, lopa } },
+      material,
+      equipment: SPECIAL_GAS_EQUIPMENT[0],
+      release: { mode: 'steady' }
+    }).rules.find((item) => item.id === 'SG-R10').status
+    expect(withLopa({ ipls: [{ independentGroup: 'gds' }, { independentGroup: 'esd' }, { independentGroup: 'lev' }] })).toBe('pass')
+    expect(withLopa({ ipls: [{ independentGroup: 'gds' }, { independentGroup: 'gds' }, { independentGroup: 'lev' }] })).toBe('fail')
+    expect(withLopa({ ipls: [{ independentGroup: 'gds' }, { independentGroup: '' }] })).toBe('fail')
+    expect(withLopa({ ipls: [{ id: 'unnamed-layer', pfd: 0.1 }] })).toBe('fail')
+    expect(withLopa({ commonCause: true, ipls: [{ independentGroup: 'gds' }, { independentGroup: 'gds' }] })).toBe('pass')
+    const sharedLopa = withCabinetLopaCommonCause({
+      initiatingFrequencyPerYear: 0.1,
+      modifiers: [1],
+      ipls: [
+        { id: 'detector-v1', pfd: 0.1, independentGroup: 'gds' },
+        { id: 'shutdown-v1', pfd: 0.1, independentGroup: 'esd' },
+        { id: 'exhaust-v1', pfd: 0.1, independentGroup: 'lev' }
+      ]
+    }, true)
+    expect(sharedLopa.commonCause).toBe(true)
+    expect(withLopa(sharedLopa)).toBe('pass')
+  })
+
+  it('SG-R09 passes gas-phase storage while rejecting undeclared liquefied steady release', () => {
+    const ammonia = SPECIAL_GAS_MATERIALS.find((item) => item.id === 'ammonia-v1')
+    const gasPhase = evaluateComplianceRules({
+      scenario: { ...normalizeScenarioInput({ ...base, schemaVersion: 'special-gas-scenario-v2', materialId: 'ammonia-v1', storage: { phase: 'gas' }, leak: { ...base.leak, upstreamPressure: { value: 0.11, unit: 'MPa' } } }), original: { ...base, materialId: 'ammonia-v1' } },
+      material: ammonia,
+      equipment: SPECIAL_GAS_EQUIPMENT[0],
+      release: { mode: 'steady' }
+    })
+    expect(gasPhase.rules.find((item) => item.id === 'SG-R09').status).toBe('pass')
+    const liquefied = evaluateComplianceRules({
+      scenario: { ...normalizeScenarioInput({ ...base, schemaVersion: 'special-gas-scenario-v2', materialId: 'ammonia-v1', storage: { phase: 'liquefied' } }), original: { ...base, materialId: 'ammonia-v1' } },
+      material: ammonia,
+      equipment: SPECIAL_GAS_EQUIPMENT[0],
+      release: { mode: 'steady' }
+    })
+    expect(liquefied.rules.find((item) => item.id === 'SG-R09').status).toBe('fail')
   })
 })

@@ -152,6 +152,18 @@ def simulate_two_zone(payload):
     detector_delay = max(float(payload.get('detectorDelaySeconds', 0.0) or 0.0), 0.0)
     shutdown_delay = max(float(payload.get('shutdownDelaySeconds', 0.0) or 0.0), 0.0)
     completion_delay = max(float(payload.get('shutdownCompletionDelaySeconds', 0.0) or 0.0), 0.0)
+    voting_policy = payload.get('interlockPolicy') if isinstance(payload.get('interlockPolicy'), dict) else {}
+    voting = str(voting_policy.get('voting') or payload.get('voting') or '1oo1')
+    votes_needed = {'1oo1': 1, '1oo2': 1, '2oo2': 2, '2oo3': 2}.get(voting, 1)
+    raw_detector_count = voting_policy.get('detectorCount', payload.get('detectorCount'))
+    try:
+        detector_count = int(raw_detector_count) if raw_detector_count not in (None, '') else (1 if voting == '1oo1' else 3 if voting == '2oo3' else 2)
+    except (TypeError, ValueError):
+        detector_count = 1 if voting == '1oo1' else 3 if voting == '2oo3' else 2
+    voting_can_trip = detector_count >= votes_needed
+    # Voting confirmation is relative to the threshold crossing: reaching V votes takes
+    # (V - 1) detector-response stagger intervals after the crossing.
+    confirmation_delay = max(votes_needed - 1, 0) * detector_delay
     tripped_at = None
 
     while elapsed < duration - 1e-12:
@@ -164,12 +176,13 @@ def simulate_two_zone(payload):
             tripped_at is None
             and detector_available
             and shutdown_available
+            and voting_can_trip
             and threshold is not None
             and threshold > 0
         ):
             cabinet_now, _unit = _concentration(state[0], cabinet_volume, payload)
             if cabinet_now >= threshold:
-                tripped_at = elapsed + current_step
+                tripped_at = elapsed + current_step + confirmation_delay
                 command_at = tripped_at + detector_delay + shutdown_delay
                 complete_at = command_at + completion_delay
                 payload = {
@@ -197,9 +210,17 @@ def simulate_two_zone(payload):
     limitations = ['两区完全混合近似，不代表 CFD 局部浓度场']
     if concentration_unit == 'mg/m3':
         limitations.append('未提供摩尔质量，浓度是 mg/m³，不能直接与体积 ppm 阈值比较。')
+    if not voting_can_trip and threshold is not None and threshold > 0 and detector_available and shutdown_available:
+        limitations.append(f'表决 {voting} 需要至少 {votes_needed} 个探测器，当前配置 {detector_count} 个，模型无法触发切源。')
+    elif votes_needed > 1:
+        limitations.append(f'表决 {voting} 按越阈后 (votes-1)×探测延迟 = {confirmation_delay:.3g} s 确认建模。')
     return {
         'status': 'complete',
         'concentrationUnit': concentration_unit,
+        'voting': voting,
+        'votesRequired': votes_needed,
+        'detectorCount': detector_count,
+        'confirmationDelaySeconds': confirmation_delay,
         'timeSeconds': times,
         'cabinetPpm': cabinet_ppm,
         'roomPpm': room_ppm,
