@@ -47,7 +47,7 @@ npm run demo:start  # 以演示库启动前后端（仅绑定 127.0.0.1）：htt
 
 ## 诚实边界
 
-- **个人研究 / 教学 / 竞赛展示工具**：未在企业部署，不替代专业安全评价、法定事故调查或设备控制指令。
+- **个人研究 / 教学 / 展示工具**：未在企业部署，不替代专业安全评价、法定事故调查或设备控制指令。
 - **演示数据为合成/虚构数据**：16 条演示事故及配套整改、5-Why、分析会话全部为虚构示例，不代表任何真实企业或真实事故，不能作为真实统计或验证指标使用；真实事故快照、标注案例、SQLite、原始表格与密钥一律不入库。
 - **不宣称未验证指标**：未完成冻结验证的指标统一显示「未验证」或「研究状态」；当前 `server/data/workbenchModels.json` 中的模型记录均无冻结验证报告（`validationReportId: null`），本项目不宣称任何准确率、召回率、预测误差或校准指标。
 - **GNN 默认未部署**：GNN 是默认关闭的可选研究对照插件（仅在 `S4J_ENABLE_GNN_RESEARCH=1` 且本机有已训练模型与白名单源码目录时才可研究推理）；无本地模型时相似检索为 AcciMap 原因重叠 / BM25 等检索口径。
@@ -175,9 +175,11 @@ npm.cmd run release:verify
 
 ## 验收
 
+> 请先执行 `npm run build` 再执行 `npm test`：部分构建边界测试会读取 `dist/.vite/manifest.json`（CI 同样先构建再测试）。
+
 ```bash
-npm test
 npm run build
+npm test
 npm run audit:architecture
 npm run audit:active-imports
 npm run audit:workbench-build
