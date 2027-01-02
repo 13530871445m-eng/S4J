@@ -68,7 +68,11 @@ export function parseUtf8JsonChunks(chunks) {
   try {
     return JSON.parse(raw)
   } catch {
-    throw new Error('请求体不是有效的 JSON。')
+    const error = new Error('请求体不是有效的 JSON。')
+    error.code = 'INVALID_JSON'
+    error.statusCode = 400
+    error.expose = true
+    throw error
   }
 }
 
@@ -77,23 +81,49 @@ export function readJsonBody(req, maxBytes = MAX_BODY_SIZE) {
   return new Promise((resolve, reject) => {
     const chunks = []
     let size = 0
-    req.on('data', (chunk) => {
+    let settled = false
+
+    const cleanup = () => {
+      if (typeof req.removeListener !== 'function') return
+      req.removeListener('data', onData)
+      req.removeListener('end', onEnd)
+      req.removeListener('error', onError)
+    }
+    const fail = (error) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    }
+    const onData = (chunk) => {
+      if (settled) return
       size += chunk.length
       if (size > limit) {
-        req.destroy()
-        reject(new Error(`请求体超过 ${limit / 1024}KB 限制。`))
+        const error = new Error(`请求体超过 ${limit / 1024}KB 限制。`)
+        error.code = 'BODY_TOO_LARGE'
+        error.statusCode = 413
+        error.expose = true
+        fail(error)
+        if (typeof req.resume === 'function') req.resume()
         return
       }
       chunks.push(chunk)
-    })
-    req.on('end', () => {
+    }
+    const onEnd = () => {
+      if (settled) return
+      settled = true
+      cleanup()
       try {
         resolve(parseUtf8JsonChunks(chunks))
       } catch (error) {
         reject(error)
       }
-    })
-    req.on('error', reject)
+    }
+    const onError = (error) => fail(error)
+
+    req.on('data', onData)
+    req.on('end', onEnd)
+    req.on('error', onError)
   })
 }
 

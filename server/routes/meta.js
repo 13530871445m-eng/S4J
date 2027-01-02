@@ -18,7 +18,7 @@ export default function register(router, {
       status: 'ok',
       ok: true,
       ready: true,
-      databasePath,
+      databaseConfigured: Boolean(String(databasePath || '').trim()),
       capabilities,
       pythonSidecar: {
         state: pythonSidecar?.state || 'stopped',

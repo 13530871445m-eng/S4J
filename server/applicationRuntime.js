@@ -754,16 +754,29 @@ const apiRouter = buildApiRouter({
 
       sendJson(res, 404, { message: '接口不存在。' })
     } catch (error) {
+      // 明确标记为可展示的 4xx 输入错误（如无效 JSON、请求体过大）直接返回可读提示；
+      // 其余未预期异常仍做脱敏处理，并用 traceId 关联日志。
+      if (error?.expose === true && Number(error.statusCode) >= 400 && Number(error.statusCode) < 500) {
+        if (!res.headersSent) {
+          sendJson(res, Number(error.statusCode), {
+            message: error.message || '请求无效。',
+            code: error.code || 'BAD_REQUEST'
+          })
+        }
+        return
+      }
       // v1.2（B2）：错误信息脱敏 + traceId 关联日志
       // - 不再把 error.message 直接回前端（可能暴露 SQL 错误、文件路径、Python 子进程堆栈）
       // - 用 traceId 把前端反馈与后端日志关联，便于排查
       const traceId = randomUUID()
       console.error(`[traceId=${traceId}]`, error?.stack || error?.message || String(error))
-      sendJson(res, 500, {
-        message: '服务器内部错误，请稍后重试；如需排查请提供 traceId。',
-        traceId,
-        code: 'INTERNAL_ERROR'
-      })
+      if (!res.headersSent) {
+        sendJson(res, 500, {
+          message: '服务器内部错误，请稍后重试；如需排查请提供 traceId。',
+          traceId,
+          code: 'INTERNAL_ERROR'
+        })
+      }
     }
   }
 
