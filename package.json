@@ -9,6 +9,9 @@
   "scripts": {
     "dev": "node scripts/dev-all.js",
     "demo": "node scripts/dev-all.js",
+    "demo:seed": "node scripts/seed-demo.mjs",
+    "demo:clear": "node scripts/seed-demo.mjs --clear",
+    "demo:start": "node scripts/demo-start.mjs",
     "dev:frontend": "vite",
     "backend": "node server/index.js",
     "build": "vite build",

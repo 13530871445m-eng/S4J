@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { listHeuristicBackfillRecords } from '../shared/services/heuristicBackfill.js'
+import { listSyntheticDemoRecords } from '../shared/services/syntheticDemo.js'
 
 export function extractAccidentItems(payload) {
   if (Array.isArray(payload)) return payload
@@ -21,6 +22,10 @@ export function syncAccidentSnapshot(rootDir = path.resolve(path.dirname(fileURL
   const officialBackfill = listHeuristicBackfillRecords(items)
   if (officialBackfill.length > 0) {
     throw new Error(`Official snapshot contains ${officialBackfill.length} heuristic backfill records; refuse to sync`)
+  }
+  const syntheticDemo = listSyntheticDemoRecords(items)
+  if (syntheticDemo.length > 0) {
+    throw new Error(`Official snapshot contains ${syntheticDemo.length} synthetic demo records; refuse to sync synthetic demo data`)
   }
 
   let publicHeuristicBackfillCount = 0
