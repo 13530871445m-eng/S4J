@@ -100,6 +100,8 @@ S4J/
 | [语义检索稳定性评估](docs/research/semantic_similarity_optimization_and_normalization_stability.md) | SBERT 语义相似度性能与归一化稳定性审计 |
 | [合成演示数据](docs/demo-data.md) | 16 条虚构合成演示数据、隔离演示库、一键播种与清除说明 |
 | [验证与边界](docs/validation-and-limitations.md) | 各算法模块的输入、规则来源、验证程度、已知局限与数据口径 |
+| [3 分钟演示脚本](docs/showcase/demo-script.md) | 基于合成演示数据的时间轴脚本、1 分钟极简版与 10 分钟深挖提纲 |
+| [面试拷问包 20 题](docs/showcase/interview-qa.md) | 20 个尖锐问题参考答法与仓库证据出处 |
 
 ## 快速开始（开发与运行）
 运行环境要求：**Node.js >= 22**，Python 算法运行时推荐 **Python 3.12**（`>=3.11,<3.13`）。未安装 Python 依赖时，系统仍可启动并以可见的本地降级模式运行。
