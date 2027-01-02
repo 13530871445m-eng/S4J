@@ -80,7 +80,7 @@ describe('special gas workspace page', () => {
   it('stays on scenario step when analysis finishes with failed status', async () => {
     api.createScenario.mockResolvedValueOnce({ scenario: { id: 'sc-2' } })
     api.startAnalysisRun.mockResolvedValueOnce({ run: { id: 'run-2', status: 'running' } })
-    api.getAnalysisRun.mockResolvedValueOnce({ run: { id: 'run-2', status: 'failed' } })
+    api.getAnalysisRun.mockResolvedValueOnce({ run: { id: 'run-2', status: 'failed', result: {}, errorMessage: 'Python 算法运行时不可用，特气计算未能完成。' } })
     const wrapper = mountWorkspace({
       global: {
         stubs: {
@@ -99,6 +99,8 @@ describe('special gas workspace page', () => {
     await wrapper.get('form.special-gas-form').trigger('submit')
     await flushPromises()
     expect(store.step).toBe('scenario')
+    expect(wrapper.text()).toContain('分析失败')
+    expect(wrapper.text()).toContain('Python 算法运行时不可用')
   })
 
   it('renders the report step with a runId-only export and shows completion state', async () => {

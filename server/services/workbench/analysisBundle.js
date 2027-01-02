@@ -166,13 +166,14 @@ async function buildBundle(accident, dependencies = {}, deep = false) {
     limitations: warningLimitations
   }
 
+  const deepSemanticReady = Boolean(deep && safeTrace.retrieval?.status === 'research')
   return {
     accident: reused ? reused.accident : accidentDto(accident),
     analysis,
     warning,
     trace: {
       ...safeTrace,
-      source: deep && safeTrace.retrieval?.status === 'research' ? 'python-assisted' : 'node',
+      source: deepSemanticReady ? 'python-assisted' : 'node',
       algorithmVersion
     },
     prediction: {
@@ -182,12 +183,14 @@ async function buildBundle(accident, dependencies = {}, deep = false) {
     },
     occurrenceRisk,
     deepVerification: {
-      status: deep ? (safeTrace.retrieval?.status === 'research' ? 'research' : 'partial') : 'pending',
-      source: deep ? 'python-assisted' : 'python',
+      status: deep ? (deepSemanticReady ? 'research' : 'partial') : 'pending',
+      source: deep ? (deepSemanticReady ? 'python-assisted' : 'node') : 'python',
       message: deferRetrieval
         ? '本事故证据已完成，相似案例检索排队中。'
         : deep
-          ? '可用的 Python 语义检索分量已执行；模型验证状态保持独立展示。'
+          ? (deepSemanticReady
+            ? '可用的 Python 语义检索分量已执行；模型验证状态保持独立展示。'
+            : 'Python 语义检索不可用或未启用，已降级为词面与结构化检索；结果仍需专业复核。')
           : '基础结果已完成，可选 Python 语义检索任务排队中。'
     },
     limitations,
@@ -196,7 +199,7 @@ async function buildBundle(accident, dependencies = {}, deep = false) {
       algorithmVersion,
       resultStatus: resultStatus(safeTrace, safePrediction),
       fallback: false,
-      source: deep ? 'python-assisted' : 'node',
+      source: deepSemanticReady ? 'python-assisted' : 'node',
       modelRecords: modelRegistry.list(),
       sourceRecords: sourceRegistry.list(),
       elapsedMs: Date.now() - startedAt,

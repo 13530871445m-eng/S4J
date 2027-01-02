@@ -312,7 +312,12 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
         const resultHash = hash(result)
         return repository.updateAnalysisRun(run.id, { status: 'complete', result, resultHash, completedAt: now() })
       } catch (cause) {
-        repository.updateAnalysisRun(run.id, { status: 'failed', errorCode: 'CALCULATION_FAILED', errorMessage: cause?.message || String(cause), completedAt: now() })
+        const rawMessage = cause?.message || String(cause)
+        const pythonUnavailable = /ENOENT|No usable Python|Python sidecar|spawn\s+.*python|python.*(?:not found|unavailable)/i.test(rawMessage)
+        const errorMessage = pythonUnavailable
+          ? `Python 算法运行时不可用，特气计算未能完成。请检查本地 Python 依赖或 S4J_PYTHON_PATH。明细：${rawMessage}`
+          : rawMessage
+        repository.updateAnalysisRun(run.id, { status: 'failed', errorCode: 'CALCULATION_FAILED', errorMessage, completedAt: now() })
         throw cause
       }
     })

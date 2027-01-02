@@ -290,6 +290,18 @@ describe('special gas analysis service', () => {
     expect(service.getAnalysisRun(started.runId)).toMatchObject({ status: 'failed', errorCode: 'CALCULATION_FAILED' })
   })
 
+  it('surfaces a readable Python runtime unavailable message when the worker cannot spawn', async () => {
+    const service = createFixtureService({ pythonRun: async () => { throw new Error('spawn python ENOENT') } })
+    const scenario = await service.createScenario(validScenario(), { userId: null })
+    const started = await service.startAnalysis(scenario.id, { userId: null })
+    await expect(started.promise).rejects.toThrow('spawn python ENOENT')
+    const run = service.getAnalysisRun(started.runId)
+    expect(run.status).toBe('failed')
+    expect(run.errorCode).toBe('CALCULATION_FAILED')
+    expect(run.errorMessage).toContain('Python 算法运行时不可用')
+    expect(run.errorMessage).toContain('S4J_PYTHON_PATH')
+  })
+
   it('binds every formal result section to evidence records', async () => {
     const service = createFixtureService()
     const result = await runFixture(service)

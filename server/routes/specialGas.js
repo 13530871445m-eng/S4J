@@ -57,6 +57,11 @@ export default function registerSpecialGas(router, { specialGasService: service,
     }
     try {
       const started = await activeService.startAnalysis(String(body.scenarioId), { userId: userId(req) })
+      // 后台任务失败会写入 run.status='failed' 并 reject promise；路由只返回 runId，必须消费该 rejection，
+      // 避免 Node 未处理 Promise 拒绝导致进程退出（例如 Python 运行时缺失）。
+      if (started?.promise && typeof started.promise.catch === 'function') {
+        started.promise.catch(() => {})
+      }
       sendJson(res, 202, { run: { id: started.runId, status: 'running' } })
     } catch (error) {
       sendJson(res, 400, { code: error?.code || 'SPECIAL_GAS_ANALYSIS_FAILED', message: error?.message || '分析启动失败。' })

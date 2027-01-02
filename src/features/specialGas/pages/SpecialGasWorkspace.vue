@@ -371,9 +371,10 @@ async function importKnowledgePackFile(event) {
         </div>
       </aside>
       <main class="special-gas-main">
+        <p v-if="store.run?.status === 'failed'" class="report-error" role="alert">分析失败：{{ store.run?.errorMessage || '特气计算未完成，请检查输入参数或 Python 算法运行时。' }}</p>
         <template v-if="store.step === 'scenario'">
-          <p v-if="!store.run?.result">保存场景后启动服务端分析，结果将显示在后续步骤。</p>
-          <SpecialGasResultSummary v-else :run="store.run" />
+          <p v-if="store.run?.status !== 'failed' && !store.run?.result">保存场景后启动服务端分析，结果将显示在后续步骤。</p>
+          <SpecialGasResultSummary v-else-if="store.run?.status !== 'failed' && store.run?.result" :run="store.run" />
         </template>
         <template v-else-if="store.step === 'telemetry'">
           <p>遥测回放只做输入契约校验，来源保持为仿真或未经现场验证的文件回放。</p>
