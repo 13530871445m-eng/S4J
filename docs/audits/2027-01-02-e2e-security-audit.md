@@ -42,7 +42,7 @@
 
 | ID | 严重度 | 缺陷 / 复现 | 修复 | 回归测试 |
 | --- | --- | --- | --- | --- |
-| D1 | 中 | 公开接口 `GET /api/health` 返回本机绝对 `databasePath`（如 `E:\...\server\data\demo.sqlite`），未登录即可泄露本机目录结构 | `server/routes/meta.js` 改为仅返回 `databaseConfigured` 布尔值，不再输出路径 | `server/__tests__/securityAuditFixes.test.js`（健康响应脱敏 + HTTP 集成） |
+| D1 | 中 | 公开接口 `GET /api/health` 返回本机绝对 `databasePath`（指向运行库文件的本机路径），未登录即可泄露本机目录结构 | `server/routes/meta.js` 改为仅返回 `databaseConfigured` 布尔值，不再输出路径 | `server/__tests__/securityAuditFixes.test.js`（健康响应脱敏 + HTTP 集成） |
 | D2 | 高 | Python 运行时不可用时，特气分析运行的后台任务 Promise 被拒绝且无人消费（路由只返回 202 即结束），Node 因未处理拒绝退出，后续请求 `fetch failed`（服务崩溃） | `server/routes/specialGas.js` 对 `started.promise` 挂 `catch`；`server/routes/specialGasValidation.js` 同样处理验证运行 Promise；`service.js` 捕获处对运行时缺失生成可读中文错误；`SpecialGasWorkspace.vue` 在运行 `failed` 时显示「分析失败：…」 | `specialGasService.test.js`（可读错误文案）、`SpecialGasWorkspace.test.js`（失败提示可见）、`securityAuditFixes.test.js`（Promise rejection 被消费）、缺失 Python 实机审计 |
 | D3 | 中 | 事故报告导入传入空内容 / 非法 PDF / 损坏 base64 时抛出未捕获异常，返回 500「服务器内部错误」+ traceId，用户无法知道是文件格式问题 | `server/routes/reports.js` 捕获报告解析异常并返回 400 `REPORT_PARSE_FAILED` + 中文可读提示；不泄露内部解析细节 | `securityAuditFixes.test.js`（单元 + HTTP 集成） |
 | D4 | 中 | 请求体超过 1MB 时 `readJsonBody` 直接 `req.destroy()`，客户端得到连接重置/`fetch failed`；非法 JSON 也走 500 通用错误 | `server/httpUtils.js` 对超限返回 413 `BODY_TOO_LARGE`（移除监听、继续排空请求体，不再销毁 socket）、非法 JSON 返回 400 `INVALID_JSON`；`server/applicationRuntime.js` 统一输出带 `expose` 标记的 4xx 结构化错误（其余异常仍 500 脱敏 + traceId） | `securityAuditFixes.test.js`（单测 + HTTP 集成实测 413/400） |
