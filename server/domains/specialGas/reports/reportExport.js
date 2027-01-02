@@ -38,6 +38,33 @@ function peak(values) {
   return numbers.length ? Math.max(...numbers) : null
 }
 
+function tradeoffSummaryLines(tradeoff) {
+  const recommended = tradeoff?.recommended
+  if (!recommended) return []
+  const lines = [`权衡建议：${recommended.voting} @ ${recommended.detectorLocation}`]
+  if (recommended.tripTimeSeconds != null) lines.push(`切源时刻：${recommended.tripTimeSeconds} s`)
+  if (recommended.spuriousTripScore != null) lines.push(`误切评分：${recommended.spuriousTripScore}`)
+  if (recommended.pfdScore != null) lines.push(`拒动 PFD 评分：${recommended.pfdScore}`)
+  if (Array.isArray(tradeoff.candidates) && tradeoff.candidates.length) lines.push(`候选数量：${tradeoff.candidates.length}`)
+  if (tradeoff.rescanCount) lines.push(`重扫次数：${tradeoff.rescanCount}`)
+  return lines
+}
+
+function uncertaintySummaryLines(uncertainty) {
+  if (!uncertainty || typeof uncertainty !== 'object') return ['未提供独立不确定性区间。']
+  const lines = []
+  if (uncertainty.status) lines.push(`状态：${uncertainty.status}`)
+  if (uncertainty.method) lines.push(`方法：${uncertainty.method}`)
+  if (uncertainty.iterations != null) lines.push(`抽样次数：${uncertainty.iterations}`)
+  if (uncertainty.p5 != null || uncertainty.p50 != null || uncertainty.p95 != null) {
+    lines.push(`P5/P50/P95：${uncertainty.p5 ?? '—'} / ${uncertainty.p50 ?? '—'} / ${uncertainty.p95 ?? '—'}`)
+  }
+  const top = (uncertainty.sensitivityRanking || []).slice(0, 3)
+  if (top.length) lines.push(`敏感参数：${top.map((item) => `${item.parameter} ρ=${Number(item.spearmanRho).toFixed(3)}`).join('；')}`)
+  for (const limitation of uncertainty.limitations || []) lines.push(`限制：${limitation}`)
+  return lines.length ? lines : ['未提供独立不确定性区间。']
+}
+
 export async function createSpecialGasReportDocx({
   run,
   compareRun = null,
@@ -123,7 +150,7 @@ export async function createSpecialGasReportDocx({
       (result.interlock?.events || []).map((event) => [event.kind, event.timeSeconds, event.source])
     ))
     if (result.tradeoff?.recommended) {
-      children.push(paragraph(`权衡建议：${result.tradeoff.recommended.voting} @ ${result.tradeoff.recommended.detectorLocation}`))
+      for (const line of tradeoffSummaryLines(result.tradeoff)) children.push(paragraph(line))
     }
     if (result.compliance?.rules) {
       children.push(heading('规范符合性'), table(
@@ -181,7 +208,7 @@ export async function createSpecialGasReportDocx({
     ['模型', '版本', '发布状态'],
     models.map((model) => [model.id, model.version, statusText(model.releaseStatus)])
   ))
-  children.push(heading('不确定性'), paragraph(result.uncertainty || '未提供独立不确定性区间。'))
+  children.push(heading('不确定性'), ...uncertaintySummaryLines(result.uncertainty).map(paragraph))
   children.push(heading('适用限制'), ...(result.limitations || ['研究级结果不代表现场验证。']).map((item) => paragraph(`- ${cellText(item)}`)))
   children.push(heading('报告元数据'), paragraph(`运行 ID：${cellText(run.id)}；模型版本：${cellText(run.modelVersion)}；结果哈希：${cellText(run.resultHash)}；报告状态：${statusText(run.status)}`))
   return Packer.toBuffer(new Document({ styles: { default: { document: { run: { font: FONT, size: 22 } } } }, sections: [{ children }] }))

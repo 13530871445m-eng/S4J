@@ -1,7 +1,10 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { waitWithSignal } from '@/services/requestControl.js'
+import { mergeTradeoffScans } from '../../../../shared/domain/specialGas/interlockTradeoffRanking.js'
 import * as api from '../services/specialGasApi.js'
+
+export const mergeTradeoff = mergeTradeoffScans
 
 const POLL_INTERVAL_MS = 800
 const MAX_POLLS = 300
@@ -9,38 +12,6 @@ const TERMINAL_STATUSES = new Set(['complete', 'partial', 'failed'])
 
 function clonePlain(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value))
-}
-
-function tradeoffRankKey(item) {
-  const trip = Number.isFinite(Number(item?.tripTimeSeconds)) && item?.tripTimeSeconds !== null ? Number(item.tripTimeSeconds) : null
-  const missed = item?.missedTrip ? 1 : 0
-  const delay = trip === null ? Number.POSITIVE_INFINITY : Number(item?.shutdownDelayScore ?? trip)
-  const combined = Number(((Number(item?.spuriousTripScore) || 0) + (Number(item?.pfdScore) || 0)).toFixed(9))
-  return [trip === null ? 1 : 0, missed, delay, combined, Number(item?.pfdScore) || 0, Number(item?.spuriousTripScore) || 0]
-}
-
-function compareTradeoff(left, right) {
-  const first = tradeoffRankKey(left)
-  const second = tradeoffRankKey(right)
-  for (let index = 0; index < first.length; index += 1) {
-    if (first[index] !== second[index]) return first[index] - second[index]
-  }
-  return 0
-}
-
-export function mergeTradeoff(previous, incoming) {
-  if (!previous?.candidates?.length) return incoming
-  const rows = new Map(previous.candidates.map((item) => [`${item.voting}|${item.detectorLocation}`, item]))
-  for (const item of incoming?.candidates || []) rows.set(`${item.voting}|${item.detectorLocation}`, item)
-  const candidates = [...rows.values()]
-  const ranked = [...candidates].sort(compareTradeoff)
-  return {
-    ...previous,
-    ...incoming,
-    candidates,
-    recommended: ranked[0] || previous.recommended || incoming?.recommended || null,
-    rescanCount: (previous.rescanCount || 0) + 1
-  }
 }
 
 export const useSpecialGasWorkspaceStore = defineStore('specialGasWorkspace', () => {

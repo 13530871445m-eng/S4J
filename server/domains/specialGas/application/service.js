@@ -7,6 +7,7 @@ import { buildFmea } from '../calculators/fmeaEngine.js'
 import { buildHazop } from '../calculators/hazopEngine.js'
 import { evaluateLopa } from '../calculators/lopaEngine.js'
 import { resolveCabinetLopa } from '../../../../shared/domain/specialGas/defaultCabinetLopa.js'
+import { mergeTradeoffScans } from '../../../../shared/domain/specialGas/interlockTradeoffRanking.js'
 import { buildSpecialGasCausalGraph } from '../calculators/causalGraphBuilder.js'
 import { buildEvidenceRecords } from '../evidence/evidenceBuilder.js'
 import { SPECIAL_GAS_MODELS } from '../modelCatalog.js'
@@ -349,7 +350,18 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
         locationDelaySeconds: body.locationDelaySeconds ?? storedLocationDelays
       }
     })
-    return pythonResult.result || pythonResult
+    const incoming = pythonResult.result || pythonResult
+    const latest = repository.getAnalysisRun(runId) || run
+    const baseResult = latest.result || {}
+    const merged = mergeTradeoffScans(baseResult.tradeoff || null, incoming)
+    const updatedResult = {
+      ...baseResult,
+      tradeoff: merged,
+      postAnalysis: { ...(baseResult.postAnalysis || {}), tradeoffUpdatedAt: now() }
+    }
+    if (!updatedResult.baseResultHash && latest.resultHash) updatedResult.baseResultHash = latest.resultHash
+    repository.updateAnalysisRun(runId, { result: updatedResult, resultHash: hash(updatedResult) })
+    return merged
   }
 
   async function runUncertainty(runId, body = {}) {
@@ -436,7 +448,17 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
       seed,
       payload: { target: 'release', baseline, ranges }
     })
-    return pythonResult.result || pythonResult
+    const result = pythonResult.result || pythonResult
+    const latest = repository.getAnalysisRun(runId) || run
+    const baseResult = latest.result || {}
+    const updatedResult = {
+      ...baseResult,
+      uncertainty: result,
+      postAnalysis: { ...(baseResult.postAnalysis || {}), uncertaintyUpdatedAt: now() }
+    }
+    if (!updatedResult.baseResultHash && latest.resultHash) updatedResult.baseResultHash = latest.resultHash
+    repository.updateAnalysisRun(runId, { result: updatedResult, resultHash: hash(updatedResult) })
+    return result
   }
 
   return Object.freeze({ listMaterials, listEquipmentTemplates, listScenarios, validateTelemetryReplay: validateReplay, createScenario, startAnalysis, getAnalysisRun, listEvidence, createReport, runTradeoff, runUncertainty })

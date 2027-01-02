@@ -30,6 +30,33 @@ function peak(values) {
   return numbers.length ? Math.max(...numbers) : null
 }
 
+function tradeoffSummaryLines(tradeoff) {
+  const recommended = tradeoff?.recommended
+  if (!recommended) return []
+  const lines = [`权衡建议：${recommended.voting} @ ${recommended.detectorLocation}`]
+  if (recommended.tripTimeSeconds != null) lines.push(`切源时刻：${recommended.tripTimeSeconds} s`)
+  if (recommended.spuriousTripScore != null) lines.push(`误切评分：${recommended.spuriousTripScore}`)
+  if (recommended.pfdScore != null) lines.push(`拒动 PFD 评分：${recommended.pfdScore}`)
+  if (Array.isArray(tradeoff.candidates) && tradeoff.candidates.length) lines.push(`候选数量：${tradeoff.candidates.length}`)
+  if (tradeoff.rescanCount) lines.push(`重扫次数：${tradeoff.rescanCount}`)
+  return lines
+}
+
+function uncertaintySummaryLines(uncertainty) {
+  if (!uncertainty || typeof uncertainty !== 'object') return ['未提供独立不确定性区间。']
+  const lines = []
+  if (uncertainty.status) lines.push(`状态：${uncertainty.status}`)
+  if (uncertainty.method) lines.push(`方法：${uncertainty.method}`)
+  if (uncertainty.iterations != null) lines.push(`抽样次数：${uncertainty.iterations}`)
+  if (uncertainty.p5 != null || uncertainty.p50 != null || uncertainty.p95 != null) {
+    lines.push(`P5/P50/P95：${uncertainty.p5 ?? '—'} / ${uncertainty.p50 ?? '—'} / ${uncertainty.p95 ?? '—'}`)
+  }
+  const top = (uncertainty.sensitivityRanking || []).slice(0, 3)
+  if (top.length) lines.push(`敏感参数：${top.map((item) => `${item.parameter} ρ=${Number(item.spearmanRho).toFixed(3)}`).join('；')}`)
+  for (const limitation of uncertainty.limitations || []) lines.push(`限制：${limitation}`)
+  return lines.length ? lines : ['未提供独立不确定性区间。']
+}
+
 export async function createSpecialGasReportPdf({
   run,
   compareRun = null,
@@ -86,7 +113,7 @@ export async function createSpecialGasReportPdf({
   }
   if (include('interlock')) {
     const lines = (result.interlock?.events || []).map((event) => `${text(event.kind)} @ ${text(event.timeSeconds)} s`)
-    if (result.tradeoff?.recommended) lines.push(`权衡建议：${text(result.tradeoff.recommended.voting)} @ ${text(result.tradeoff.recommended.detectorLocation)}`)
+    if (result.tradeoff?.recommended) lines.push(...tradeoffSummaryLines(result.tradeoff).map((line) => text(line)))
     for (const rule of result.compliance?.rules || []) lines.push(`规范 ${text(rule.id)} [${text(rule.status)}] ${text(rule.detail)}`)
     addSection('联锁时间线', lines)
   }
@@ -111,7 +138,7 @@ export async function createSpecialGasReportPdf({
   }
   addSection('模型与不确定性', [
     ...models.map((model) => `${text(model.id)} ${text(model.version)}`),
-    `不确定性：${text(result.uncertainty || '未提供独立不确定性区间。')}`
+    ...uncertaintySummaryLines(result.uncertainty)
   ])
   addSection('适用限制与元数据', [
     ...(result.limitations || ['研究级结果不代表现场验证。']),

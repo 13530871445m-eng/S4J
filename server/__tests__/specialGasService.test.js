@@ -222,6 +222,46 @@ describe('special gas analysis service', () => {
     await expect(service.runUncertainty(run.id)).rejects.toMatchObject({ code: 'SPECIAL_GAS_RUN_NOT_COMPLETE' })
   })
 
+  it('persists tradeoff rescans and uncertainty supplements with traceable result hashes', async () => {
+    const service = createFixtureService({
+      pythonRun: async (_id, req) => {
+        if (req?.command === 'tradeoff') {
+          const voting = req.payload.votingPolicies?.[0] || '1oo1'
+          const location = req.payload.detectorLocations?.[0] || 'cabinet-exhaust'
+          const tripTimeSeconds = voting === '2oo3' ? 0.5 : 1.2
+          const candidate = { voting, detectorLocation: location, tripTimeSeconds, missedTrip: false, spuriousTripScore: 1, pfdScore: 1, shutdownDelayScore: tripTimeSeconds }
+          return { status: 'ok', result: { schemaVersion: 'interlock-tradeoff-v2', candidates: [candidate], recommended: candidate } }
+        }
+        if (req?.command === 'uncertainty-v2') {
+          return { status: 'ok', result: { method: 'lhs-sobol', iterations: 16, p5: 0.01, p50: 0.02, p95: 0.03, sensitivityRanking: [{ parameter: 'diameterM', spearmanRho: 0.9 }] } }
+        }
+        return { status: 'ok', result: { release: { massFlowKgS: 0.01 }, concentration: { timeSeconds: [0, 1], cabinetPpm: [0, 12000], roomPpm: [0, 12000], releasedMassKg: [0, 0.01], exhaustedMassKg: [0], inventoryMassKg: [0, 0.01], massBalanceResidualKg: [0, 0] } } }
+      }
+    })
+    const run = await runFixture(service)
+    const baseResultHash = run.resultHash
+    const rescan = await service.runTradeoff(run.id, { votingPolicies: ['2oo3'], detectorLocations: ['room'] })
+    expect(rescan.candidates).toHaveLength(2)
+    expect(rescan.recommended.voting).toBe('2oo3')
+    const stored = service.getAnalysisRun(run.id)
+    expect(stored.result.tradeoff.candidates).toHaveLength(2)
+    expect(stored.result.tradeoff.recommended.voting).toBe('2oo3')
+    expect(stored.result.tradeoff.rescanCount).toBe(1)
+    expect(stored.result.baseResultHash).toBe(baseResultHash)
+    expect(stored.resultHash).not.toBe(baseResultHash)
+    expect(stored.result.postAnalysis.tradeoffUpdatedAt).toBeTruthy()
+
+    const uncertainty = await service.runUncertainty(run.id, { iterations: 16, seed: 7 })
+    expect(uncertainty.method).toBe('lhs-sobol')
+    const storedAfterUncertainty = service.getAnalysisRun(run.id)
+    expect(storedAfterUncertainty.result.uncertainty).toEqual(uncertainty)
+    expect(storedAfterUncertainty.result.tradeoff.candidates).toHaveLength(2)
+    expect(storedAfterUncertainty.result.baseResultHash).toBe(baseResultHash)
+    expect(storedAfterUncertainty.result.postAnalysis.uncertaintyUpdatedAt).toBeTruthy()
+    expect(storedAfterUncertainty.resultHash).not.toBe(stored.resultHash)
+    expect(storedAfterUncertainty.resultHash).not.toBe(baseResultHash)
+  })
+
   it('consumes non-throwing invalid-independence LOPA result without failing the analysis run', async () => {
     const service = createFixtureService()
     const result = await runFixture(service, {

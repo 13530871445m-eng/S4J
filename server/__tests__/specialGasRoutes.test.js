@@ -90,6 +90,32 @@ describe('special gas API routes', () => {
     expect(audits.at(-1)).toMatchObject({ action: 'special_gas.copilot.approve', targetId: 'draft-1', outcome: 'success' })
   })
 
+  it('audits tradeoff rescans and uncertainty runs', async () => {
+    const audits = []
+    const service = {
+      listMaterials: vi.fn(() => []),
+      runTradeoff: vi.fn(async () => ({ candidates: [{ voting: '1oo1' }], recommended: { voting: '1oo1', detectorLocation: 'room' } })),
+      runUncertainty: vi.fn(async () => ({ method: 'lhs-sobol', iterations: 16, p50: 0.02 }))
+    }
+    const router = new Router()
+    const sent = []
+    registerSpecialGas(router, {
+      service,
+      audit: { write: (entry) => audits.push(entry) },
+      sendJson: (_res, status, body) => sent.push({ status, body }),
+      sendAttachment: () => {},
+      readJsonBody: async (req) => req.body
+    })
+    const analyst = { auth: { user: { id: 'analyst-1', permissions: ['analysis.run'] } }, body: { votingPolicies: ['1oo1'] } }
+    await router.resolve('POST', '/api/domains/special-gas/analysis-runs/run-1/tradeoff').handler(analyst, {}, null, { id: 'run-1' })
+    expect(sent.at(-1).status).toBe(200)
+    expect(audits.at(-1)).toMatchObject({ action: 'special_gas.interlock_tradeoff.rescan', targetId: 'run-1', outcome: 'success' })
+    const uncertaintyReq = { auth: analyst.auth, body: { iterations: 16 } }
+    await router.resolve('POST', '/api/domains/special-gas/analysis-runs/run-1/uncertainty').handler(uncertaintyReq, {}, null, { id: 'run-1' })
+    expect(sent.at(-1).status).toBe(200)
+    expect(audits.at(-1)).toMatchObject({ action: 'special_gas.uncertainty.run', targetId: 'run-1', outcome: 'success' })
+  })
+
   it('requires an explicit confirmation token before importing a knowledge pack', async () => {
     const audits = []
     const service = { listMaterials: vi.fn(() => []), listEquipmentTemplates: vi.fn(() => []), listScenarios: vi.fn(() => []) }
