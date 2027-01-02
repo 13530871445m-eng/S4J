@@ -1,6 +1,63 @@
 # S4J 层链化工事故系统安全分析平台
 
-S4J 2.1.0 是 Vue 3 + Vite + Pinia、自研 S4j 界面组件、Node.js 原生 HTTP + SQLite、Python 算法运行时组成的安全分析工作台。界面已去掉 Quasar。事故档案支持单条查看、修订、整改措施、5-Why、分析会话和六段式调查报告（DOCX / PDF）。未完成冻结验证的指标显示“未验证”。`/api/gnn/similar` 在本机存在已训练模型和 GNN 源码时才会走节点分数推理；否则保持 AcciMap 原因重叠检索，不宣称已部署 GNN。
+**面向化工事故复盘与半导体特气场景的安全分析工作台**：把事故档案整理成一条可复核、可离线运行的证据链——从 GB 6441-2025 事故分类、AcciMap 六层因果链、风险等级与相似案例研判，到整改闭环与 DOCX/PDF 调查报告。界面已去掉 Quasar，默认进入「特气诊断」工作台，可在「历史事故证据库」「风险台账与整改」「专家复核与验证」之间切换。
+
+> **English summary**
+> S4J is an offline-first safety analysis workbench for chemical accidents and specialty-gas scenarios. It turns incident records into GB 6441-2025 classifications, AcciMap causal chains, risk and priority rankings, similar-case retrieval, corrective-action tracking, and six-section DOCX/PDF investigation reports. Unvalidated metrics are explicitly labelled, synthetic demo data is included for a three-minute local walkthrough, and GNN remains an optional research plugin that is off by default. The real accident corpus stays on the local machine and is never committed to this repository.
+
+## 核心能力
+
+- **事故分类**：按 GB 6441-2025 的 27 类生产安全事故分类与 WSA 编码归类，事故等级按国务院令第 493 号死亡人数口径计算，支持分类矩阵与档案补全队列。
+- **因果链构建**：基于 AcciMap 六层系统致因框架（政府政策 / 监管 / 企业管理 / 技术与运营 / 人员活动 / 设备环境），把预标注原因编码呈现为层级瀑布、因果图和证据引用；缺失层不补造证据。
+- **风险判断**：CCPS 四级后果分级与 5×5 风险矩阵、六维风险评分（AHP + 熵权）、启发式与 pgmpy 两条 BN 路径（分开标注）、BM25 + 结构化 + 可选语义的相似案例检索；排序分不是事故发生概率。
+- **整改闭环**：整改措施状态机「待办 → 整改中 → 已验证 → 已闭环」（闭环需填写验证方式）、5-Why 追问、分析会话留痕与全局整改看板。
+- **结论可信度**：未完成冻结验证的指标一律标注「未验证」/「研究状态」，仿真遥测、合成演示数据与启发式降级路径各有独立标记；特气来源台账未人工签字前保持 `candidate`。
+
+## 界面截图（合成演示数据）
+
+![工作台总览：历史事故证据库](docs/showcase/screenshots/01-workbench-overview.png)
+
+*图 1：使用合成演示数据的「历史事故证据库」态势总览（16 条虚构样本；AcciMap 覆盖率、等级分布与重点事故排行仅用于演示流程）。*
+
+![AcciMap 六层溯源链](docs/showcase/screenshots/02-accimap-six-layer-chain.png)
+
+*图 2：一条合成演示事故（9002，虚构）的 AcciMap 六层溯源链全屏视图，缺失层明确标注「证据不足」，节点标注研究状态。*
+
+![相似案例检索](docs/showcase/screenshots/03-similar-case-retrieval.png)
+
+*图 3：同一合成事故（9001，虚构）的相似案例排序与分级分量；页面明确说明排序分不是发生概率，也不是已部署的 GNN 推理。*
+
+> 截图均取自本地合成演示数据，不含真实事故、真实单位、本机路径或密钥；演示数据说明见 [docs/demo-data.md](docs/demo-data.md)。
+
+## 3 分钟演示步骤
+
+环境要求：Node.js >= 22；Python 3.12（>=3.11,<3.13）为可选算法运行时，未安装依赖时系统会降级并显示提示。
+
+```bash
+npm ci              # 安装前后端 Node 依赖
+npm run demo:seed   # 向独立演示库 server/data/demo.sqlite 写入 16 条合成演示事故
+npm run demo:start  # 以演示库启动前后端（仅绑定 127.0.0.1）：http://127.0.0.1:5173
+```
+
+1. 浏览器打开 `http://127.0.0.1:5173`，首次进入默认是「特气诊断」，可在左侧导航切换。
+2. 点击「历史事故证据库」查看总览态势、年度趋势、GB 6441-2025 × 等级矩阵和重点事故排行；切到「事故检索列表」打开任一合成演示事故。
+3. 在右侧结果抽屉点「事故溯源」，查看 AcciMap 六层溯源链与相似案例排序（可点「全屏查看」放大链路）。
+4. 点「档案闭环」查看/修订档案、整改措施与 5-Why，并可直接「导出 DOCX / 导出 PDF」六段式调查报告。
+5. 演示完成后在终端按 `Ctrl+C` 停止；清除演示库执行 `npm run demo:clear`。演示库与正式运行库 `server/data/s4j.sqlite`、正式事故快照完全隔离，详见 [docs/demo-data.md](docs/demo-data.md)。
+
+## 诚实边界
+
+- **个人研究 / 教学 / 竞赛展示工具**：未在企业部署，不替代专业安全评价、法定事故调查或设备控制指令。
+- **演示数据为合成/虚构数据**：16 条演示事故及配套整改、5-Why、分析会话全部为虚构示例，不代表任何真实企业或真实事故，不能作为真实统计或验证指标使用；真实事故快照、标注案例、SQLite、原始表格与密钥一律不入库。
+- **不宣称未验证指标**：未完成冻结验证的指标统一显示「未验证」或「研究状态」；当前 `server/data/workbenchModels.json` 中的模型记录均无冻结验证报告（`validationReportId: null`），本项目不宣称任何准确率、召回率、预测误差或校准指标。
+- **GNN 默认未部署**：GNN 是默认关闭的可选研究对照插件（仅在 `S4J_ENABLE_GNN_RESEARCH=1` 且本机有已训练模型与白名单源码目录时才可研究推理）；无本地模型时相似检索为 AcciMap 原因重叠 / BM25 等检索口径。
+- **BN 两条路径分开**：`/api/bn/infer` 是启发式路径，`/api/bn/inference` 才走 pgmpy；结果均需专业人员复核，不能解释为设备事故发生概率。
+- **特气结论为研究级**：来源台账在人工对照正版原件签字前一律为 `candidate`；后果评估当前未集成物理扩散模型，仿真遥测不代表现场观测。
+- 逐模块验证状态、已知局限、数据口径与文档差异见 [docs/validation-and-limitations.md](docs/validation-and-limitations.md)。
+
+## 技术栈
+
+S4J 2.1.0 是 Vue 3 + Vite + Pinia、自研 S4j 界面组件、Node.js 原生 HTTP + SQLite、Python 算法运行时组成的安全分析工作台。事故档案支持单条查看、修订、整改措施、5-Why、分析会话和六段式调查报告（DOCX / PDF）。未完成冻结验证的指标显示“未验证”。`/api/gnn/similar` 在本机存在已训练模型和 GNN 源码时才会走节点分数推理；否则保持 AcciMap 原因重叠检索，不宣称已部署 GNN。
 
 根目录可生成可离线运行的 **S4J 运行工作台包**。
 
@@ -42,18 +99,7 @@ S4J/
 | [文献与方法调研](docs/research/scm_methodology_justification.md) | SCM、GB 6441、特气与语义检索选型论证 |
 | [语义检索稳定性评估](docs/research/semantic_similarity_optimization_and_normalization_stability.md) | SBERT 语义相似度性能与归一化稳定性审计 |
 | [合成演示数据](docs/demo-data.md) | 16 条虚构合成演示数据、隔离演示库、一键播种与清除说明 |
-
-## 合成演示数据（3 分钟本地演示）
-
-仓库不包含真实事故快照，默认启动时运行库没有演示内容。项目提供 16 条**明确标注为虚构的合成演示数据**和独立演示库：
-
-```bash
-npm ci
-npm run demo:seed    # 写入独立演示库 server/data/demo.sqlite（拒绝覆盖任何已有非演示数据）
-npm run demo:start   # 以演示库启动，http://127.0.0.1:5173
-```
-
-演示库与正式运行库 `server/data/s4j.sqlite`、正式快照 `server/workspace/accidents.json` 完全隔离；合成数据带「合成演示」字段标记，不能通过回写快照或 `data:sync` 进入正式数据链路。清除演示库执行 `npm run demo:clear`。详细说明见 [docs/demo-data.md](docs/demo-data.md)。
+| [验证与边界](docs/validation-and-limitations.md) | 各算法模块的输入、规则来源、验证程度、已知局限与数据口径 |
 
 ## 快速开始（开发与运行）
 运行环境要求：**Node.js >= 22**，Python 算法运行时推荐 **Python 3.12**（`>=3.11,<3.13`）。未安装 Python 依赖时，系统仍可启动并以可见的本地降级模式运行。
