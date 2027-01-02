@@ -57,10 +57,11 @@ let uncertaintyRequestId = 0
 const resultStep = computed(() => ['consequence', 'barriers', 'report'].includes(store.step))
 watch(() => store.run?.id, () => {
   uncertaintyRequestId += 1
-  uncertainty.value = null
-  uncertaintyStatus.value = 'idle'
+  const persisted = store.run?.result?.uncertainty || null
+  uncertainty.value = persisted
+  uncertaintyStatus.value = persisted ? 'complete' : 'idle'
   uncertaintyError.value = ''
-})
+}, { immediate: true })
 const summaryCollapsed = ref(false)
 const activeDraft = computed(() => store.draft || defaultDraft)
 const materialLabel = computed(() => store.catalog.materials.find((item) => item.id === activeDraft.value.materialId)?.name || activeDraft.value.materialId || '未选择')
@@ -241,8 +242,10 @@ async function runUncertaintyV2() {
   try {
     const response = await runUncertainty(targetRunId)
     if (requestId !== uncertaintyRequestId || store.run?.id !== targetRunId) return
-    uncertainty.value = response.uncertainty || response
+    const result = response.uncertainty || response
+    uncertainty.value = result
     uncertaintyStatus.value = 'complete'
+    store.run = { ...store.run, result: { ...(store.run.result || {}), uncertainty: result } }
   } catch (error) {
     if (requestId !== uncertaintyRequestId || store.run?.id !== targetRunId) return
     uncertaintyStatus.value = 'failed'
@@ -256,7 +259,10 @@ async function rescanTradeoff(payload) {
     const response = await runTradeoff(store.run.id, payload)
     const incoming = response.tradeoff || response
     const previous = store.run.result?.tradeoff || null
-    store.run = { ...store.run, result: { ...store.run.result, tradeoff: mergeTradeoff(previous, incoming) } }
+    const tradeoff = Array.isArray(incoming?.candidates) && incoming.candidates.length
+      ? incoming
+      : mergeTradeoff(previous, incoming)
+    store.run = { ...store.run, result: { ...store.run.result, tradeoff } }
   } catch (error) {
     notifyCaught(error, '联锁权衡扫描失败')
   }

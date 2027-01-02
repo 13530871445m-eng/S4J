@@ -10,7 +10,7 @@ export const SPECIAL_GAS_COMPLIANCE_RULES = Object.freeze([
   },
   {
     id: 'SG-R02',
-    title: '探测阈值不得高于可燃 25% LEL 或毒性 AEGL-2（AEGL-1 为 NR 时）',
+    title: '探测阈值不得高于 25% LEL 与最低已声明毒性基准中的较小值',
     sourceRef: 'gb-t-50493-2019',
     sourceLocator: 'GB/T 50493-2019 一二级报警设定（待人工核对官方正版原件）',
     verificationStatus: 'candidate'
@@ -45,7 +45,7 @@ export const SPECIAL_GAS_COMPLIANCE_RULES = Object.freeze([
   },
   {
     id: 'SG-R07',
-    title: 'VMB 模板应具备隔离与泄漏探测',
+    title: 'VMB 应具备泄漏探测与紧急切断屏障且当前可用',
     sourceRef: 'gb-50646-2020',
     sourceLocator: 'GB 50646-2020 阀箱隔离与探测条款（待人工核对官方正版原件）',
     verificationStatus: 'candidate'

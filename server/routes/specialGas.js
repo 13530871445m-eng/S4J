@@ -152,9 +152,26 @@ export default function registerSpecialGas(router, { specialGasService: service,
     if (!requirePermission(sendJson, req, res, 'analysis.run')) return
     try {
       const tradeoff = await activeService.runTradeoff(params.id, await readJsonBody(req) || {})
+      writeAudit(audit, req, {
+        action: 'special_gas.interlock_tradeoff.rescan',
+        targetType: 'special-gas-analysis-run',
+        targetId: params.id,
+        outcome: 'success',
+        details: {
+          candidateCount: tradeoff?.candidates?.length || 0,
+          recommended: tradeoff?.recommended ? `${tradeoff.recommended.voting}@${tradeoff.recommended.detectorLocation}` : null
+        }
+      })
       sendJson(res, 200, { tradeoff })
     } catch (error) {
       const status = error?.code === 'SPECIAL_GAS_RUN_NOT_FOUND' ? 404 : 400
+      writeAudit(audit, req, {
+        action: 'special_gas.interlock_tradeoff.rescan',
+        targetType: 'special-gas-analysis-run',
+        targetId: params.id,
+        outcome: 'failed',
+        details: { code: error?.code || 'SPECIAL_GAS_TRADEOFF_FAILED', message: error?.message }
+      })
       sendJson(res, status, { code: error?.code || 'SPECIAL_GAS_TRADEOFF_FAILED', message: error?.message || '联锁权衡扫描失败。' })
     }
   })
@@ -221,9 +238,27 @@ export default function registerSpecialGas(router, { specialGasService: service,
     if (!requirePermission(sendJson, req, res, 'analysis.run')) return
     try {
       const uncertainty = await activeService.runUncertainty(params.id, await readJsonBody(req) || {})
+      writeAudit(audit, req, {
+        action: 'special_gas.uncertainty.run',
+        targetType: 'special-gas-analysis-run',
+        targetId: params.id,
+        outcome: 'success',
+        details: {
+          method: uncertainty?.method || null,
+          iterations: uncertainty?.iterations ?? null,
+          p50: uncertainty?.p50 ?? null
+        }
+      })
       sendJson(res, 200, { uncertainty })
     } catch (error) {
       const status = error?.code === 'SPECIAL_GAS_RUN_NOT_FOUND' ? 404 : 400
+      writeAudit(audit, req, {
+        action: 'special_gas.uncertainty.run',
+        targetType: 'special-gas-analysis-run',
+        targetId: params.id,
+        outcome: 'failed',
+        details: { code: error?.code || 'SPECIAL_GAS_UNCERTAINTY_FAILED', message: error?.message }
+      })
       sendJson(res, status, { code: error?.code || 'SPECIAL_GAS_UNCERTAINTY_FAILED', message: error?.message || '不确定性分析失败。' })
     }
   })

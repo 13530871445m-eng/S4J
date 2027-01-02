@@ -25,6 +25,33 @@ describe('special gas report export', () => {
     expect(text).toMatch(/待原件核验|candidate/)
   })
 
+  it('renders persisted tradeoff and uncertainty summaries in reports', async () => {
+    const fixture = reportFixture()
+    fixture.run.result.tradeoff = {
+      recommended: { voting: '2oo3', detectorLocation: 'room', tripTimeSeconds: 1.2, spuriousTripScore: 0.28, pfdScore: 0.28 },
+      candidates: [{ voting: '1oo1' }, { voting: '2oo3' }],
+      rescanCount: 1
+    }
+    fixture.run.result.uncertainty = {
+      status: 'complete',
+      method: 'lhs-sobol',
+      iterations: 128,
+      p5: 0.01,
+      p50: 0.02,
+      p95: 0.03,
+      sensitivityRanking: [{ parameter: 'diameterM', spearmanRho: 0.91 }],
+      limitations: ['研究级不确定性']
+    }
+    const buffer = await createSpecialGasReportDocx(fixture)
+    const text = new AdmZip(buffer).readAsText('word/document.xml')
+    expect(text).toContain('权衡建议：2oo3 @ room')
+    expect(text).toContain('重扫次数：1')
+    expect(text).toContain('lhs-sobol')
+    expect(text).toContain('P5/P50/P95')
+    expect(text).toContain('diameterM')
+    expect(text).toContain('研究级不确定性')
+  })
+
   it('redacts full Windows drive paths without corrupting URLs', async () => {
     const fixture = reportFixture()
     fixture.evidence = [{ sourceRef: 'x', sourceLocator: 'C:\\Users\\demo\\confidential\\report.xlsx', text: 'see https://example.com/a and D:/data/x.json', validationStatus: 'candidate' }]
