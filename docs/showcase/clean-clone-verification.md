@@ -74,7 +74,7 @@ git clone --branch integration/showcase --single-branch <workspace> tmp/clean-cl
 | 检查项 | 结果 |
 | --- | --- |
 | 真实事故数据/标注/密码/密钥是否入库 | ✅ 无：`git ls-files` 中无 `accidents.json`、`*.sqlite*`、`gold-case-queue.json`、`gold-case-labels.json`、`source-backed-drafts.json`、`reference_cases.json`、`auth.json`、`settings.json`、`*.pem`、`*.key`（仅保留 `.env.example` 模板） |
-| 本机路径扫描 | ✅ 无：`git grep -I -E "E:\\Code|C:\\Users|D:\\Codex|/c/Users/|/e/Code/"`（排除二进制）无命中 |
+| 本机路径扫描 | ✅ 无：用 `git grep -I` 扫描常见本机工作区/用户目录绝对路径模式（排除二进制文件），无命中 |
 | 密钥特征扫描 | ✅ 无：私钥头、`sk-…`、`ghp_…`、`AKIA…` 模式无命中 |
 | `.gitignore` 覆盖 | ✅ 实测 `git check-ignore`：`server/data/demo.sqlite`、`-wal`、`demo-runtime/`、`server/data/s4j.sqlite`、`server/workspace/accidents.json`、`public/data/accidents.json`、`logs/app.log`、`.env`、`dist/`、`release/`、`tmp/` 均被忽略 |
 | 大文件检查 | ⚠️ **存在既有大文件（非本轮新增）**：`server/models/bge-small-zh-v1.5-onnx/model_fp32.onnx` 94.8 MB、`model_fp16.onnx` 47.5 MB、`model_int8.onnx` 23.9 MB、`NotoSansSC-Regular.otf` 8.3 MB。它们是离线语义检索与中文 PDF 导出运行所需资产，本轮未删除；其余最大文件为 `uv.lock` 377 KB、`tokenizer.json` 439 KB，本轮新增截图最大 246 KB。建议后续用 Git LFS 或发布时按精度裁剪，不阻塞本次冻结 |
