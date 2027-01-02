@@ -41,9 +41,21 @@ S4J/
 | [金标案例标注流程](docs/gold-case-labeling.md) | 金标案例复核与原文补档工作流 |
 | [文献与方法调研](docs/research/scm_methodology_justification.md) | SCM、GB 6441、特气与语义检索选型论证 |
 | [语义检索稳定性评估](docs/research/semantic_similarity_optimization_and_normalization_stability.md) | SBERT 语义相似度性能与归一化稳定性审计 |
+| [合成演示数据](docs/demo-data.md) | 16 条虚构合成演示数据、隔离演示库、一键播种与清除说明 |
+
+## 合成演示数据（3 分钟本地演示）
+
+仓库不包含真实事故快照，默认启动时运行库没有演示内容。项目提供 16 条**明确标注为虚构的合成演示数据**和独立演示库：
+
+```bash
+npm ci
+npm run demo:seed    # 写入独立演示库 server/data/demo.sqlite（拒绝覆盖任何已有非演示数据）
+npm run demo:start   # 以演示库启动，http://127.0.0.1:5173
+```
+
+演示库与正式运行库 `server/data/s4j.sqlite`、正式快照 `server/workspace/accidents.json` 完全隔离；合成数据带「合成演示」字段标记，不能通过回写快照或 `data:sync` 进入正式数据链路。清除演示库执行 `npm run demo:clear`。详细说明见 [docs/demo-data.md](docs/demo-data.md)。
 
 ## 快速开始（开发与运行）
-
 运行环境要求：**Node.js >= 22**，Python 算法运行时推荐 **Python 3.12**（`>=3.11,<3.13`）。未安装 Python 依赖时，系统仍可启动并以可见的本地降级模式运行。
 
 ### 1. 安装前端与后端（Node.js）依赖

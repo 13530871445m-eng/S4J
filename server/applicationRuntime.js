@@ -215,7 +215,7 @@ function buildScenarioCacheKey(cacheType, input) {
   return `${cacheType}:${hashText(stableStringify(normalizeScenarioInput(input)))}`
 }
 
-function initializeWorkspaceTables(db) {
+export function initializeWorkspaceTables(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS accidents (
       external_id TEXT PRIMARY KEY,

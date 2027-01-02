@@ -115,4 +115,19 @@ describe('workspace bootstrap', () => {
     expect(db.prepare('SELECT COUNT(*) AS count FROM accidents').get().count).toBe(0)
     db.close()
   })
+
+  it('refuses to seed synthetic demo records from a formal workspace snapshot', () => {
+    const tempDir = createTempDir()
+    const dbPath = path.join(tempDir, 's4j.sqlite')
+    const workspacePath = path.join(tempDir, 'accidents.json')
+    fs.writeFileSync(workspacePath, JSON.stringify({
+      sourceName: 'synthetic-demo-showcase-v1',
+      items: [{ id: 9001, 事故名称: '【合成演示】示例记录', 是否合成演示: true, 数据属性: '合成演示数据（全部内容虚构，非真实事故）' }]
+    }), 'utf8')
+
+    const db = createEmptyDb(dbPath)
+    expect(() => seedBundledWorkspaceAccidentsIfNeeded({ db, workspacePath })).toThrow(/合成演示/)
+    expect(db.prepare('SELECT COUNT(*) AS count FROM accidents').get().count).toBe(0)
+    db.close()
+  })
 })

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { assertNoHeuristicBackfill } from '../../../shared/services/heuristicBackfill.js'
+import { assertNoSyntheticDemoRecords } from '../../../shared/services/syntheticDemo.js'
 
 export const SNAPSHOT_EXPORT_CONFIRM = 'EXPORT_RUNTIME_SNAPSHOT'
 
@@ -84,6 +85,7 @@ export function exportRuntimeAccidentsToSnapshot({
     throw new Error('运行库中没有可回写的事故记录。')
   }
   assertNoHeuristicBackfill(items, '运行库')
+  assertNoSyntheticDemoRecords(items, '运行库')
 
   mkdirSync(path.dirname(resolvedTarget), { recursive: true })
   let backupPath = null
