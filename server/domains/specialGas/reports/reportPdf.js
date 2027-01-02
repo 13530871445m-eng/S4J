@@ -22,7 +22,7 @@ function text(value) {
   if (value == null || value === '') return '—'
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '—'
   if (typeof value === 'boolean') return value ? '是' : '否'
-  return String(value).replace(/[A-Z]:\\/g, '[path omitted]')
+  return String(value).replace(/(^|[^A-Za-z0-9])[A-Za-z]:[\\/](?![\\/])[^\s"'<>|,;)\]]*/g, '$1[path omitted]')
 }
 
 function peak(values) {
@@ -57,46 +57,69 @@ export async function createSpecialGasReportPdf({
   const compare = compareRun?.result || null
   const include = (name) => !sections || sections.includes(name)
   const reportSections = []
+  let ordinal = 0
+  const addSection = (title, lines) => {
+    ordinal += 1
+    reportSections.push([`${ordinal}. ${title}`, lines])
+  }
   if (include('scenario')) {
-    reportSections.push(['1. 场景输入', [
+    addSection('场景输入', [
       `场景 ID：${text(scenario?.id)}`,
       `输入快照哈希：${text(run.inputHash)}`,
       `来源：${scenario?.input?.telemetry?.sourceType === 'simulation' ? '仿真数据' : text(result.sourceType)}`
-    ]])
+    ])
   }
   if (include('consequence')) {
-    reportSections.push(['2. 泄漏与浓度', [
-      `质量流率 kg/s：${text(result.release?.massFlowKgS)} / 对照 ${text(compare?.release?.massFlowKgS)}`,
-      `房间峰值 ppm：${text(peak(result.concentration?.roomPpm))}`,
-      `气柜峰值 ppm：${text(peak(result.concentration?.cabinetPpm))}`,
-      `释放模式：${text(result.release?.mode)}`
-    ]])
+    addSection('泄漏与浓度', [
+      `质量流率 kg/s：A ${text(result.release?.massFlowKgS)}${compare ? ` / B ${text(compare.release?.massFlowKgS)}` : ''}`,
+      `房间峰值 ppm：A ${text(peak(result.concentration?.roomPpm))}${compare ? ` / B ${text(peak(compare.concentration?.roomPpm))}` : ''}`,
+      `气柜峰值 ppm：A ${text(peak(result.concentration?.cabinetPpm))}${compare ? ` / B ${text(peak(compare.concentration?.cabinetPpm))}` : ''}`,
+      `释放模式：A ${text(result.release?.mode)}${compare ? ` / B ${text(compare.release?.mode)}` : ''}`
+    ])
+  }
+  if (include('compare') && compare && !include('consequence')) {
+    addSection('工况 A/B 对照', [
+      `质量流率 kg/s：A ${text(result.release?.massFlowKgS)} / B ${text(compare.release?.massFlowKgS)}`,
+      `房间峰值 ppm：A ${text(peak(result.concentration?.roomPpm))} / B ${text(peak(compare.concentration?.roomPpm))}`,
+      `气柜峰值 ppm：A ${text(peak(result.concentration?.cabinetPpm))} / B ${text(peak(compare.concentration?.cabinetPpm))}`
+    ])
   }
   if (include('interlock')) {
-    reportSections.push(['3. 联锁时间线', (result.interlock?.events || []).map((event) => `${text(event.kind)} @ ${text(event.timeSeconds)} s`)])
+    const lines = (result.interlock?.events || []).map((event) => `${text(event.kind)} @ ${text(event.timeSeconds)} s`)
+    if (result.tradeoff?.recommended) lines.push(`权衡建议：${text(result.tradeoff.recommended.voting)} @ ${text(result.tradeoff.recommended.detectorLocation)}`)
+    for (const rule of result.compliance?.rules || []) lines.push(`规范 ${text(rule.id)} [${text(rule.status)}] ${text(rule.detail)}`)
+    addSection('联锁时间线', lines)
   }
-  if (include('fmea') || include('hazop') || include('lopa')) {
-    reportSections.push(['4. 屏障评估', [
-      `FMEA 行数：${(result.fmea?.rows || []).length}`,
-      `HAZOP 偏差：${(result.hazop?.deviations || []).length}`,
-      `LOPA 状态：${text(result.lopa?.status)}`,
-      `规范符合性：${text(result.compliance?.status)}`
-    ]])
+  if (include('fmea')) {
+    addSection('FMEA', (result.fmea?.rows || []).map((row) => `${text(row.component)} / ${text(row.failureMode)} / 排序分值 ${text(row.rankingScore)}`))
+  }
+  if (include('hazop')) {
+    addSection('HAZOP', (result.hazop?.deviations || []).map((row) => `${text(row.deviation)}：${text((row.consequences || []).join('、'))}`))
+  }
+  if (include('lopa')) {
+    addSection('LOPA', [
+      `状态：${text(result.lopa?.status)}`,
+      `缓解后频率：${text(result.lopa?.mitigatedFrequencyPerYear)}`,
+      ...(result.lopa?.independenceViolations || []).map((item) => `独立性违规：${text(item.group)} ${text(item.reason)}`)
+    ])
   }
   if (include('evidence')) {
-    reportSections.push(['5. 证据来源', evidence.slice(0, 12).map((item) => `${text(item.sourceRef)} ${text(item.sourceLocator)}`)])
+    const lines = evidence.slice(0, 12).map((item) => `${text(item.sourceRef)} ${text(item.sourceLocator)}`)
+    for (const item of relatedCases) lines.push(`关联案例：${text(item.accidentId)} ${text(item.title)}`)
+    if (sources.length) lines.push(`来源目录 ${sources.length} 条，核验状态保持 candidate，除非已完成人工签字。`)
+    addSection('证据来源与关联案例', lines)
   }
-  reportSections.push(
-    ['6. 关联整改与案例', relatedCases.map((item) => `${text(item.accidentId)} ${text(item.title)}`)],
-    ['7. 模型与不确定性', models.map((model) => `${text(model.id)} ${text(model.version)}`)],
-    ['8. 适用限制与元数据', [
-      ...(result.limitations || ['研究级结果不代表现场验证。']),
-      `运行 ID：${text(run.id)}`,
-      `模型版本：${text(run.modelVersion)}`,
-      `结果哈希：${text(run.resultHash)}`,
-      '待原件核验 (candidate)：未完成人工原件签字的来源不得作为正式发布依据。'
-    ]]
-  )
+  addSection('模型与不确定性', [
+    ...models.map((model) => `${text(model.id)} ${text(model.version)}`),
+    `不确定性：${text(result.uncertainty || '未提供独立不确定性区间。')}`
+  ])
+  addSection('适用限制与元数据', [
+    ...(result.limitations || ['研究级结果不代表现场验证。']),
+    `运行 ID：${text(run.id)}`,
+    `模型版本：${text(run.modelVersion)}`,
+    `结果哈希：${text(run.resultHash)}`,
+    '待原件核验 (candidate)：未完成人工原件签字的来源不得作为正式发布依据。'
+  ])
   doc.fontSize(18).text('S4J 半导体特气安全分析报告', { align: 'center' })
   doc.moveDown(0.4)
   doc.fontSize(10).text('研究级工程分析；仿真数据不代表现场观测；不控制现场设备。')
@@ -105,14 +128,10 @@ export async function createSpecialGasReportPdf({
     doc.fontSize(13).text(heading)
     doc.fontSize(10)
     for (const line of (lines.length ? lines : ['无记录'])) doc.text(`- ${text(line)}`)
-    if (heading.startsWith('2.') && chartPng) {
+    if (heading.includes('泄漏与浓度') && chartPng) {
       doc.moveDown(0.3)
       doc.image(chartPng, { fit: [500, 220] })
     }
-  }
-  if (sources.length) {
-    doc.moveDown(0.4)
-    doc.fontSize(10).text(`来源目录 ${sources.length} 条，核验状态保持 candidate，除非已完成人工签字。`)
   }
   doc.end()
   return done

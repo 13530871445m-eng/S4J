@@ -72,15 +72,16 @@ export function parseUtf8JsonChunks(chunks) {
   }
 }
 
-export function readJsonBody(req) {
+export function readJsonBody(req, maxBytes = MAX_BODY_SIZE) {
+  const limit = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : MAX_BODY_SIZE
   return new Promise((resolve, reject) => {
     const chunks = []
     let size = 0
     req.on('data', (chunk) => {
       size += chunk.length
-      if (size > MAX_BODY_SIZE) {
+      if (size > limit) {
         req.destroy()
-        reject(new Error(`请求体超过 ${MAX_BODY_SIZE / 1024}KB 限制。`))
+        reject(new Error(`请求体超过 ${limit / 1024}KB 限制。`))
         return
       }
       chunks.push(chunk)

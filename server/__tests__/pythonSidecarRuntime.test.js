@@ -1,15 +1,19 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import path from 'node:path'
 import { createPythonSidecarClient } from '../runtime/pythonSidecarClient.js'
+import { buildPythonCandidates, createPythonExecutableResolver } from '../pythonRuntime.js'
 import { PythonServiceBusinessError } from '../../shared/runtime/sidecarContract.js'
 
-const pythonExecutable = process.env.S4J_PYTHON_PATH
-  || path.resolve('.venv_runtime/Scripts/python.exe')
+const serverDir = path.resolve('server')
+const getPythonExecutable = createPythonExecutableResolver({
+  candidates: buildPythonCandidates({ serverDir })
+})
+const pythonExecutable = getPythonExecutable()
 
 describe('python sidecar.v1 runtime', () => {
   const client = createPythonSidecarClient({
     pythonExecutable,
-    serverDir: path.resolve('server'),
+    serverDir,
     env: { ...process.env, HF_HUB_OFFLINE: '1' }
   })
 

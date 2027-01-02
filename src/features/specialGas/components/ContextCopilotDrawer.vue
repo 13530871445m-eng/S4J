@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { apiJson } from '@/services/apiClient.js'
 import { notifyCaught, notifySuccess } from '@/services/notify.js'
 
-const props = defineProps({ open: { type: Boolean, default: false }, runId: { type: String, default: '' } })
+const props = defineProps({ open: { type: Boolean, default: false }, runId: { type: String, default: '' }, canManage: { type: Boolean, default: false } })
 const emit = defineEmits(['close'])
 const status = ref({ available: false, cloudBlocked: true, models: [] })
 const prompt = ref('')
@@ -15,8 +15,12 @@ async function refresh() {
   status.value = await apiJson('/domains/special-gas/copilot/status')
 }
 async function lockCloud() {
-  status.value = { ...status.value, ...(await apiJson('/domains/special-gas/copilot/cloud-blocked', { method: 'POST', body: JSON.stringify({ cloudBlocked: true }) })) }
-  notifySuccess('已锁定 cloud-blocked，禁止云端出口')
+  try {
+    status.value = { ...status.value, ...(await apiJson('/domains/special-gas/copilot/cloud-blocked', { method: 'POST', body: JSON.stringify({ cloudBlocked: true }) })) }
+    notifySuccess('已锁定 cloud-blocked，禁止云端出口')
+  } catch (error) {
+    notifyCaught(error, '涉密锁切换失败')
+  }
 }
 async function ask() {
   busy.value = true
@@ -49,7 +53,7 @@ onMounted(() => { refresh().catch(() => {}) })
     </header>
     <p>只读发现本机 Ollama 127.0.0.1:11434。默认 cloud-blocked，写入必须人工审批。</p>
     <p>状态：{{ status.available ? '本机模型可用' : '本机模型不可用' }} · 涉密锁 {{ status.cloudBlocked ? '已锁定' : '未锁定' }}</p>
-    <button type="button" @click="lockCloud">一键涉密锁死</button>
+    <button v-if="canManage" type="button" @click="lockCloud">一键涉密锁死</button>
     <label for="copilot-prompt">提问</label>
     <textarea id="copilot-prompt" v-model="prompt" rows="4" />
     <button type="button" :disabled="busy || !prompt" @click="ask">生成本机草稿</button>

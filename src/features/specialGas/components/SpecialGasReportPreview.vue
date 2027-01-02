@@ -1,11 +1,12 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
   run: { type: Object, default: null },
   compareRun: { type: Object, default: null },
   relatedCases: { type: Array, default: () => [] }
 })
+const emit = defineEmits(['update:sections'])
 
 const sections = ref({
   scenario: true,
@@ -17,6 +18,10 @@ const sections = ref({
   compare: true,
   evidence: true
 })
+
+watch(sections, (value) => {
+  emit('update:sections', Object.entries(value).filter(([, enabled]) => enabled).map(([key]) => key))
+}, { immediate: true, deep: true })
 
 const result = computed(() => props.run?.result || {})
 const compare = computed(() => props.compareRun?.result || null)

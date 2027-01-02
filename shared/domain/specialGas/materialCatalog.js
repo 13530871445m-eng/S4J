@@ -16,6 +16,12 @@ export const SPECIAL_GAS_MATERIALS = Object.freeze([
         idlhPpm: null,
         idlhNote: 'NIOSH 未设定硅烷 IDLH，严禁虚填'
       },
+      // 仅声明有来源定位的 60 min 值；缺失时长在模型中按更长时长保守替代，严禁虚填。
+      aeglTables: {
+        aegl1: { 60: 100 },
+        aegl2: { 60: 130 },
+        aegl3: { 60: 270 }
+      },
       thresholdReferences: [
         {
           id: 'silane-rel-twa',
@@ -120,6 +126,12 @@ export const SPECIAL_GAS_MATERIALS = Object.freeze([
       gamma: 1.34,
       pyrophoric: false,
       exposure: { referencePpm: 0.5, macPpm: 0.34, idlhPpm: 10 },
+      // 仅声明有来源定位的 60 min 值；缺失时长在模型中按更长时长保守替代，严禁虚填。
+      aeglTables: {
+        aegl1: { 60: 0.5 },
+        aegl2: { 60: 2 },
+        aegl3: { 60: 20 }
+      },
       thresholdReferences: [
         {
           id: 'chlorine-mac',
@@ -181,7 +193,7 @@ export const SPECIAL_GAS_MATERIALS = Object.freeze([
     references: ['nist-phosphine', 'niosh-npg', 'epa-aegl-tsds', 'gb-t-50493-2019', 'gb-50646-2020', 'tno-probit'],
     properties: {
       molarMassKgMol: 0.033997,
-      gamma: 1.17,
+      gamma: 1.28,
       pyrophoric: true,
       storagePhase: 'liquefied',
       boilingPointK: 185.4,
@@ -241,7 +253,7 @@ export const SPECIAL_GAS_MATERIALS = Object.freeze([
     references: ['nist-arsine', 'niosh-npg', 'epa-aegl-tsds', 'gb-t-50493-2019', 'gb-50646-2020', 'tno-probit'],
     properties: {
       molarMassKgMol: 0.077945,
-      gamma: 1.16,
+      gamma: 1.28,
       pyrophoric: false,
       storagePhase: 'liquefied',
       boilingPointK: 210.7,

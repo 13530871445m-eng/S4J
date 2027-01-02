@@ -119,33 +119,52 @@ export function evaluateComplianceRules({ scenario = {}, material = {}, equipmen
     upstreamPressurePa = Number(scenario.si?.upstreamPressurePa || 0)
   }
   const removal = Number(scenario.si?.barriers?.tailGasRemovalEfficiency ?? original.barriers?.tailGasRemovalEfficiency ?? 0)
-  const lopaGroups = (original.lopa?.ipls || []).map((item) => item.independentGroup).filter(Boolean)
-  const uniqueGroups = new Set(lopaGroups)
+  const lopaIpls = original.lopa?.ipls || []
+  const lopaGroups = lopaIpls.map((item) => String(item?.independentGroup ?? '').trim())
+  const definedGroups = lopaGroups.filter(Boolean)
+  const lopaHasGroupIssue = lopaIpls.length > 0 && (definedGroups.length < lopaIpls.length || new Set(definedGroups).size < definedGroups.length)
   const voting = String(policy.voting || '1oo1')
   const detectorCount = Number(policy.detectorCount || 1)
   const expectedCount = voting === '1oo1' ? 1 : voting === '2oo3' ? 3 : 2
   const toxicOrPyrophoric = Boolean(material?.properties?.pyrophoric) || ['chlorine-v1', 'phosphine-v1', 'arsine-v1', 'ammonia-v1'].includes(material?.id)
-  const liquefiedMaterial = ['phosphine-v1', 'arsine-v1', 'ammonia-v1'].includes(material?.id)
+  const storagePhase = storage.phase || material?.properties?.storagePhase
+  const liquefiedStorage = storagePhase === 'liquefied' || storagePhase === 'two-phase'
   const inventedAegl1 = (material?.properties?.thresholdReferences || []).some((item) => /aegl-1/i.test(String(item.id || '')) && item.valuePpm != null && Number.isFinite(Number(item.valuePpm)))
+  const detectorAvailable = original.interlock?.detector?.available !== false
+  const vmbBarrierMissing = !(equipment.barrierIds || []).includes('shutdown-v1') || !(equipment.barrierIds || []).includes('detector-v1')
+  const thresholdLimit = (() => {
+    const flammable = lflPpm(material)
+    const limits = []
+    if (flammable != null) limits.push(flammable * 0.25)
+    const toxicLimit = lowestPositiveThreshold(material)
+    if (toxicLimit != null) limits.push(toxicLimit)
+    return limits.length ? Math.min(...limits) : null
+  })()
 
   const results = [
     finding(rules['SG-R01'], facility.exhaustAvailable === false || !(exhaustFlow > 0) ? 'fail' : 'pass', facility.exhaustAvailable === false || !(exhaustFlow > 0) ? '局部排风不可用或排风量为 0' : '局部排风可用'),
     finding(rules['SG-R02'], (() => {
-      const limit = toxicOrPyrophoric && aegl1NotRecommended(material)
-        ? lowestPositiveThreshold(material)
-        : (lflPpm(material) ? lflPpm(material) * 0.25 : lowestPositiveThreshold(material))
-      if (!Number.isFinite(detectorThreshold) || detectorThreshold <= 0) return interlock?.thresholdPpm ? 'pass' : 'fail'
-      if (limit != null && detectorThreshold > limit * 1.0001) return 'fail'
+      const effectiveThreshold = Number.isFinite(detectorThreshold) && detectorThreshold > 0
+        ? detectorThreshold
+        : Number(interlock?.thresholdPpm)
+      if (!Number.isFinite(effectiveThreshold) || effectiveThreshold <= 0) return 'fail'
+      if (thresholdLimit != null && effectiveThreshold > thresholdLimit * 1.0001) return 'fail'
       return 'pass'
-    })(), '探测阈值按 candidate 基准核对'),
+    })(), thresholdLimit != null
+      ? `探测阈值不得高于 min(25% LEL, 最低毒性基准) = ${Number(thresholdLimit.toFixed(4))} ppm（candidate）`
+      : '探测阈值按 candidate 基准核对'),
     finding(rules['SG-R03'], toxicOrPyrophoric && !shutdownAvailable ? 'fail' : 'pass', shutdownAvailable ? '紧急切断可用' : '紧急切断不可用'),
     finding(rules['SG-R04'], upstreamPressurePa >= 0.5e6 && !(Number(rfo) > 0) ? 'fail' : 'pass', Number(rfo) > 0 ? '已声明限流孔板' : '未声明限流孔板'),
     finding(rules['SG-R05'], detectorCount === expectedCount ? 'pass' : 'fail', `表决 ${voting} 对应探测器数量应为 ${expectedCount}，当前 ${detectorCount}`),
     finding(rules['SG-R06'], facility.scrubberAvailable === false || removal <= 0 ? 'fail' : 'pass', removal > 0 ? '已声明尾气去除效率' : '尾气处理效率为 0 或洗涤塔不可用'),
-    finding(rules['SG-R07'], equipment?.id === 'vmb-v1' && !(equipment.barrierIds || []).includes('shutdown-v1') ? 'fail' : 'pass', equipment?.id === 'vmb-v1' ? 'VMB 已声明切断与探测屏障' : '非 VMB 模板，本条不适用'),
+    finding(rules['SG-R07'], equipment?.id === 'vmb-v1' && (vmbBarrierMissing || !detectorAvailable || !shutdownAvailable) ? 'fail' : 'pass', equipment?.id === 'vmb-v1'
+      ? (vmbBarrierMissing
+        ? 'VMB 模板缺少探测或切断屏障声明'
+        : (!detectorAvailable || !shutdownAvailable ? 'VMB 当前场景探测或切断不可用' : 'VMB 探测与切断屏障可用'))
+      : '非 VMB 模板，本条不适用'),
     finding(rules['SG-R08'], ['phosphine-v1', 'arsine-v1'].includes(material?.id) && inventedAegl1 ? 'fail' : 'pass', aegl1NotRecommended(material) ? 'AEGL-1 保持 NR' : '本物质未声明 AEGL-1 NR'),
-    finding(rules['SG-R09'], (liquefiedMaterial || storage.phase === 'liquefied' || storage.phase === 'two-phase') && release?.mode !== 'two-phase' ? 'fail' : 'pass', release?.mode === 'two-phase' ? '液化路径已启用两相闪蒸' : '液化物质应按两相闪蒸计算'),
-    finding(rules['SG-R10'], lopaGroups.length >= 2 && uniqueGroups.size < 2 && original.lopa?.commonCause !== true ? 'fail' : 'pass', uniqueGroups.size < 2 && lopaGroups.length >= 2 ? '探测与切断共用独立组' : '独立保护层分组可接受或已声明共因')
+    finding(rules['SG-R09'], liquefiedStorage && release?.mode !== 'two-phase' ? 'fail' : 'pass', release?.mode === 'two-phase' ? '液化路径已启用两相闪蒸' : (liquefiedStorage ? '液化储存应按两相闪蒸计算' : '气相储存按气相释放计算')),
+    finding(rules['SG-R10'], lopaHasGroupIssue && original.lopa?.commonCause !== true ? 'fail' : 'pass', lopaHasGroupIssue ? '保护层存在共用或缺失的独立分组（共因未显式声明）' : '独立保护层分组可接受或已声明共因')
   ]
 
   return {

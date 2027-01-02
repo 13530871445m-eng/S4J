@@ -21,6 +21,9 @@ vi.mock('../../services/specialGasApi.js', () => ({
   downloadSpecialGasReport: vi.fn(async () => new Blob(['docx'])),
   downloadSpecialGasReportPdf: vi.fn(async () => new Blob(['pdf'])),
   runTradeoff: vi.fn(async () => ({ tradeoff: { candidates: [] } })),
+  runUncertainty: vi.fn(async () => ({ uncertainty: { p5: 0.1, p50: 0.2, p95: 0.3, sensitivityRanking: [] } })),
+  exportKnowledgePack: vi.fn(async () => new Blob(['pack'])),
+  importKnowledgePack: vi.fn(async () => ({ archiveCounts: { gold: 0, source: 0 } })),
   promoteRiskPoint: vi.fn(),
   promoteMeasure: vi.fn()
 }))

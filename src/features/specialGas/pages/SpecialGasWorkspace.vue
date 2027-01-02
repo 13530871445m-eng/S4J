@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import SpecialGasBoundaryNotice from '../components/SpecialGasBoundaryNotice.vue'
 import SpecialGasStepBar from '../components/SpecialGasStepBar.vue'
 import SpecialGasScenarioForm from '../components/SpecialGasScenarioForm.vue'
@@ -12,13 +12,14 @@ import SpecialGasCausalGraph from '../components/SpecialGasCausalGraph.vue'
 import SpecialGasEvidenceDrawer from '../components/SpecialGasEvidenceDrawer.vue'
 import SpecialGasPromoteModal from '../components/SpecialGasPromoteModal.vue'
 import SpecialGasReportPreview from '../components/SpecialGasReportPreview.vue'
+import SpecialGasConsequencePanel from '../components/SpecialGasConsequencePanel.vue'
 import InterlockTradeoffSimulator from '../components/InterlockTradeoffSimulator.vue'
 import ContextCopilotDrawer from '../components/ContextCopilotDrawer.vue'
 import S4jLoading from '@/components/ui/S4jLoading.vue'
 import { notifyCaught, notifySuccess } from '@/services/notify.js'
 import { useAccount } from '@/stores/account.js'
-import { useSpecialGasWorkspaceStore } from '../stores/specialGasWorkspace.js'
-import { promoteMeasure, promoteRiskPoint, runTradeoff } from '../services/specialGasApi.js'
+import { useSpecialGasWorkspaceStore, mergeTradeoff } from '../stores/specialGasWorkspace.js'
+import { exportKnowledgePack, importKnowledgePack, promoteMeasure, promoteRiskPoint, runTradeoff, runUncertainty } from '../services/specialGasApi.js'
 import { buildSpecialGasHash, parseSpecialGasHash } from '../services/specialGasHash.js'
 
 const store = useSpecialGasWorkspaceStore()
@@ -29,6 +30,7 @@ const selectedEvidence = ref('')
 const promoteOpen = ref(false)
 const promoteTarget = ref({ findingKind: '', findingRef: '', title: '' })
 const canWrite = computed(() => account.hasPermission('data.edit') || account.hasPermission('data.import'))
+const canManage = computed(() => account.hasPermission('system.manage'))
 const defaultSimulationSignals = [
   { recordedAt: '2026-07-14T00:00:00.000Z', status: 'normal', signals: { cabinetPpm: 0.4, roomPpm: 0, exhaustFlowM3h: 720 } },
   { recordedAt: '2026-07-14T00:00:10.000Z', status: 'warning', signals: { cabinetPpm: 18.5, roomPpm: 1.2, exhaustFlowM3h: 715 } }
@@ -46,8 +48,19 @@ const diameterError = computed(() => {
   return Number.isFinite(value) && value <= 0 ? '泄漏孔径必须大于 0' : ''
 })
 const telemetrySnapshot = computed(() => store.telemetryReplay || simulationSnapshot)
-const reportReady = computed(() => Boolean(store.run?.id))
+const reportReady = computed(() => Boolean(store.reportRunId))
+const reportSections = ref(null)
+const uncertainty = ref(null)
+const uncertaintyStatus = ref('idle')
+const uncertaintyError = ref('')
+let uncertaintyRequestId = 0
 const resultStep = computed(() => ['consequence', 'barriers', 'report'].includes(store.step))
+watch(() => store.run?.id, () => {
+  uncertaintyRequestId += 1
+  uncertainty.value = null
+  uncertaintyStatus.value = 'idle'
+  uncertaintyError.value = ''
+})
 const summaryCollapsed = ref(false)
 const activeDraft = computed(() => store.draft || defaultDraft)
 const materialLabel = computed(() => store.catalog.materials.find((item) => item.id === activeDraft.value.materialId)?.name || activeDraft.value.materialId || '未选择')
@@ -189,12 +202,12 @@ async function rerunCompare() {
 }
 async function exportReport() {
   try {
-    const blob = await store.downloadReport()
+    const blob = await store.downloadReport(undefined, 'docx', reportSections.value)
     if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && blob) {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `S4J_半导体特气安全分析_${store.run.id}.docx`
+      link.download = `S4J_半导体特气安全分析_${store.reportRunId || store.run?.id}.docx`
       link.click()
       URL.revokeObjectURL(url)
     }
@@ -205,12 +218,12 @@ async function exportReport() {
 }
 async function exportPdfReport() {
   try {
-    const blob = await store.downloadPdfReport()
+    const blob = await store.downloadPdfReport(undefined, reportSections.value)
     if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && blob) {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `S4J_半导体特气安全分析_${store.run.id}.pdf`
+      link.download = `S4J_半导体特气安全分析_${store.reportRunId || store.run?.id}.pdf`
       link.click()
       URL.revokeObjectURL(url)
     }
@@ -219,13 +232,75 @@ async function exportPdfReport() {
     notifyCaught(error, store.reportError || 'PDF 报告导出失败')
   }
 }
+async function runUncertaintyV2() {
+  const targetRunId = store.run?.id
+  if (!targetRunId) return
+  const requestId = ++uncertaintyRequestId
+  uncertaintyStatus.value = 'loading'
+  uncertaintyError.value = ''
+  try {
+    const response = await runUncertainty(targetRunId)
+    if (requestId !== uncertaintyRequestId || store.run?.id !== targetRunId) return
+    uncertainty.value = response.uncertainty || response
+    uncertaintyStatus.value = 'complete'
+  } catch (error) {
+    if (requestId !== uncertaintyRequestId || store.run?.id !== targetRunId) return
+    uncertaintyStatus.value = 'failed'
+    uncertaintyError.value = error?.message || '不确定性分析失败'
+    notifyCaught(error, uncertaintyError.value)
+  }
+}
 async function rescanTradeoff(payload) {
   if (!store.run?.id) return
   try {
     const response = await runTradeoff(store.run.id, payload)
-    store.run = { ...store.run, result: { ...store.run.result, tradeoff: response.tradeoff || response } }
+    const incoming = response.tradeoff || response
+    const previous = store.run.result?.tradeoff || null
+    store.run = { ...store.run, result: { ...store.run.result, tradeoff: mergeTradeoff(previous, incoming) } }
   } catch (error) {
     notifyCaught(error, '联锁权衡扫描失败')
+  }
+}
+async function exportKnowledgePackFile() {
+  try {
+    const blob = await exportKnowledgePack()
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && blob) {
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'S4J_knowledge.s4jpack'
+      link.click()
+      URL.revokeObjectURL(url)
+    }
+    notifySuccess('知识包已导出')
+  } catch (error) {
+    notifyCaught(error, '知识包导出失败')
+  }
+}
+function readFileBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const text = String(reader.result || '')
+      resolve(text.includes(',') ? text.slice(text.indexOf(',') + 1) : text)
+    }
+    reader.onerror = () => reject(reader.error || new Error('读取知识包文件失败'))
+    reader.readAsDataURL(file)
+  })
+}
+async function importKnowledgePackFile(event) {
+  const file = event?.target?.files?.[0]
+  if (!file) return
+  try {
+    const confirmed = typeof window === 'undefined' || typeof window.confirm !== 'function' || window.confirm('导入将覆盖本机知识包归档（金标/补档），是否继续？')
+    if (!confirmed) return
+    const base64 = await readFileBase64(file)
+    await importKnowledgePack(base64, 'IMPORT_S4JPACK')
+    notifySuccess('知识包已导入')
+  } catch (error) {
+    notifyCaught(error, '知识包导入失败')
+  } finally {
+    if (event?.target) event.target.value = ''
   }
 }
 </script>
@@ -285,6 +360,7 @@ async function rescanTradeoff(payload) {
           <label for="quick-shutdown">切断延迟微调</label>
           <input id="quick-shutdown" type="number" :value="activeDraft.barriers?.shutdownDelaySeconds" @change="store.applyQuickTweak('barriers.shutdownDelaySeconds', Number($event.target.value))" />
           <button type="button" @click="rerunCompare">按当前参数重算</button>
+          <button v-if="store.compareDraft || store.compareRun" data-exit-compare type="button" @click="store.exitCompare()">退出对照模式</button>
           <p v-if="store.compareDraft && store.baselineDraft">对照工况已建立，基准 A 参数保持不变。</p>
         </div>
       </aside>
@@ -300,13 +376,22 @@ async function rescanTradeoff(payload) {
           <template v-if="store.run?.result">
             <SpecialGasResultSummary :run="store.run" />
             <ConcentrationChart :series="series" :compare-series="compareSeries" :events="store.run.result.interlock?.events || []" :shutdown-time-seconds="store.run.result.concentration?.shutdownTimeSeconds ?? store.run.result.interlock?.shutdownTimeSeconds ?? null" :thresholds="store.run.result.consequence?.thresholdCrossings || []" :max-points="600" />
+            <SpecialGasConsequencePanel :consequence="store.run.result.consequence" />
+            <div class="uncertainty-block">
+              <button data-run-uncertainty type="button" :disabled="!store.run?.id || uncertaintyStatus === 'loading'" @click="runUncertaintyV2">{{ uncertaintyStatus === 'loading' ? '正在计算…' : '运行 LHS/Sobol 不确定性 (v2)' }}</button>
+              <p v-if="uncertaintyStatus === 'failed'" class="report-error">{{ uncertaintyError }}</p>
+              <template v-else-if="uncertainty">
+                <p>释放流率区间：P5 {{ uncertainty.p5 }} / P50 {{ uncertainty.p50 }} / P95 {{ uncertainty.p95 }} kg/s；方法：{{ uncertainty.method || 'lhs-sobol' }}。</p>
+                <p v-if="uncertainty.sensitivityRanking?.length">最敏感参数：{{ uncertainty.sensitivityRanking.slice(0, 3).map((item) => `${item.parameter} (ρ=${Number(item.spearmanRho).toFixed(2)})`).join('、') }}</p>
+              </template>
+            </div>
           </template>
           <p v-else>尚无服务端分析结果。</p>
         </template>
         <template v-else-if="store.step === 'barriers'">
           <template v-if="store.run?.result">
             <InterlockTimeline :events="store.run.result.interlock?.events" />
-            <SpecialGasAssessmentTabs :fmea="store.run.result.fmea" :hazop="store.run.result.hazop" :lopa="store.run.result.lopa" :can-write="canWrite" @open-evidence="openEvidence" @promote="openPromote" />
+            <SpecialGasAssessmentTabs :fmea="store.run.result.fmea" :hazop="store.run.result.hazop" :lopa="store.run.result.lopa" :compliance="store.run.result.compliance" :can-write="canWrite" @open-evidence="openEvidence" @promote="openPromote" />
             <InterlockTradeoffSimulator :tradeoff="store.run.result.tradeoff" :run-id="store.run.id" @rescan="rescanTradeoff" />
             <SpecialGasCausalGraph :graph="store.run.result.graph" @open-evidence="openEvidence" />
           </template>
@@ -315,18 +400,22 @@ async function rescanTradeoff(payload) {
         <section v-else class="report-workspace" aria-labelledby="special-gas-report-title">
           <h2 id="special-gas-report-title">报告与证据</h2>
           <p>报告由服务端根据运行 ID 生成；研究级结果不代表现场验证，只有完成外部验证后才能正式发布。</p>
-          <SpecialGasReportPreview :run="store.baselineRun || store.run" :compare-run="store.compareRun" :related-cases="store.relatedCases" />
+          <SpecialGasReportPreview :run="store.baselineRun || store.run" :compare-run="store.compareRun" :related-cases="store.relatedCases" @update:sections="reportSections = $event" />
+          <button v-if="store.compareDraft || store.compareRun" data-exit-compare type="button" @click="store.exitCompare()">退出对照模式</button>
           <button data-report-export type="button" :disabled="!reportReady || store.reportStatus === 'exporting'" @click="exportReport">{{ store.reportStatus === 'exporting' ? '正在导出…' : '导出 DOCX 报告' }}</button>
           <button data-report-export-pdf type="button" :disabled="!reportReady || store.reportStatus === 'exporting'" @click="exportPdfReport">导出 PDF 报告</button>
           <p v-if="store.reportStatus === 'failed'" class="report-error">{{ store.reportError || '报告导出失败。' }}</p>
           <p v-else-if="!reportReady">完成一次服务端分析后才能导出报告。</p>
+          <button data-knowledge-export type="button" @click="exportKnowledgePackFile">导出知识包 (.s4jpack)</button>
+          <label for="knowledge-pack-import">导入知识包 (.s4jpack)</label>
+          <input id="knowledge-pack-import" data-knowledge-import type="file" accept=".s4jpack" @change="importKnowledgePackFile" />
           <button v-if="store.run?.id" type="button" @click="openEvidence(store.evidence[0]?.id)">查看证据（{{ store.evidence.length }}）</button>
         </section>
       </main>
     </div>
     <SpecialGasEvidenceDrawer :open="evidenceOpen" :records="store.evidence" :related-cases="store.relatedCases" :selected-ref="selectedEvidence" @close="evidenceOpen = false" @select="selectedEvidence = $event" />
     <SpecialGasPromoteModal :open="promoteOpen" :finding-kind="promoteTarget.findingKind" :finding-ref="promoteTarget.findingRef" :title="promoteTarget.title" :can-write="canWrite" @close="promoteOpen = false" @promote-risk-point="submitPromote('risk', $event)" @promote-measure="submitPromote('measure', $event)" />
-    <ContextCopilotDrawer :open="copilotOpen" :run-id="store.run?.id || ''" @close="copilotOpen = false" />
+    <ContextCopilotDrawer :open="copilotOpen" :run-id="store.run?.id || ''" :can-manage="canManage" @close="copilotOpen = false" />
   </section>
 </template>
 
@@ -351,6 +440,6 @@ h2 { margin: 2px 0 0; font-size: var(--s4j-text-lg); }
 .special-gas-summary button { min-height: 40px; padding: 0 12px; border: 1px solid var(--s4j-border); border-radius: var(--s4j-radius-control); color: var(--s4j-accent-soft); background: var(--s4j-accent-bg); cursor: pointer; }
 .special-gas-summary label { color: var(--s4j-text-secondary); font-size: 16px; }
 .special-gas-summary input { min-height: 44px; font-size: 16px; padding: 0 10px; }
-.report-workspace { display:grid; gap:14px; } .report-workspace h2 { margin:0; } .report-workspace p { margin:0; color:var(--s4j-text-secondary); } .report-workspace button { min-height:44px; padding:0 14px; border:1px solid var(--s4j-border); border-radius:var(--s4j-radius-control); color:var(--s4j-accent-soft); background:color-mix(in srgb, var(--s4j-accent) 15%, transparent); } .report-workspace button:disabled { opacity:.45; } .report-success { color:var(--s4j-accent-soft) !important; } .report-error { color:var(--risk-high) !important; }
+.report-workspace { display:grid; gap:14px; } .report-workspace h2 { margin:0; } .report-workspace p { margin:0; color:var(--s4j-text-secondary); } .report-workspace button { min-height:44px; padding:0 14px; border:1px solid var(--s4j-border); border-radius:var(--s4j-radius-control); color:var(--s4j-accent-soft); background:color-mix(in srgb, var(--s4j-accent) 15%, transparent); } .report-workspace button:disabled { opacity:.45; } .report-workspace label { color:var(--s4j-text-secondary); font-size:16px; } .report-workspace input { min-height:44px; font-size:16px; padding:0 10px; } .report-success { color:var(--s4j-accent-soft) !important; } .report-error { color:var(--risk-high) !important; }
 @media (max-width: 1080px) { .special-gas-layout { grid-template-columns: 1fr; } .special-gas-heading { flex-direction: column; } }
 </style>

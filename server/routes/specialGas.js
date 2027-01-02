@@ -13,7 +13,17 @@ function requirePermission(sendJson, req, res, permission) {
 
 function userId(req) { return req.auth?.user?.id || null }
 
-export default function registerSpecialGas(router, { specialGasService: service, specialGasBridgeService, specialGasCopilotService, reviewArchiveStore, goldCaseLabelsPath, sourceBackedDraftsPath, service: serviceAlias, sendJson, sendAttachment, readJsonBody } = {}) {
+function writeAudit(audit, req, entry) {
+  if (!audit?.write) return
+  audit.write({
+    userId: req.auth?.user?.id || null,
+    username: req.auth?.user?.username || '',
+    requestId: String(req.headers?.['x-request-id'] || ''),
+    ...entry
+  })
+}
+
+export default function registerSpecialGas(router, { specialGasService: service, specialGasBridgeService, specialGasCopilotService, reviewArchiveStore, goldCaseLabelsPath, sourceBackedDraftsPath, service: serviceAlias, audit, sendJson, sendAttachment, readJsonBody } = {}) {
   const activeService = service || serviceAlias
   if (!activeService) return
 
@@ -154,10 +164,18 @@ export default function registerSpecialGas(router, { specialGasService: service,
     sendJson(res, 200, await specialGasCopilotService.discover())
   })
   router.post('/api/domains/special-gas/copilot/cloud-blocked', async (req, res) => {
-    if (!requirePermission(sendJson, req, res, 'analysis.run')) return
+    if (!requirePermission(sendJson, req, res, 'system.manage')) return
     if (!specialGasCopilotService) { sendJson(res, 503, { code: 'COPILOT_UNAVAILABLE', message: '副驾服务不可用。' }); return }
     const body = await readJsonBody(req)
-    sendJson(res, 200, specialGasCopilotService.setCloudBlocked(body?.cloudBlocked !== false))
+    const outcome = specialGasCopilotService.setCloudBlocked(body?.cloudBlocked !== false)
+    writeAudit(audit, req, {
+      action: 'special_gas.copilot.cloud_blocked',
+      targetType: 'special-gas-copilot',
+      targetId: 'cloud-blocked',
+      outcome: 'success',
+      details: { cloudBlocked: outcome.cloudBlocked }
+    })
+    sendJson(res, 200, outcome)
   })
   router.post('/api/domains/special-gas/copilot/chat', async (req, res) => {
     if (!requirePermission(sendJson, req, res, 'analysis.run')) return
@@ -171,10 +189,42 @@ export default function registerSpecialGas(router, { specialGasService: service,
   router.post('/api/domains/special-gas/copilot/approve', async (req, res) => {
     if (!requirePermission(sendJson, req, res, 'data.edit')) return
     if (!specialGasCopilotService) { sendJson(res, 503, { code: 'COPILOT_UNAVAILABLE', message: '副驾服务不可用。' }); return }
+    const body = await readJsonBody(req) || {}
     try {
-      sendJson(res, 200, { draft: specialGasCopilotService.approve(await readJsonBody(req) || {}) })
+      const draft = specialGasCopilotService.approve(body)
+      const { createHash } = await import('node:crypto')
+      writeAudit(audit, req, {
+        action: 'special_gas.copilot.approve',
+        targetType: 'special-gas-copilot-draft',
+        targetId: draft.id,
+        outcome: 'success',
+        details: {
+          reviewer: draft.reviewer,
+          runId: draft.runId,
+          textHash: createHash('sha256').update(String(draft.text || '')).digest('hex'),
+          textPreview: String(draft.text || '').slice(0, 200)
+        }
+      })
+      sendJson(res, 200, { draft })
     } catch (error) {
+      writeAudit(audit, req, {
+        action: 'special_gas.copilot.approve',
+        targetType: 'special-gas-copilot-draft',
+        targetId: String(body?.draftId || ''),
+        outcome: 'denied',
+        details: { code: error?.code || 'COPILOT_APPROVAL_FAILED', message: error?.message }
+      })
       sendJson(res, 400, { code: error?.code || 'COPILOT_APPROVAL_FAILED', message: error?.message || '副驾审批失败。' })
+    }
+  })
+  router.post('/api/domains/special-gas/analysis-runs/:id/uncertainty', async (req, res, _url, params) => {
+    if (!requirePermission(sendJson, req, res, 'analysis.run')) return
+    try {
+      const uncertainty = await activeService.runUncertainty(params.id, await readJsonBody(req) || {})
+      sendJson(res, 200, { uncertainty })
+    } catch (error) {
+      const status = error?.code === 'SPECIAL_GAS_RUN_NOT_FOUND' ? 404 : 400
+      sendJson(res, status, { code: error?.code || 'SPECIAL_GAS_UNCERTAINTY_FAILED', message: error?.message || '不确定性分析失败。' })
     }
   })
   router.post('/api/domains/special-gas/knowledge-pack/export', async (req, res) => {
@@ -183,6 +233,13 @@ export default function registerSpecialGas(router, { specialGasService: service,
       const { buildKnowledgePack } = await import('../domains/specialGas/knowledgePack.js')
       const archive = reviewArchiveStore ? reviewArchiveStore.exportSnapshot() : { gold: [], source: [], meta: [] }
       const pack = buildKnowledgePack({ archive })
+      writeAudit(audit, req, {
+        action: 'special_gas.knowledge_pack.export',
+        targetType: 's4jpack',
+        targetId: pack.sha256,
+        outcome: 'success',
+        details: { gold: archive.gold?.length || 0, source: archive.source?.length || 0 }
+      })
       sendAttachment(res, 'S4J_knowledge.s4jpack', pack.buffer)
     } catch (error) {
       sendJson(res, 409, { code: error?.code || 'S4JPACK_EXPORT_FAILED', message: error?.message || '知识包导出失败。' })
@@ -191,12 +248,23 @@ export default function registerSpecialGas(router, { specialGasService: service,
   router.post('/api/domains/special-gas/knowledge-pack/import', async (req, res) => {
     if (!requirePermission(sendJson, req, res, 'data.import')) return
     try {
-      const body = await readJsonBody(req)
+      // Base64-in-JSON upload of the bounded pack (8 MB uncompressed) needs headroom above the default 1 MB JSON cap.
+      const body = await readJsonBody(req, 12 * 1024 * 1024)
+      if (body?.confirm !== 'IMPORT_S4JPACK') {
+        writeAudit(audit, req, { action: 'special_gas.knowledge_pack.import', targetType: 's4jpack', targetId: '', outcome: 'denied', details: { code: 'S4JPACK_CONFIRM_REQUIRED' } })
+        sendJson(res, 400, { code: 'S4JPACK_CONFIRM_REQUIRED', message: '导入将覆盖本机知识包归档，需要 confirm = IMPORT_S4JPACK。' })
+        return
+      }
       const raw = body?.packBase64 ? Buffer.from(String(body.packBase64), 'base64') : null
-      if (!raw) { sendJson(res, 400, { code: 'S4JPACK_REQUIRED', message: '导入需要 packBase64。' }); return }
-      const { readKnowledgePack, archiveFromPack } = await import('../domains/specialGas/knowledgePack.js')
+      if (!raw) {
+        writeAudit(audit, req, { action: 'special_gas.knowledge_pack.import', targetType: 's4jpack', targetId: '', outcome: 'failed', details: { code: 'S4JPACK_REQUIRED' } })
+        sendJson(res, 400, { code: 'S4JPACK_REQUIRED', message: '导入需要 packBase64。' })
+        return
+      }
+      const { readKnowledgePack, archiveFromPack, compareKnowledgePackCatalogs } = await import('../domains/specialGas/knowledgePack.js')
       const parsed = readKnowledgePack(raw)
       const archive = archiveFromPack(parsed)
+      const catalogs = compareKnowledgePackCatalogs(parsed)
       if (reviewArchiveStore) {
         reviewArchiveStore.importSnapshot(archive)
         reviewArchiveStore.persistSnapshotToJson({
@@ -205,8 +273,21 @@ export default function registerSpecialGas(router, { specialGasService: service,
         })
         reviewArchiveStore.markJsonMigrated()
       }
-      sendJson(res, 200, { manifest: parsed.manifest, sha256: parsed.sha256, archiveCounts: { gold: archive.gold.length, source: archive.source.length } })
+      writeAudit(audit, req, {
+        action: 'special_gas.knowledge_pack.import',
+        targetType: 's4jpack',
+        targetId: parsed.sha256,
+        outcome: 'success',
+        details: { gold: archive.gold.length, source: archive.source.length, catalogsMatched: catalogs.matched }
+      })
+      sendJson(res, 200, {
+        manifest: parsed.manifest,
+        sha256: parsed.sha256,
+        archiveCounts: { gold: archive.gold.length, source: archive.source.length },
+        catalogs
+      })
     } catch (error) {
+      writeAudit(audit, req, { action: 'special_gas.knowledge_pack.import', targetType: 's4jpack', targetId: '', outcome: 'failed', details: { code: error?.code || 'S4JPACK_IMPORT_FAILED', message: error?.message } })
       sendJson(res, 400, { code: error?.code || 'S4JPACK_IMPORT_FAILED', message: error?.message || '知识包导入失败。' })
     }
   })

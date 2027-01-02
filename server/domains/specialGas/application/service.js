@@ -49,6 +49,26 @@ function buildConclusions({ release, concentration, interlock, hazop, lopa, cons
   return conclusions
 }
 
+function saturationTemperatureK(material, pressurePa) {
+  const boiling = Number(material?.properties?.boilingPointK)
+  const hv = Number(material?.properties?.heatOfVaporizationJKg)
+  const molar = Number(material?.properties?.molarMassKgMol)
+  if (!(boiling > 0) || !(hv > 0) || !(molar > 0) || !(pressurePa > 0)) return null
+  const rSpecific = 8.314462618 / molar
+  const value = 1 / (1 / boiling - (rSpecific / hv) * Math.log(pressurePa / 101325))
+  return Number.isFinite(value) && value > 0 ? value : null
+}
+
+function saturationPressurePa(material, temperatureK) {
+  const boiling = Number(material?.properties?.boilingPointK)
+  const hv = Number(material?.properties?.heatOfVaporizationJKg)
+  const molar = Number(material?.properties?.molarMassKgMol)
+  if (!(boiling > 0) || !(hv > 0) || !(molar > 0) || !(temperatureK > 0)) return null
+  const rSpecific = 8.314462618 / molar
+  const value = 101325 * Math.exp((hv / rSpecific) * (1 / boiling - 1 / temperatureK))
+  return Number.isFinite(value) && value > 0 ? value : null
+}
+
 function resolveDefaultDetectorThresholdPpm(material) {
   const refs = material?.properties?.thresholdReferences || []
   const positiveThresholds = refs
@@ -76,7 +96,8 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
     if (!run) throw new Error('分析运行不存在。')
     const scenario = run.scenarioId ? repository.getScenario(run.scenarioId) : null
     const evidence = repository.listEvidence(runId)
-    const compareRun = actor.compareRunId ? repository.getAnalysisRun(actor.compareRunId) : null
+    const compareSelected = !Array.isArray(actor.sections) || actor.sections.includes('compare')
+    const compareRun = actor.compareRunId && compareSelected ? repository.getAnalysisRun(actor.compareRunId) : null
     const relatedCases = typeof repository.listCaseEvidenceLinks === 'function'
       ? repository.listCaseEvidenceLinks(runId).map((item) => ({ accidentId: item.accidentExternalId || item.accident_external_id, title: item.payload?.title || item.accidentExternalId }))
       : []
@@ -131,9 +152,21 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
         const barriersSi = si.barriers || {}
         const interlockInput = input.original?.interlock || {}
         const defaultThresholdPpm = resolveDefaultDetectorThresholdPpm(material)
+        const policy = input.interlockPolicy || input.original?.interlockPolicy || {}
         const storagePhase = input.storage?.phase || input.original?.storage?.phase || material.properties?.storagePhase || 'gas'
         const requestedMode = input.original?.releaseMode || input.original?.mode
-        const releaseMode = requestedMode || ((storagePhase === 'liquefied' || storagePhase === 'two-phase') ? 'two-phase' : 'steady')
+        let releaseMode = requestedMode || ((storagePhase === 'liquefied' || storagePhase === 'two-phase') ? 'two-phase' : 'steady')
+        let releaseModeFallback = null
+        if (releaseMode === 'two-phase') {
+          const saturationK = saturationTemperatureK(material, si.upstreamPressurePa)
+          if (saturationK === null) {
+            releaseModeFallback = '物料缺少液化饱和参数，两相闪蒸不成立，已回退为气相稳态释放。'
+            releaseMode = 'steady'
+          } else if (si.temperatureK > saturationK * (1 + 1e-6)) {
+            releaseModeFallback = `上游压力在 ${Number(si.temperatureK)} K 下低于饱和蒸气压（T_sat=${saturationK.toFixed(2)} K），液化状态不成立，已回退为气相稳态释放。`
+            releaseMode = 'steady'
+          }
+        }
         const pythonPayload = {
           command: 'analyze',
           releasePayload: {
@@ -144,6 +177,7 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
             mode: releaseMode,
             rfoDiameterM: input.original?.leak?.rfoDiameterM ?? input.original?.rfoDiameterM,
             cylinderVolumeM3: input.original?.cylinderVolumeM3 ?? input.original?.leak?.cylinderVolumeM3,
+            fillFraction: input.storage?.fillFraction ?? input.original?.storage?.fillFraction ?? null,
             compressibilityZ: input.original?.compressibilityZ ?? 1,
             durationSeconds: Number(input.original?.durationSeconds || 60),
             timeStepSeconds: Number(input.original?.timeStepSeconds || 1),
@@ -171,7 +205,9 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
             tailGasRemovalEfficiency: Number(barriersSi.tailGasRemovalEfficiency ?? 0),
             detectorThresholdPpm: interlockInput.detector?.thresholdPpm ?? defaultThresholdPpm,
             detectorAvailable: interlockInput.detector?.available !== false,
-            shutdownAvailable: interlockInput.shutdown?.available !== false
+            shutdownAvailable: interlockInput.shutdown?.available !== false,
+            voting: policy.voting || interlockInput.voting || '1oo1',
+            detectorCount: policy.detectorCount || interlockInput.detectorCount
           }
         }
         const pythonResult = await pythonRegistry.run('special-gas', pythonPayload, 120000)
@@ -203,7 +239,6 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
           tailGasRemovalEfficiency: Number(barriersSi.tailGasRemovalEfficiency ?? 0),
           ...(interlockInput.ventilation || {})
         }
-        const policy = input.interlockPolicy || input.original?.interlockPolicy || {}
         const interlock = evaluateInterlock({
           series,
           ...interlockInput,
@@ -243,6 +278,9 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
           pyrophoric: material.properties?.pyrophoric === true,
           lflPpm: material.properties?.flammability?.lowerVolumeFraction ? material.properties.flammability.lowerVolumeFraction * 1_000_000 : undefined,
           lowerVolumeFraction: material.properties?.flammability?.lowerVolumeFraction,
+          molarMassKgMol: material.properties?.molarMassKgMol,
+          temperatureK: si.temperatureK,
+          pressurePa: si.downstreamPressurePa,
           probit: input.original?.probit || material.properties?.probit
         }
         const consequence = pythonResult.consequence || (await pythonRegistry.run('special-gas', { command: 'consequence', payload: consequencePayload })).result
@@ -255,7 +293,8 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
               series,
               thresholdPpm: detectorConfig.thresholdPpm,
               detectorDelaySeconds: detectorConfig.responseDelaySeconds,
-              detectorLocations: input.detectorLocations || input.original?.detectorLocations || ['cabinet-exhaust', 'cabinet-interior', 'room']
+              detectorLocations: input.detectorLocations || input.original?.detectorLocations || ['cabinet-exhaust', 'cabinet-interior', 'room'],
+              locationDelaySeconds: input.original?.locationDelaySeconds || input.original?.detectorLocationDelaySeconds || undefined
             }
           })
           tradeoff = tradeoffResult.result || tradeoffResult
@@ -266,7 +305,9 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
         for (const item of evidence) repository.addEvidence(item)
         const graph = buildSpecialGasCausalGraph({ scenario: input, interlock, fmea, hazop, lopa, consequence, evidence })
         const conclusions = buildConclusions({ release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence, evidence })
-        const result = { status: 'research', modelVersion, sourceType: input.telemetry?.sourceType || 'simulation', release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence, compliance, tradeoff, graph, conclusions, evidenceRefs: evidence.map((item) => item.id), limitations: ['研究级工程分析，结果不代表现场验证或 qualified 发布'] }
+        const limitations = ['研究级工程分析，结果不代表现场验证或 qualified 发布']
+        if (releaseModeFallback) limitations.unshift(releaseModeFallback)
+        const result = { status: 'research', modelVersion, sourceType: input.telemetry?.sourceType || 'simulation', release: calculations.release, concentration, interlock, fmea, hazop, lopa, consequence, compliance, tradeoff, graph, conclusions, evidenceRefs: evidence.map((item) => item.id), limitations }
         const resultHash = hash(result)
         return repository.updateAnalysisRun(run.id, { status: 'complete', result, resultHash, completedAt: now() })
       } catch (cause) {
@@ -295,6 +336,8 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
       ?? scenario?.input?.si?.barriers?.detectorDelaySeconds
       ?? scenario?.input?.original?.barriers?.detectorDelaySeconds
       ?? 0
+    const storedLocationDelays = scenario?.input?.original?.locationDelaySeconds
+      ?? scenario?.input?.original?.detectorLocationDelaySeconds
     const pythonResult = await pythonRegistry.run('special-gas', {
       command: 'tradeoff',
       payload: {
@@ -302,11 +345,99 @@ export function createSpecialGasService({ repository, catalogRegistry, pythonReg
         thresholdPpm: body.thresholdPpm || run.result?.interlock?.thresholdPpm,
         detectorDelaySeconds: body.detectorDelaySeconds ?? storedDelay,
         detectorLocations: body.detectorLocations,
-        votingPolicies: body.votingPolicies
+        votingPolicies: body.votingPolicies,
+        locationDelaySeconds: body.locationDelaySeconds ?? storedLocationDelays
       }
     })
     return pythonResult.result || pythonResult
   }
 
-  return Object.freeze({ listMaterials, listEquipmentTemplates, listScenarios, validateTelemetryReplay: validateReplay, createScenario, startAnalysis, getAnalysisRun, listEvidence, createReport, runTradeoff })
+  async function runUncertainty(runId, body = {}) {
+    const run = repository.getAnalysisRun(runId)
+    if (!run) {
+      const error = new Error('分析运行不存在')
+      error.code = 'SPECIAL_GAS_RUN_NOT_FOUND'
+      throw error
+    }
+    if (!['complete', 'partial'].includes(run.status) || !run.result?.release) {
+      const error = new Error('只有已完成的分析运行才能执行不确定性分析。')
+      error.code = 'SPECIAL_GAS_RUN_NOT_COMPLETE'
+      throw error
+    }
+    const scenario = run.scenarioId ? repository.getScenario(run.scenarioId) : null
+    const input = scenario?.input || {}
+    const material = input.materialId ? catalogRegistry.requireMaterial(input.materialId) : null
+    const si = input.si || {}
+    const original = input.original || {}
+    const cylinderVolumeM3 = original.cylinderVolumeM3 ?? original.leak?.cylinderVolumeM3
+    const rawRfo = original.leak?.rfoDiameterM ?? original.rfoDiameterM
+    const rfoDiameterM = Number(rawRfo) > 0 ? Number(rawRfo) : null
+    const leakDiameterM = Number(si.leakDiameterM)
+    const effectiveDiameterM = rfoDiameterM ? Math.min(leakDiameterM, rfoDiameterM) : leakDiameterM
+    const releaseMode = run.result?.release?.mode
+    const transientReady = releaseMode === 'transient' && Number(cylinderVolumeM3) > 0
+    const twoPhaseReady = releaseMode === 'two-phase' && material?.properties?.boilingPointK > 0
+    const baseline = {
+      upstreamPressurePa: si.upstreamPressurePa,
+      downstreamPressurePa: si.downstreamPressurePa,
+      temperatureK: si.temperatureK,
+      diameterM: effectiveDiameterM,
+      dischargeCoefficient: si.dischargeCoefficient,
+      gamma: material?.properties?.gamma,
+      molarMassKgMol: material?.properties?.molarMassKgMol,
+      mode: transientReady ? 'transient' : (twoPhaseReady ? 'two-phase' : 'steady')
+    }
+    if (rfoDiameterM) baseline.rfoDiameterM = rfoDiameterM
+    if (transientReady) {
+      Object.assign(baseline, {
+        cylinderVolumeM3: Number(cylinderVolumeM3),
+        compressibilityZ: Number(original.compressibilityZ ?? 1),
+        durationSeconds: Number(original.durationSeconds || 60),
+        timeStepSeconds: Number(original.timeStepSeconds || 1)
+      })
+    }
+    if (twoPhaseReady) {
+      Object.assign(baseline, {
+        boilingPointK: material.properties.boilingPointK,
+        liquidDensityKgM3: material.properties.liquidDensityKgM3,
+        liquidHeatCapacityJKgK: material.properties.liquidHeatCapacityJKgK,
+        heatOfVaporizationJKg: material.properties.heatOfVaporizationJKg
+      })
+    }
+    if (!(baseline.diameterM > 0) || !(baseline.upstreamPressurePa > 0)) {
+      const error = new Error('运行缺少可用的释放基线参数，无法执行不确定性分析。')
+      error.code = 'SPECIAL_GAS_UNCERTAINTY_BASELINE_REQUIRED'
+      throw error
+    }
+    const spread = (value, fraction = 0.1) => [value * (1 - fraction), value * (1 + fraction)]
+    let upstreamRange = spread(baseline.upstreamPressurePa)
+    if (baseline.mode === 'two-phase') {
+      const saturationPressure = saturationPressurePa(material, baseline.temperatureK)
+      if (saturationPressure !== null) {
+        // Keep every default draw on the compressed/saturated-liquid side of the saturation curve.
+        const lower = Math.max(baseline.upstreamPressurePa * 0.9, saturationPressure * 1.02)
+        const upper = Math.max(baseline.upstreamPressurePa * 1.1, lower * 1.15)
+        upstreamRange = [lower, upper]
+      }
+    }
+    const ranges = body.ranges && typeof body.ranges === 'object'
+      ? body.ranges
+      : {
+          diameterM: spread(baseline.diameterM),
+          upstreamPressurePa: upstreamRange
+        }
+    const rawIterations = Number(body.iterations ?? 128)
+    const iterations = Number.isFinite(rawIterations) ? Math.min(Math.max(Math.trunc(rawIterations), 8), 1024) : 128
+    const rawSeed = Number(body.seed ?? 20260714)
+    const seed = Number.isFinite(rawSeed) ? Math.trunc(rawSeed) : 20260714
+    const pythonResult = await pythonRegistry.run('special-gas', {
+      command: 'uncertainty-v2',
+      iterations,
+      seed,
+      payload: { target: 'release', baseline, ranges }
+    })
+    return pythonResult.result || pythonResult
+  }
+
+  return Object.freeze({ listMaterials, listEquipmentTemplates, listScenarios, validateTelemetryReplay: validateReplay, createScenario, startAnalysis, getAnalysisRun, listEvidence, createReport, runTradeoff, runUncertainty })
 }

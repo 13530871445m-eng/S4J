@@ -58,6 +58,7 @@ describe('special gas LOPA engine', () => {
     expect(evaluateLopa(defaults).status).toBe('complete')
     expect(cabinetLopaHasCommonCause(defaults)).toBe(false)
     const shared = withCabinetLopaCommonCause(defaults, true)
+    expect(shared.commonCause).toBe(true)
     expect(cabinetLopaHasCommonCause(shared)).toBe(true)
     expect(evaluateLopa(shared).status).toBe('invalid-independence')
     expect(evaluateLopa(shared).mitigatedFrequencyPerYear).toBeNull()
